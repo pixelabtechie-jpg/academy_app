@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Subtle circular arena ring inside safe zone -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,24 A30,30 0 1,1 53.99,24 Z"
+        android:strokeWidth="2.5"
+        android:strokeColor="#40FFFFFF" />
+
+    <!-- Stylized Shield / Trophy Cup -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M38,34 L70,34 L70,48 C70,58.5 62.5,66.5 54,68.5 C45.5,66.5 38,58.5 38,48 Z" />
+
+    <!-- Left Handle -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M38,38 L32,38 C30.5,38 30,39.5 30,41.5 C30,46.5 33.5,50.5 38,51.5"
+        android:strokeWidth="3"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round" />
+
+    <!-- Right Handle -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M70,38 L76,38 C77.5,38 78,39.5 78,41.5 C78,46.5 74.5,50.5 70,51.5"
+        android:strokeWidth="3"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round" />
+
+    <!-- Trophy Stem & Base -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M51,67.5 L57,67.5 L57,74 L64,74 L64,78 L44,78 L44,74 L51,74 Z" />
+
+    <!-- Accent Star / Checkmark Emblem inside Trophy -->
+    <path
+        android:fillColor="#00C853"
+        android:pathData="M54,41 L56.4,46 L62,46.8 L57.9,50.7 L58.9,56.2 L54,53.6 L49.1,56.2 L50.1,50.7 L46,46.8 L51.6,46 Z" />
+</vector>

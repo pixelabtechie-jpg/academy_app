@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Primary Academy Blue Background -->
+    <path
+        android:fillColor="#1565C0"
+        android:pathData="M0,0h108v108h-108z" />
+
+    <!-- Diagonal Dark Blue Accent -->
+    <path
+        android:fillColor="#003C8F"
+        android:pathData="M0,68 L108,32 L108,108 L0,108 Z" />
+
+    <!-- Subtle Light Blue Top Highlight -->
+    <path
+        android:fillColor="#1AFFFFFF"
+        android:pathData="M0,0 L108,0 L108,24 L0,52 Z" />
+</vector>

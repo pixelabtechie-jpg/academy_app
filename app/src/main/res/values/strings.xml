@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Academy Manager</string>
+    <string name="app_tagline">Sports Academy Management</string>
+
+    <!-- Auth -->
+    <string name="auth_welcome_title">Welcome to Academy Manager</string>
+    <string name="auth_phone_label">Mobile Number</string>
+    <string name="auth_phone_hint">Enter 10-digit mobile number</string>
+    <string name="auth_send_otp">Send OTP</string>
+    <string name="auth_verify_otp">Verify OTP</string>
+    <string name="auth_resend_otp">Resend OTP</string>
+    <string name="auth_otp_hint">Enter 6-digit OTP</string>
+    <string name="auth_dev_login">Dev Bypass Login</string>
+    <string name="auth_dev_pin_hint">Enter Dev PIN (123456)</string>
+    <string name="auth_select_role">Select Your Role</string>
+    <string name="role_owner">Academy Owner</string>
+    <string name="role_coach">Coach</string>
+    <string name="role_parent">Parent / Student</string>
+
+    <!-- Navigation & Sections -->
+    <string name="nav_dashboard">Dashboard</string>
+    <string name="nav_students">Students</string>
+    <string name="nav_batches">Batches</string>
+    <string name="nav_attendance">Attendance</string>
+    <string name="nav_fees">Fees</string>
+    <string name="nav_notifications">Notifications</string>
+
+    <!-- Common Actions -->
+    <string name="action_save">Save</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_edit">Edit</string>
+    <string name="action_add">Add</string>
+    <string name="action_retry">Retry</string>
+    <string name="action_sign_out">Sign Out</string>
+
+    <!-- Notifications -->
+    <string name="notification_channel_id">academy_notifications</string>
+    <string name="notification_channel_name">Academy Notifications</string>
+</resources>
