@@ -77,6 +77,7 @@ import com.arenaflow.academy.core.util.toFormattedDate
 @Composable
 fun AddEditStudentScreen(
     studentId: String? = null,
+    preselectedBatchId: String? = null,
     onNavigateBack: () -> Unit,
     viewModel: StudentViewModel = hiltViewModel()
 ) {
@@ -93,9 +94,9 @@ fun AddEditStudentScreen(
     var passwordVisible by remember { mutableStateOf(false) }
     var rfidUid by remember { mutableStateOf("") }
 
-    LaunchedEffect(studentId) {
+    LaunchedEffect(studentId, preselectedBatchId) {
         if (studentId.isNullOrBlank()) {
-            viewModel.initAddStudent()
+            viewModel.initAddStudent(preselectedBatchId)
         } else {
             viewModel.loadStudentForEdit(studentId)
         }

@@ -63,6 +63,7 @@ import androidx.lifecycle.viewModelScope
 import com.arenaflow.academy.core.ui.components.GlassCard
 import com.arenaflow.academy.core.ui.components.GlassPalette
 import com.arenaflow.academy.core.ui.components.LightGlassBackdrop
+import com.arenaflow.academy.core.ui.components.glassTextFieldColors
 import com.google.firebase.firestore.FirebaseFirestore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -157,6 +158,51 @@ class LocationViewModel @Inject constructor(
         }
     }
 
+    fun updateLocation(
+        id: String,
+        name: String,
+        city: String,
+        address: String,
+        phone: String,
+        latitude: String,
+        longitude: String,
+        radius: Int
+    ) {
+        if (name.isBlank()) return
+        var updatedLoc: AcademyLocation? = null
+        _locations.update { list ->
+            list.map { loc ->
+                if (loc.id == id) {
+                    loc.copy(
+                        name = name.trim(),
+                        city = city.trim().ifBlank { loc.city },
+                        address = address.trim(),
+                        phone = phone.trim(),
+                        latitude = latitude.trim(),
+                        longitude = longitude.trim(),
+                        geofenceRadiusMeters = radius
+                    ).also { updatedLoc = it }
+                } else {
+                    loc
+                }
+            }
+        }
+        updatedLoc?.let { loc ->
+            viewModelScope.launch {
+                try {
+                    firestore.collection("academies")
+                        .document("default_academy")
+                        .collection("locations")
+                        .document(loc.id)
+                        .set(loc)
+                        .await()
+                } catch (_: Exception) {
+                    // Keep local state in offline/placeholder mode
+                }
+            }
+        }
+    }
+
     fun deleteLocation(id: String) {
         _locations.update { list -> list.filterNot { it.id == id } }
     }
@@ -171,6 +217,7 @@ fun LocationsScreen(
 ) {
     val locations by viewModel.locations.collectAsState()
     var showAddSheet by remember { mutableStateOf(openAddDirectly) }
+    var editingLocation by remember { mutableStateOf<AcademyLocation?>(null) }
 
     LightGlassBackdrop {
         Column(
@@ -240,6 +287,7 @@ fun LocationsScreen(
                 items(locations, key = { it.id }) { loc ->
                     LocationGlassCard(
                         location = loc,
+                        onEdit = { editingLocation = loc },
                         onToggleActive = { viewModel.toggleActive(loc.id) },
                         onDelete = { viewModel.deleteLocation(loc.id) }
                     )
@@ -254,11 +302,33 @@ fun LocationsScreen(
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = Color.White
         ) {
-            AddLocationSheetContent(
+            LocationFormSheetContent(
+                title = "Add Location",
+                submitLabel = "Add Location",
+                initialLocation = null,
                 onDismiss = { showAddSheet = false },
-                onAdd = { name, city, address, phone, lat, lng, radius ->
+                onSubmit = { name, city, address, phone, lat, lng, radius ->
                     viewModel.addLocation(name, city, address, phone, lat, lng, radius)
                     showAddSheet = false
+                }
+            )
+        }
+    }
+
+    editingLocation?.let { loc ->
+        ModalBottomSheet(
+            onDismissRequest = { editingLocation = null },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = Color.White
+        ) {
+            LocationFormSheetContent(
+                title = "Edit Location",
+                submitLabel = "Save Changes",
+                initialLocation = loc,
+                onDismiss = { editingLocation = null },
+                onSubmit = { name, city, address, phone, lat, lng, radius ->
+                    viewModel.updateLocation(loc.id, name, city, address, phone, lat, lng, radius)
+                    editingLocation = null
                 }
             )
         }
@@ -268,6 +338,7 @@ fun LocationsScreen(
 @Composable
 private fun LocationGlassCard(
     location: AcademyLocation,
+    onEdit: () -> Unit,
     onToggleActive: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -344,7 +415,7 @@ private fun LocationGlassCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                LocationActionButton(Icons.Default.Edit, "Edit", true, onToggleActive, Modifier.weight(1f))
+                LocationActionButton(Icons.Default.Edit, "Edit", true, onEdit, Modifier.weight(1f))
                 LocationActionButton(
                     Icons.Default.Close,
                     if (location.isActive) "Deactivate" else "Activate",
@@ -415,17 +486,20 @@ private fun LocationActionButton(
 }
 
 @Composable
-private fun AddLocationSheetContent(
+private fun LocationFormSheetContent(
+    title: String,
+    submitLabel: String,
+    initialLocation: AcademyLocation?,
     onDismiss: () -> Unit,
-    onAdd: (name: String, city: String, address: String, phone: String, lat: String, lng: String, radius: Int) -> Unit
+    onSubmit: (name: String, city: String, address: String, phone: String, lat: String, lng: String, radius: Int) -> Unit
 ) {
-    var name by remember { mutableStateOf("") }
-    var city by remember { mutableStateOf("") }
-    var address by remember { mutableStateOf("") }
-    var phone by remember { mutableStateOf("") }
-    var latitude by remember { mutableStateOf("") }
-    var longitude by remember { mutableStateOf("") }
-    var radiusText by remember { mutableStateOf("200") }
+    var name by remember(initialLocation?.id) { mutableStateOf(initialLocation?.name ?: "") }
+    var city by remember(initialLocation?.id) { mutableStateOf(initialLocation?.city ?: "") }
+    var address by remember(initialLocation?.id) { mutableStateOf(initialLocation?.address ?: "") }
+    var phone by remember(initialLocation?.id) { mutableStateOf(initialLocation?.phone ?: "") }
+    var latitude by remember(initialLocation?.id) { mutableStateOf(initialLocation?.latitude ?: "") }
+    var longitude by remember(initialLocation?.id) { mutableStateOf(initialLocation?.longitude ?: "") }
+    var radiusText by remember(initialLocation?.id) { mutableStateOf((initialLocation?.geofenceRadiusMeters ?: 200).toString()) }
 
     Column(
         modifier = Modifier
@@ -441,7 +515,7 @@ private fun AddLocationSheetContent(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "Add Location",
+                text = title,
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.ExtraBold,
                 color = GlassPalette.ObsidianBlack
@@ -458,6 +532,7 @@ private fun AddLocationSheetContent(
             placeholder = { Text("e.g. Main Branch") },
             singleLine = true,
             shape = RoundedCornerShape(14.dp),
+            colors = glassTextFieldColors(),
             modifier = Modifier.fillMaxWidth()
         )
         OutlinedTextField(
@@ -467,6 +542,7 @@ private fun AddLocationSheetContent(
             placeholder = { Text("City name") },
             singleLine = true,
             shape = RoundedCornerShape(14.dp),
+            colors = glassTextFieldColors(),
             modifier = Modifier.fillMaxWidth()
         )
         OutlinedTextField(
@@ -477,6 +553,7 @@ private fun AddLocationSheetContent(
             minLines = 2,
             maxLines = 3,
             shape = RoundedCornerShape(14.dp),
+            colors = glassTextFieldColors(),
             modifier = Modifier.fillMaxWidth()
         )
         OutlinedTextField(
@@ -487,6 +564,7 @@ private fun AddLocationSheetContent(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
             singleLine = true,
             shape = RoundedCornerShape(14.dp),
+            colors = glassTextFieldColors(),
             modifier = Modifier.fillMaxWidth()
         )
 
@@ -521,6 +599,7 @@ private fun AddLocationSheetContent(
                 placeholder = { Text("12.9716") },
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
+                colors = glassTextFieldColors(),
                 modifier = Modifier.weight(1f)
             )
             OutlinedTextField(
@@ -530,6 +609,7 @@ private fun AddLocationSheetContent(
                 placeholder = { Text("77.5946") },
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
+                colors = glassTextFieldColors(),
                 modifier = Modifier.weight(1f)
             )
         }
@@ -541,6 +621,7 @@ private fun AddLocationSheetContent(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             singleLine = true,
             shape = RoundedCornerShape(14.dp),
+            colors = glassTextFieldColors(),
             modifier = Modifier.fillMaxWidth()
         )
 
@@ -548,7 +629,7 @@ private fun AddLocationSheetContent(
 
         Button(
             onClick = {
-                onAdd(
+                onSubmit(
                     name,
                     city,
                     address,
@@ -568,7 +649,7 @@ private fun AddLocationSheetContent(
                 .fillMaxWidth()
                 .height(52.dp)
         ) {
-            Text("Add Location", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            Text(submitLabel, fontWeight = FontWeight.Bold, fontSize = 15.sp)
         }
     }
 }

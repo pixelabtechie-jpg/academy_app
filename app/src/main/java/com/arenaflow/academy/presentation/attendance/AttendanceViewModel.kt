@@ -15,12 +15,12 @@ import com.arenaflow.academy.domain.usecase.GetCurrentUserProfileUseCase
 import com.arenaflow.academy.domain.usecase.MarkAttendanceUseCase
 import com.google.firebase.Timestamp
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -131,6 +131,7 @@ class AttendanceViewModel @Inject constructor(
 
     private var cachedAcademyId: String? = null
     private var cachedSessions: List<AttendanceSession> = emptyList()
+    private var markingJob: Job? = null
 
     init {
         val initialBatchId = savedStateHandle.get<String>("batchId")
@@ -139,26 +140,19 @@ class AttendanceViewModel @Inject constructor(
         }
     }
 
-    private suspend fun resolveAcademyId(): String? {
+    private suspend fun resolveAcademyId(): String {
         cachedAcademyId?.let { if (it.isNotBlank()) return it }
-        val profile = getCurrentUserProfileUseCase()
-            .filterNotNull()
-            .firstOrNull()
-        val id = profile?.academyId?.takeIf { it.isNotBlank() }
+        val profile = getCurrentUserProfileUseCase().firstOrNull()
+        val id = profile?.academyId?.takeIf { it.isNotBlank() } ?: "default_academy"
         cachedAcademyId = id
         return id
     }
 
     fun loadBatchForMarking(batchId: String) {
-        viewModelScope.launch {
+        markingJob?.cancel()
+        markingJob = viewModelScope.launch {
             _markingState.update { it.copy(isLoading = true, error = null, saveSuccess = false) }
             val academyId = resolveAcademyId()
-            if (academyId == null) {
-                _markingState.update {
-                    it.copy(isLoading = false, error = "Unable to load academy profile. Please sign in again.")
-                }
-                return@launch
-            }
 
             val batchResult = batchRepository.getBatch(academyId, batchId)
             val batch = batchResult.getOrNull()
@@ -236,6 +230,19 @@ class AttendanceViewModel @Inject constructor(
     fun markAll(status: AttendanceStatus) {
         _markingState.update { state ->
             val updated = state.students.associate { it.id to status }
+            state.copy(attendanceMap = updated, saveSuccess = false)
+        }
+    }
+
+    fun markRemainingAbsent() {
+        _markingState.update { state ->
+            val updated = state.attendanceMap.toMutableMap()
+            state.students.forEach { student ->
+                val current = updated[student.id]
+                if (current == null || current == AttendanceStatus.ABSENT) {
+                    updated[student.id] = AttendanceStatus.ABSENT
+                }
+            }
             state.copy(attendanceMap = updated, saveSuccess = false)
         }
     }
@@ -363,8 +370,8 @@ class AttendanceViewModel @Inject constructor(
         existingSession: AttendanceSession?
     ): Map<String, AttendanceStatus> {
         val existingRecords = existingSession?.records?.associate { it.studentId to it.status }.orEmpty()
-        return students.associate { student ->
-            student.id to (existingRecords[student.id] ?: AttendanceStatus.PRESENT)
-        }
+        return students.mapNotNull { student ->
+            existingRecords[student.id]?.let { student.id to it }
+        }.toMap()
     }
 }

@@ -63,12 +63,14 @@ import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.OutlinedButton
@@ -77,9 +79,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -105,6 +109,7 @@ import com.arenaflow.academy.core.ui.components.GlassCard
 import com.arenaflow.academy.core.ui.components.GlassPalette
 import com.arenaflow.academy.core.ui.components.LightGlassBackdrop
 import com.arenaflow.academy.core.ui.components.LoadingScreen
+import com.arenaflow.academy.core.ui.components.WalletPaymentIcon
 import com.arenaflow.academy.domain.model.Batch
 import com.arenaflow.academy.domain.model.UserRole
 import com.arenaflow.academy.presentation.batches.BatchListScreen
@@ -120,6 +125,7 @@ enum class HomeNavTab(val title: String, val barLabel: String) {
     REPORTS("Reports", "Reports")
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DashboardScreen(
     onNavigateToStudents: () -> Unit = {},
@@ -130,9 +136,29 @@ fun DashboardScreen(
     onNavigateToAddBatch: () -> Unit = {},
     onNavigateToCoaches: () -> Unit = {},
     onNavigateToLocations: () -> Unit = {},
+    onNavigateToOpsManagers: () -> Unit = {},
+    onNavigateToEnquiries: () -> Unit = {},
+    onNavigateToStaffAttendance: () -> Unit = {},
+    onNavigateToMyAttendance: () -> Unit = {},
+    onNavigateToAcademySettings: () -> Unit = {},
+    onNavigateToAcademyUpdates: () -> Unit = {},
+    onNavigateToOwnerPanel: () -> Unit = {},
+    onNavigateToHolidays: () -> Unit = {},
+    onNavigateToBilling: () -> Unit = {},
+    onNavigateToSubscription: () -> Unit = {},
+    onNavigateToCommunicator: () -> Unit = {},
+    onNavigateToTournamentFees: () -> Unit = {},
+    onNavigateToTournaments: () -> Unit = {},
+    onNavigateToDropoutPool: () -> Unit = {},
+    onNavigateToFeedback: () -> Unit = {},
+    onNavigateToEditProfile: () -> Unit = {},
     onStudentClick: (String) -> Unit = {},
     onFeeClick: (String) -> Unit = {},
     onBatchClick: (String) -> Unit = {},
+    onEditBatch: (String) -> Unit = {},
+    onMarkAttendance: (String) -> Unit = {},
+    onAddEnquiry: (String) -> Unit = {},
+    onAddStudentForBatch: (String) -> Unit = {},
     onLogout: () -> Unit = {},
     viewModel: DashboardViewModel = hiltViewModel()
 ) {
@@ -143,6 +169,51 @@ fun DashboardScreen(
 
     var activeDialogTitle by remember { mutableStateOf<String?>(null) }
     var activeDialogMessage by remember { mutableStateOf<String?>(null) }
+    var showNotificationsPopup by remember { mutableStateOf(false) }
+    var showAllSectionsSheet by remember { mutableStateOf(false) }
+
+    if (showAllSectionsSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showAllSectionsSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = Color.White
+        ) {
+            AllSectionsSheetContent(
+                onDismiss = { showAllSectionsSheet = false },
+                onSelectSection = { section ->
+                    showAllSectionsSheet = false
+                    when (section) {
+                        "Students" -> selectedTab = HomeNavTab.STUDENTS
+                        "Dropout Pool" -> onNavigateToDropoutPool()
+                        "Batches" -> selectedTab = HomeNavTab.BATCHES
+                        "Fees", "Accounts" -> selectedTab = HomeNavTab.FEES
+                        "Reports" -> selectedTab = HomeNavTab.REPORTS
+                        "Team" -> onNavigateToCoaches()
+                        "Enquiries" -> onNavigateToEnquiries()
+                        "Staff Attendance" -> onNavigateToStaffAttendance()
+                        "Communicator" -> onNavigateToCommunicator()
+                        "Tournaments" -> onNavigateToTournaments()
+                        "Tournament Fee" -> onNavigateToTournamentFees()
+                        "Settings" -> onNavigateToAcademySettings()
+                        else -> {
+                            activeDialogTitle = section
+                            activeDialogMessage = "$section module is ready to configure for your academy."
+                        }
+                    }
+                }
+            )
+        }
+    }
+
+    if (showNotificationsPopup) {
+        NotificationsPopupDialog(
+            onDismiss = { showNotificationsPopup = false },
+            onOpenAll = {
+                showNotificationsPopup = false
+                onNavigateToNotifications()
+            }
+        )
+    }
 
     if (activeDialogTitle != null) {
         AlertDialog(
@@ -184,11 +255,20 @@ fun DashboardScreen(
                         "Fees" -> selectedTab = HomeNavTab.FEES
                         "Manage Coaches" -> onNavigateToCoaches()
                         "Locations" -> onNavigateToLocations()
-                        "Communicator" -> onNavigateToNotifications()
-                        "My Attendance", "Staff Attendance" -> {
-                            val firstBatchId = uiState.todayBatches.firstOrNull()?.id
-                            if (firstBatchId != null) onBatchClick(firstBatchId) else onNavigateToBatches()
-                        }
+                        "Communicator" -> onNavigateToCommunicator()
+                        "Enquiries" -> onNavigateToEnquiries()
+                        "Staff Attendance" -> onNavigateToStaffAttendance()
+                        "Academy Settings" -> onNavigateToAcademySettings()
+                        "Owner Panel" -> onNavigateToOwnerPanel()
+                        "Billing" -> onNavigateToBilling()
+                        "Subscription" -> onNavigateToSubscription()
+                        "Tournaments" -> onNavigateToTournaments()
+                        "Tournament Fee" -> onNavigateToTournamentFees()
+                        "Holidays" -> onNavigateToHolidays()
+                        "Dropout Pool" -> onNavigateToDropoutPool()
+                        "Edit Profile" -> onNavigateToEditProfile()
+                        "Give Feedback", "Help & FAQ" -> onNavigateToFeedback()
+                        "My Attendance" -> onNavigateToMyAttendance()
                         "Logout" -> {
                             viewModel.signOut()
                             onLogout()
@@ -210,19 +290,19 @@ fun DashboardScreen(
                         title = selectedTab.title,
                         unreadNotificationCount = uiState.unreadNotificationCount,
                         onOpenMenu = { scope.launch { drawerState.open() } },
-                        onNotifications = onNavigateToNotifications
+                        onNotifications = { showNotificationsPopup = true }
                     )
                 },
                 floatingActionButton = {
                     if (selectedTab == HomeNavTab.HOME && uiState.userRole != UserRole.PARENT) {
                         FloatingActionButton(
-                            onClick = onNavigateToAddStudent,
+                            onClick = { showAllSectionsSheet = true },
                             containerColor = GlassPalette.ElectricBlue,
                             contentColor = Color.White,
                             shape = CircleShape,
                             modifier = Modifier.padding(bottom = 4.dp)
                         ) {
-                            Icon(Icons.Default.Add, contentDescription = "Quick Add")
+                            Icon(Icons.Default.Add, contentDescription = "All Sections")
                         }
                     }
                 },
@@ -264,6 +344,12 @@ fun DashboardScreen(
                                     onNavigateToAddBatch = onNavigateToAddBatch,
                                     onNavigateToCoaches = onNavigateToCoaches,
                                     onNavigateToLocations = onNavigateToLocations,
+                                    onNavigateToOpsManagers = onNavigateToOpsManagers,
+                                    onNavigateToStaffAttendance = onNavigateToStaffAttendance,
+                                    onNavigateToMyAttendance = onNavigateToMyAttendance,
+                                    onNavigateToAcademySettings = onNavigateToAcademySettings,
+                                    onNavigateToAcademyUpdates = onNavigateToAcademyUpdates,
+                                    onNavigateToOwnerPanel = onNavigateToOwnerPanel,
                                     onNavigateToFees = { selectedTab = HomeNavTab.FEES },
                                     onBatchClick = onBatchClick,
                                     onShowDialog = { title, msg ->
@@ -277,6 +363,10 @@ fun DashboardScreen(
                             BatchListScreen(
                                 onBatchClick = onBatchClick,
                                 onAddBatchClick = onNavigateToAddBatch,
+                                onEditBatch = onEditBatch,
+                                onMarkAttendance = onMarkAttendance,
+                                onAddEnquiry = onAddEnquiry,
+                                onAddStudentForBatch = onAddStudentForBatch,
                                 showTopBar = false
                             )
                         }
@@ -435,6 +525,12 @@ private fun ModernHomeContent(
     onNavigateToAddBatch: () -> Unit,
     onNavigateToCoaches: () -> Unit,
     onNavigateToLocations: () -> Unit,
+    onNavigateToOpsManagers: () -> Unit,
+    onNavigateToStaffAttendance: () -> Unit,
+    onNavigateToMyAttendance: () -> Unit,
+    onNavigateToAcademySettings: () -> Unit,
+    onNavigateToAcademyUpdates: () -> Unit,
+    onNavigateToOwnerPanel: () -> Unit,
     onNavigateToFees: () -> Unit,
     onBatchClick: (String) -> Unit,
     onShowDialog: (String, String) -> Unit
@@ -693,7 +789,7 @@ private fun ModernHomeContent(
                             BentoActionTile(
                                 title = "Collect Fee",
                                 subtitle = "Record payment",
-                                icon = Icons.Default.ShoppingCart,
+                                icon = WalletPaymentIcon,
                                 onClick = onNavigateToFees,
                                 modifier = Modifier.weight(1f)
                             )
@@ -712,22 +808,14 @@ private fun ModernHomeContent(
                             title = "Mark Attendance",
                             subtitle = "Record today's session",
                             icon = Icons.Default.CheckCircle,
-                            onClick = {
-                                val firstId = uiState.todayBatches.firstOrNull()?.id
-                                if (firstId != null) onBatchClick(firstId) else onNavigateToBatches()
-                            },
+                            onClick = onNavigateToBatches,
                             modifier = Modifier.weight(1f)
                         )
                         BentoActionTile(
                             title = "Ops Managers",
                             subtitle = "Delegate operations",
                             icon = Icons.Default.AccountBox,
-                            onClick = {
-                                onShowDialog(
-                                    "Ops Managers",
-                                    "Delegate daily batch, attendance, and fee operations to staff."
-                                )
-                            },
+                            onClick = onNavigateToOpsManagers,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -781,12 +869,230 @@ private fun ModernHomeContent(
             }
         }
 
-        // 7. Recent Activity Feed
+        // 7. My Attendance (Venue Check-In Cards — max 3)
+        item {
+            val venues = remember(uiState.locations) {
+                uiState.locations.filter { it != "All Locations" }.ifEmpty {
+                    listOf("Main Sports Arena", "City Ground", "LR Bande Concept")
+                }.take(3)
+            }
+            val checkInTimes = remember { mutableStateMapOf<String, String>() }
+            val checkOutTimes = remember { mutableStateMapOf<String, String>() }
+
+            SectionHeader(
+                title = "My Attendance",
+                actionText = "View All >",
+                onAction = onNavigateToMyAttendance
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                venues.forEach { venue ->
+                    val inTime = checkInTimes[venue]
+                    val outTime = checkOutTimes[venue]
+                    val isCheckedIn = inTime != null && outTime == null
+
+                    GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp, alpha = 0.86f) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.LocationOn, null, tint = Color(0xFF059669), modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(venue, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = GlassPalette.ObsidianBlack)
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(Color(0xFFECFDF5))
+                                        .padding(vertical = 8.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text("In", fontSize = 11.sp, color = Color(0xFF059669), fontWeight = FontWeight.SemiBold)
+                                    Text(inTime ?: "—", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = GlassPalette.ObsidianBlack)
+                                }
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(Color(0xFFFEF2F2))
+                                        .padding(vertical = 8.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text("Out", fontSize = 11.sp, color = Color(0xFFDC2626), fontWeight = FontWeight.SemiBold)
+                                    Text(outTime ?: "—", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = GlassPalette.ObsidianBlack)
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(if (isCheckedIn) Color(0xFFD97706) else Color(0xFF10B981))
+                                        .clickable {
+                                            val now = java.text.SimpleDateFormat("hh:mm a", java.util.Locale.getDefault()).format(java.util.Date())
+                                            if (isCheckedIn) {
+                                                checkOutTimes[venue] = now
+                                            } else {
+                                                checkInTimes[venue] = now
+                                                checkOutTimes.remove(venue)
+                                            }
+                                        }
+                                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = if (isCheckedIn) "OUT" else "IN",
+                                        color = Color.White,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 13.sp
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 8. Owner Panel Banner
+        if (uiState.userRole == UserRole.OWNER) {
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(GlassPalette.SlateBlack, GlassPalette.DeepNavy)
+                            )
+                        )
+                        .clickable(onClick = onNavigateToOwnerPanel)
+                        .padding(horizontal = 18.dp, vertical = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color.White.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Default.Settings, null, tint = Color.White, modifier = Modifier.size(20.dp))
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Owner Panel", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Color.White)
+                        Text("Locations · Permissions · Settings", fontSize = 11.sp, color = Color.White.copy(alpha = 0.78f))
+                    }
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Color.White)
+                }
+            }
+        }
+
+        // 9. Your Coaches
+        if (uiState.userRole == UserRole.OWNER) {
+            item {
+                SectionHeader(
+                    title = "Your Coaches",
+                    actionText = "Manage >",
+                    onAction = onNavigateToCoaches
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                GlassCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp),
+                    cornerRadius = 22.dp,
+                    alpha = 0.86f
+                ) {
+                    Column(modifier = Modifier.padding(vertical = 8.dp)) {
+                        val coachesToShow = uiState.coaches.take(3)
+                        if (coachesToShow.isEmpty()) {
+                            Text(
+                                text = "No coaches added yet.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = GlassPalette.DarkMuted,
+                                modifier = Modifier.padding(16.dp)
+                            )
+                        } else {
+                            coachesToShow.forEachIndexed { idx, coach ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable(onClick = onNavigateToCoaches)
+                                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(38.dp)
+                                            .clip(CircleShape)
+                                            .background(GlassPalette.ElectricBlue),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = coach.name.take(1).uppercase(),
+                                            color = Color.White,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(coach.name, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = GlassPalette.ObsidianBlack)
+                                        Text(
+                                            text = coach.phone.ifBlank { "Academy Coach" },
+                                            fontSize = 11.sp,
+                                            color = GlassPalette.DarkMuted
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(50))
+                                            .background(Color(0xFFECFDF5))
+                                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                                    ) {
+                                        Text("Active", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF059669))
+                                    }
+                                }
+                                if (idx < coachesToShow.lastIndex) {
+                                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = GlassPalette.Hairline.copy(alpha = 0.6f))
+                                }
+                            }
+                        }
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = GlassPalette.Hairline.copy(alpha = 0.6f))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(onClick = onNavigateToCoaches)
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.Person, null, tint = GlassPalette.ElectricBlue, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Add new coach", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = GlassPalette.ElectricBlue)
+                            }
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = GlassPalette.ElectricBlue)
+                        }
+                    }
+                }
+            }
+        }
+
+        // 10. Latest Academy Updates
         item {
             SectionHeader(
-                title = "Latest Updates",
-                actionText = "All Updates →",
-                onAction = { onShowDialog("Updates", "Tap the notification bell in the top bar for all updates.") }
+                title = "Latest Academy Updates",
+                actionText = "View All >",
+                onAction = onNavigateToAcademyUpdates
             )
             Spacer(modifier = Modifier.height(10.dp))
             GlassCard(
@@ -794,72 +1100,48 @@ private fun ModernHomeContent(
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp),
                 cornerRadius = 22.dp,
-                alpha = 0.80f
+                alpha = 0.86f
             ) {
-                if (uiState.recentActivities.isEmpty()) {
-                    Text(
-                        text = "No recent updates yet.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = GlassPalette.DarkMuted,
-                        modifier = Modifier.padding(18.dp)
+                Column(modifier = Modifier.padding(vertical = 8.dp)) {
+                    val sampleUpdates = listOf(
+                        Triple("📢", "Happy birthday", "24/09/2026"),
+                        Triple("🎉", "Blues Cricket academy", "21/09/2026"),
+                        Triple("🏆", "Welcome to Blues Family", "20/09/2026")
                     )
-                } else {
-                    Column(modifier = Modifier.padding(vertical = 8.dp)) {
-                        uiState.recentActivities.take(4).forEachIndexed { idx, act ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        onShowDialog(act.title, act.subtitle)
-                                    }
-                                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(36.dp)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(GlassPalette.IceBlue),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Notifications,
-                                        contentDescription = null,
-                                        tint = GlassPalette.ElectricBlue,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = act.title,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = GlassPalette.ObsidianBlack,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = act.subtitle,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = GlassPalette.DarkMuted,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                Text(
-                                    text = act.formattedTime,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = GlassPalette.MutedSlate
-                                )
+                    sampleUpdates.forEachIndexed { idx, (emoji, title, date) ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(onClick = onNavigateToAcademyUpdates)
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(emoji, fontSize = 18.sp)
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(title, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = GlassPalette.ObsidianBlack)
+                                Text(date, fontSize = 11.sp, color = GlassPalette.DarkMuted)
                             }
-                            if (idx < uiState.recentActivities.take(4).lastIndex) {
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(horizontal = 16.dp),
-                                    color = GlassPalette.Hairline
-                                )
-                            }
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = GlassPalette.MutedSlate)
                         }
+                        if (idx < sampleUpdates.lastIndex) {
+                            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = GlassPalette.Hairline.copy(alpha = 0.6f))
+                        }
+                    }
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = GlassPalette.Hairline.copy(alpha = 0.6f))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = onNavigateToAcademyUpdates)
+                            .padding(vertical = 12.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "View All Updates →",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            color = GlassPalette.ElectricBlue
+                        )
                     }
                 }
             }
@@ -1331,7 +1613,7 @@ private fun FloatingGlassBottomBar(
             }
             if (role != UserRole.COACH) {
                 FloatingNavItem(
-                    icon = Icons.Default.ShoppingCart,
+                    icon = WalletPaymentIcon,
                     label = HomeNavTab.FEES.barLabel,
                     selected = selectedTab == HomeNavTab.FEES,
                     onClick = { onSelectTab(HomeNavTab.FEES) }
@@ -1884,10 +2166,28 @@ private fun AcademyDrawerContent(
                 ) {
                     Column(modifier = Modifier.padding(vertical = 4.dp)) {
                         DrawerMenuItem(
+                            icon = Icons.Default.CheckCircle,
+                            title = "Owner Panel",
+                            subtitle = "Permissions & academy control",
+                            isHighlighted = true
+                        ) { onMenuAction("Owner Panel") }
+                        DrawerDivider()
+                        DrawerMenuItem(
+                            icon = WalletPaymentIcon,
+                            title = "Billing",
+                            subtitle = "Plans & monthly invoices"
+                        ) { onMenuAction("Billing") }
+                        DrawerDivider()
+                        DrawerMenuItem(
+                            icon = Icons.Default.Star,
+                            title = "Subscription",
+                            subtitle = "Add-ons & plan usage"
+                        ) { onMenuAction("Subscription") }
+                        DrawerDivider()
+                        DrawerMenuItem(
                             icon = Icons.Default.Person,
                             title = "Manage Coaches",
-                            subtitle = "${uiState.coaches.size} coaches in academy",
-                            isHighlighted = true
+                            subtitle = "${uiState.coaches.size} coaches in academy"
                         ) { onMenuAction("Manage Coaches") }
                         DrawerDivider()
                         DrawerMenuItem(
@@ -1897,16 +2197,10 @@ private fun AcademyDrawerContent(
                         ) { onMenuAction("Locations") }
                         DrawerDivider()
                         DrawerMenuItem(
-                            icon = Icons.Default.ShoppingCart,
-                            title = "Billing & Fees",
-                            subtitle = "Invoices & payment history"
+                            icon = WalletPaymentIcon,
+                            title = "Fee Payments",
+                            subtitle = "Collect & track student fees"
                         ) { onMenuAction("Fees") }
-                        DrawerDivider()
-                        DrawerMenuItem(
-                            icon = Icons.Default.CheckCircle,
-                            title = "Owner Panel",
-                            subtitle = "Permissions & reports"
-                        ) { onMenuAction("Owner Panel") }
                     }
                 }
             }
@@ -1924,6 +2218,14 @@ private fun AcademyDrawerContent(
                         title = "My Attendance",
                         subtitle = "Geofenced check-in & check-out"
                     ) { onMenuAction("My Attendance") }
+                    if (uiState.userRole == UserRole.OWNER) {
+                        DrawerDivider()
+                        DrawerMenuItem(
+                            icon = Icons.Default.CheckCircle,
+                            title = "Staff Attendance",
+                            subtitle = "Mark coaches & ops attendance"
+                        ) { onMenuAction("Staff Attendance") }
+                    }
                     DrawerDivider()
                     DrawerMenuItem(
                         icon = Icons.Default.DateRange,
@@ -1961,11 +2263,13 @@ private fun AcademyDrawerContent(
                     DrawerDivider()
                     DrawerMenuItem(Icons.Default.Star, "Tournaments", "Events across sports") { onMenuAction("Tournaments") }
                     DrawerDivider()
+                    DrawerMenuItem(WalletPaymentIcon, "Tournament Fee", "Split cost across players") { onMenuAction("Tournament Fee") }
+                    DrawerDivider()
                     DrawerMenuItem(Icons.Default.Settings, "Academy Settings", null) { onMenuAction("Academy Settings") }
                     DrawerDivider()
                     DrawerMenuItem(Icons.Default.Edit, "Edit Profile", null) { onMenuAction("Edit Profile") }
                     DrawerDivider()
-                    DrawerMenuItem(Icons.Default.Info, "Help & FAQ", null) { onMenuAction("Help & FAQ") }
+                    DrawerMenuItem(Icons.Default.Info, "Give Feedback", null) { onMenuAction("Give Feedback") }
                 }
             }
 
@@ -2070,5 +2374,228 @@ private fun DrawerMenuItem(
             contentDescription = null,
             tint = GlassPalette.MutedSlate
         )
+    }
+}
+
+@Composable
+private fun NotificationsPopupDialog(
+    onDismiss: () -> Unit,
+    onOpenAll: () -> Unit
+) {
+    val alerts = remember {
+        listOf(
+            Triple("Mohammed Bilal — fee overdue", "₹3,000 · Due 01 Dec", true),
+            Triple("Mohammed Hussain — fee overdue", "₹3,000 · Due 01 Dec", true),
+            Triple("Mohammed Tahir — fee overdue", "₹3,000 · Due 01 Dec", true),
+            Triple("AbdulGani — fee overdue", "₹3,000 · Due 01 Dec", true),
+            Triple("Trivikram paid ₹3,000", "2 days ago", false),
+            Triple("Aqueel khan paid ₹3,000", "2 days ago", false),
+            Triple("Harshan paid ₹3,500", "5 days ago", false),
+            Triple("Shreyas paid ₹3,000", "5 days ago", false)
+        )
+    }
+
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+        GlassCard(
+            modifier = Modifier.fillMaxWidth(),
+            cornerRadius = 24.dp,
+            alpha = 0.96f
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(18.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Notifications",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = GlassPalette.ObsidianBlack
+                    )
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Default.Close, "Close", tint = GlassPalette.DarkMuted)
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(360.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    alerts.forEachIndexed { index, (title, sub, isOverdue) ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (isOverdue) Color(0xFFFEE2E2) else GlassPalette.IceBlue),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (isOverdue) Icons.Default.Info else WalletPaymentIcon,
+                                    contentDescription = null,
+                                    tint = if (isOverdue) Color(0xFFDC2626) else GlassPalette.ElectricBlue,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = title,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = GlassPalette.ObsidianBlack,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = sub,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = GlassPalette.DarkMuted
+                                )
+                            }
+                        }
+                        if (index < alerts.lastIndex) {
+                            HorizontalDivider(color = GlassPalette.Hairline.copy(alpha = 0.6f))
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(GlassPalette.IceBlue)
+                        .clickable(onClick = onOpenAll)
+                        .padding(vertical = 10.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "View All & Announcements",
+                        color = GlassPalette.ElectricBlue,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AllSectionsSheetContent(
+    onDismiss: () -> Unit,
+    onSelectSection: (String) -> Unit
+) {
+    val sections = remember {
+        listOf(
+            listOf(
+                Triple("Students", Icons.Default.Face, GlassPalette.ElectricBlue),
+                Triple("Batches", Icons.Default.DateRange, Color(0xFF10B981)),
+                Triple("Fees", WalletPaymentIcon, Color(0xFF7C3AED)),
+                Triple("Reports", Icons.AutoMirrored.Filled.List, Color(0xFFEA580C))
+            ),
+            listOf(
+                Triple("Team", Icons.Default.Person, Color(0xFF0D9488)),
+                Triple("Enquiries", Icons.Default.Notifications, Color(0xFF7C3AED)),
+                Triple("Tournaments", Icons.Default.Star, Color(0xFFD97706)),
+                Triple("Staff Attendance", Icons.Default.CheckCircle, GlassPalette.ElectricBlue)
+            ),
+            listOf(
+                Triple("Accounts", WalletPaymentIcon, Color(0xFF059669)),
+                Triple("Communicator", Icons.Default.Notifications, Color(0xFFEA580C)),
+                Triple("Dropout Pool", Icons.Default.Close, Color(0xFFDC2626)),
+                Triple("Settings", Icons.Default.Settings, GlassPalette.DarkMuted)
+            )
+        )
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 8.dp)
+            .padding(bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column {
+                Text(
+                    text = "All Sections",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = GlassPalette.ObsidianBlack
+                )
+                Text(
+                    text = "12 accessible areas",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = GlassPalette.DarkMuted
+                )
+            }
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFFF1F5F9))
+            ) {
+                Icon(Icons.Default.Close, "Close", tint = GlassPalette.DarkMuted, modifier = Modifier.size(18.dp))
+            }
+        }
+
+        sections.forEach { rowItems ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                rowItems.forEach { (label, icon, tint) ->
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(Color(0xFFF8FAFC))
+                            .border(1.dp, GlassPalette.Hairline, RoundedCornerShape(18.dp))
+                            .clickable { onSelectSection(label) }
+                            .padding(vertical = 12.dp, horizontal = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(tint.copy(alpha = 0.14f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(icon, null, tint = tint, modifier = Modifier.size(20.dp))
+                        }
+                        Text(
+                            text = label,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = tint,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
     }
 }

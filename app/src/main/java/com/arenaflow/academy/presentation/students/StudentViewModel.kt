@@ -281,7 +281,7 @@ class StudentViewModel @Inject constructor(
         _detailState.update { it.copy(deleteSuccess = false, error = null) }
     }
 
-    fun initAddStudent() {
+    fun initAddStudent(preselectedBatchId: String? = null) {
         viewModelScope.launch {
             val academyId = ensureAcademyId()
             if (_listState.value.batches.isEmpty()) {
@@ -289,6 +289,7 @@ class StudentViewModel @Inject constructor(
             }
             _formState.value = AddEditStudentUiState(
                 isEditMode = false,
+                selectedBatchIds = if (!preselectedBatchId.isNullOrBlank()) setOf(preselectedBatchId) else emptySet(),
                 availableBatches = _listState.value.batches
             )
         }

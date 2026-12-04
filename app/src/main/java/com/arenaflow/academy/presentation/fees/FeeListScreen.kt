@@ -68,6 +68,7 @@ import com.arenaflow.academy.core.ui.components.ErrorScreen
 import com.arenaflow.academy.core.ui.components.GlassCard
 import com.arenaflow.academy.core.ui.components.GlassPalette
 import com.arenaflow.academy.core.ui.components.LoadingScreen
+import com.arenaflow.academy.core.ui.components.glassTextFieldColors
 import com.arenaflow.academy.core.util.toFormattedDate
 import com.arenaflow.academy.domain.model.FeeInvoice
 import com.arenaflow.academy.domain.model.FeeStatus

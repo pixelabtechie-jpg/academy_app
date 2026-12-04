@@ -1,0 +1,815 @@
+package com.arenaflow.academy.presentation.updates
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.arenaflow.academy.core.ui.components.EmptyState
+import com.arenaflow.academy.core.ui.components.GlassCard
+import com.arenaflow.academy.core.ui.components.GlassPalette
+import com.arenaflow.academy.core.ui.components.LightGlassBackdrop
+import com.arenaflow.academy.core.ui.components.glassTextFieldColors
+import com.arenaflow.academy.domain.usecase.GetCurrentUserProfileUseCase
+import com.google.firebase.firestore.FirebaseFirestore
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.UUID
+import javax.inject.Inject
+
+private val EmeraldSuccess = Color(0xFF10B981)
+private val AmberGold = Color(0xFFD97706)
+private val CrimsonError = Color(0xFFDC2626)
+
+enum class UpdatePostStatus(val label: String) {
+    PUBLISHED("Published"),
+    DRAFT("Draft"),
+    ARCHIVED("Archived"),
+    EXPIRED("Expired")
+}
+
+data class AcademyUpdateItem(
+    val id: String = "",
+    val type: String = "Announcement",
+    val title: String = "",
+    val description: String = "",
+    val youtubeLink: String = "",
+    val audience: String = "Entire academy",
+    val status: UpdatePostStatus = UpdatePostStatus.PUBLISHED,
+    val isPinned: Boolean = false,
+    val isImportant: Boolean = false,
+    val allowExternalSharing: Boolean = false,
+    val disableComments: Boolean = false,
+    val showAsPopup: Boolean = false,
+    val author: String = "Blues Cricket",
+    val dateLabel: String = "03/12/2026"
+)
+
+@HiltViewModel
+class AcademyUpdatesViewModel @Inject constructor(
+    private val getCurrentUserProfileUseCase: GetCurrentUserProfileUseCase,
+    private val firestore: FirebaseFirestore
+) : ViewModel() {
+
+    private val _updates = MutableStateFlow(
+        listOf(
+            AcademyUpdateItem(
+                id = "upd_1",
+                type = "Announcement",
+                title = "Happy birthday",
+                description = "BLUES CRICKET ACADEMY wishes you a wonderful birthday!",
+                status = UpdatePostStatus.PUBLISHED,
+                isPinned = true,
+                isImportant = true,
+                dateLabel = "24/09/2026"
+            ),
+            AcademyUpdateItem(
+                id = "upd_2",
+                type = "Academy News",
+                title = "Blues Cricket academy",
+                description = "Weekend practice match highlights & squad lineup.",
+                status = UpdatePostStatus.PUBLISHED,
+                isPinned = true,
+                isImportant = true,
+                dateLabel = "21/09/2026"
+            ),
+            AcademyUpdateItem(
+                id = "upd_3",
+                type = "Achievement",
+                title = "Blues Cricket Academy",
+                description = "Welcome to Blues Family — inter-academy trophy winners!",
+                status = UpdatePostStatus.PUBLISHED,
+                isPinned = true,
+                isImportant = true,
+                dateLabel = "20/09/2026"
+            )
+        )
+    )
+    val updates: StateFlow<List<AcademyUpdateItem>> = _updates.asStateFlow()
+
+    private var academyId = "default_academy"
+
+    init {
+        viewModelScope.launch {
+            val profile = getCurrentUserProfileUseCase().firstOrNull()
+            academyId = profile?.academyId?.takeIf { it.isNotBlank() } ?: "default_academy"
+        }
+    }
+
+    fun getUpdateById(id: String?): AcademyUpdateItem? =
+        if (id.isNullOrBlank()) null else _updates.value.firstOrNull { it.id == id }
+
+    fun saveUpdate(item: AcademyUpdateItem, isEdit: Boolean) {
+        val dateStr = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(Date())
+        val saved = if (isEdit) item else item.copy(
+            id = UUID.randomUUID().toString(),
+            dateLabel = dateStr
+        )
+        _updates.update { list ->
+            if (isEdit) list.map { if (it.id == saved.id) saved else it }
+            else listOf(saved) + list
+        }
+        viewModelScope.launch {
+            try {
+                firestore.collection("academies")
+                    .document(academyId)
+                    .collection("updates")
+                    .document(saved.id)
+                    .set(saved)
+                    .await()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    fun togglePin(id: String) {
+        _updates.update { list ->
+            list.map { if (it.id == id) it.copy(isPinned = !it.isPinned) else it }
+        }
+    }
+
+    fun archiveUpdate(id: String) {
+        _updates.update { list ->
+            list.map { if (it.id == id) it.copy(status = UpdatePostStatus.ARCHIVED) else it }
+        }
+    }
+
+    fun deleteUpdate(id: String) {
+        _updates.update { list -> list.filterNot { it.id == id } }
+    }
+}
+
+@Composable
+fun AcademyUpdatesScreen(
+    onBack: () -> Unit,
+    onPublishUpdate: () -> Unit,
+    onEditUpdate: (String) -> Unit,
+    viewModel: AcademyUpdatesViewModel = hiltViewModel()
+) {
+    val updates by viewModel.updates.collectAsState()
+    var searchQuery by remember { mutableStateOf("") }
+    var selectedFilter by remember { mutableStateOf<UpdatePostStatus?>(null) }
+    var deleteTarget by remember { mutableStateOf<AcademyUpdateItem?>(null) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+
+    val filtered = remember(updates, searchQuery, selectedFilter) {
+        updates.filter { item ->
+            val matchesFilter = selectedFilter == null || item.status == selectedFilter
+            val matchesQuery = searchQuery.isBlank() ||
+                item.title.contains(searchQuery, ignoreCase = true) ||
+                item.description.contains(searchQuery, ignoreCase = true)
+            matchesFilter && matchesQuery
+        }.sortedByDescending { it.isPinned }
+    }
+
+    deleteTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { deleteTarget = null },
+            containerColor = Color.White,
+            title = { Text("Delete Update", fontWeight = FontWeight.Bold, color = GlassPalette.ObsidianBlack) },
+            text = { Text("Delete \"${target.title}\"?", color = GlassPalette.DarkMuted) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.deleteUpdate(target.id)
+                        deleteTarget = null
+                        scope.launch { snackbarHostState.showSnackbar("Update deleted") }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = CrimsonError)
+                ) {
+                    Text("Delete", color = Color.White, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteTarget = null }) {
+                    Text("Cancel", color = GlassPalette.DarkMuted)
+                }
+            }
+        )
+    }
+
+    LightGlassBackdrop {
+        Scaffold(
+            containerColor = Color.Transparent,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
+        ) { innerPadding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .navigationBarsPadding()
+                    .padding(innerPadding)
+            ) {
+                // Header
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp))
+                        .background(
+                            Brush.horizontalGradient(
+                                colors = listOf(GlassPalette.DeepNavy, GlassPalette.ElectricBlue)
+                            )
+                        )
+                        .statusBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = onBack,
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.16f))
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White)
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(
+                            text = "Academy Updates",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color.White
+                        )
+                    }
+                }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Button(
+                        onClick = onPublishUpdate,
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = GlassPalette.ElectricBlue),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp)
+                    ) {
+                        Icon(Icons.Default.Add, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Publish Update", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    }
+
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        placeholder = { Text("Search title, description, students...") },
+                        leadingIcon = { Icon(Icons.Default.Search, null, tint = GlassPalette.DarkMuted) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = glassTextFieldColors(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        UpdateFilterChip("All", selectedFilter == null) { selectedFilter = null }
+                        UpdatePostStatus.entries.forEach { st ->
+                            UpdateFilterChip(st.label, selectedFilter == st) { selectedFilter = st }
+                        }
+                    }
+                }
+
+                if (filtered.isEmpty()) {
+                    EmptyState(
+                        icon = "📢",
+                        title = "No Updates Found",
+                        subtitle = "Tap + Publish Update to share academy news.",
+                        modifier = Modifier.weight(1f)
+                    )
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        items(filtered, key = { it.id }) { item ->
+                            GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp, alpha = 0.90f) {
+                                Column(
+                                    modifier = Modifier.padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            MiniBadge(item.type, GlassPalette.ElectricBlue, GlassPalette.IceBlue)
+                                            if (item.isImportant) {
+                                                MiniBadge("Important", AmberGold, Color(0xFFFEF3C7))
+                                            }
+                                        }
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            if (item.isPinned) {
+                                                MiniBadge("PINNED", Color(0xFF92400E), Color(0xFFFDE68A))
+                                            }
+                                            MiniBadge(item.status.label, EmeraldSuccess, Color(0xFFECFDF5))
+                                        }
+                                    }
+
+                                    Text(
+                                        text = item.title,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = GlassPalette.ObsidianBlack
+                                    )
+                                    if (item.description.isNotBlank()) {
+                                        Text(
+                                            text = item.description,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = GlassPalette.DarkMuted,
+                                            maxLines = 3,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Text(
+                                        text = "by ${item.author} · ${item.dateLabel}",
+                                        fontSize = 11.sp,
+                                        color = GlassPalette.DarkMuted
+                                    )
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        UpdateActionChip(
+                                            icon = Icons.Default.Edit,
+                                            label = "Edit",
+                                            tint = GlassPalette.ElectricBlue,
+                                            bg = GlassPalette.IceBlue,
+                                            onClick = { onEditUpdate(item.id) },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        UpdateActionChip(
+                                            icon = Icons.Default.Star,
+                                            label = if (item.isPinned) "Unpin" else "Pin",
+                                            tint = AmberGold,
+                                            bg = Color(0xFFFEF3C7),
+                                            onClick = { viewModel.togglePin(item.id) },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        UpdateActionChip(
+                                            icon = Icons.Default.DateRange,
+                                            label = "Archive",
+                                            tint = GlassPalette.DarkMuted,
+                                            bg = Color(0xFFF1F5F9),
+                                            onClick = { viewModel.archiveUpdate(item.id) },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(Color(0xFFFEF2F2))
+                                                .clickable { deleteTarget = item }
+                                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(Icons.Default.Delete, "Delete", tint = CrimsonError, modifier = Modifier.size(16.dp))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun CreateUpdateScreen(
+    updateId: String? = null,
+    onBack: () -> Unit,
+    viewModel: AcademyUpdatesViewModel = hiltViewModel()
+) {
+    val existing = remember(updateId) { viewModel.getUpdateById(updateId) }
+    val isEdit = existing != null
+
+    val types = remember {
+        listOf(
+            "🏆 Achievement" to "Achievement",
+            "📢 Announcement" to "Announcement",
+            "📅 Event" to "Event",
+            "🎾 Tournament" to "Tournament",
+            "🎉 Academy News" to "Academy News",
+            "📣 Notice" to "Notice",
+            "⭐ Recognition" to "Recognition",
+            "📷 Gallery" to "Gallery"
+        )
+    }
+
+    var selectedType by remember { mutableStateOf(existing?.type ?: "Announcement") }
+    var title by remember { mutableStateOf(existing?.title ?: "") }
+    var description by remember { mutableStateOf(existing?.description ?: "") }
+    var youtubeLink by remember { mutableStateOf(existing?.youtubeLink ?: "") }
+    var audience by remember { mutableStateOf(existing?.audience ?: "Entire academy") }
+    var audienceExpanded by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf(existing?.status ?: UpdatePostStatus.PUBLISHED) }
+
+    var pinToTop by remember { mutableStateOf(existing?.isPinned ?: false) }
+    var markImportant by remember { mutableStateOf(existing?.isImportant ?: false) }
+    var allowSharing by remember { mutableStateOf(existing?.allowExternalSharing ?: false) }
+    var disableComments by remember { mutableStateOf(existing?.disableComments ?: false) }
+    var showAsPopup by remember { mutableStateOf(existing?.showAsPopup ?: false) }
+
+    LightGlassBackdrop {
+        Scaffold(
+            containerColor = Color.Transparent,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0)
+        ) { innerPadding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .navigationBarsPadding()
+                    .padding(innerPadding)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp))
+                        .background(
+                            Brush.horizontalGradient(
+                                colors = listOf(GlassPalette.DeepNavy, GlassPalette.ElectricBlue)
+                            )
+                        )
+                        .statusBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = onBack,
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.16f))
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White)
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(
+                            text = if (isEdit) "Edit Update" else "Create Update",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color.White
+                        )
+                    }
+                }
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp, alpha = 0.90f) {
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text("Type", fontWeight = FontWeight.Bold, color = GlassPalette.ObsidianBlack, fontSize = 13.sp)
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                types.forEach { (display, value) ->
+                                    val selected = selectedType == value
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(50))
+                                            .background(if (selected) GlassPalette.ElectricBlue else Color(0xFFF1F5F9))
+                                            .clickable { selectedType = value }
+                                            .padding(horizontal = 12.dp, vertical = 7.dp)
+                                    ) {
+                                        Text(
+                                            text = display,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (selected) Color.White else GlassPalette.ObsidianBlack
+                                        )
+                                    }
+                                }
+                            }
+
+                            OutlinedTextField(
+                                value = title,
+                                onValueChange = { title = it },
+                                label = { Text("Title *") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(14.dp),
+                                colors = glassTextFieldColors(),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            OutlinedTextField(
+                                value = description,
+                                onValueChange = { description = it },
+                                label = { Text("Description") },
+                                minLines = 3,
+                                maxLines = 5,
+                                shape = RoundedCornerShape(14.dp),
+                                colors = glassTextFieldColors(),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            OutlinedTextField(
+                                value = youtubeLink,
+                                onValueChange = { youtubeLink = it },
+                                label = { Text("YouTube link (optional)") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(14.dp),
+                                colors = glassTextFieldColors(),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            Text("Send to", fontWeight = FontWeight.Bold, color = GlassPalette.ObsidianBlack, fontSize = 13.sp)
+                            Box {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(Color.White.copy(alpha = 0.9f))
+                                        .border(1.dp, GlassPalette.Hairline, RoundedCornerShape(14.dp))
+                                        .clickable { audienceExpanded = true }
+                                        .padding(horizontal = 14.dp, vertical = 14.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(audience, color = GlassPalette.ObsidianBlack, fontWeight = FontWeight.Medium)
+                                    Icon(Icons.Default.ArrowDropDown, null, tint = GlassPalette.DarkMuted)
+                                }
+                                DropdownMenu(
+                                    expanded = audienceExpanded,
+                                    onDismissRequest = { audienceExpanded = false },
+                                    modifier = Modifier.background(Color.White)
+                                ) {
+                                    listOf("Entire academy", "Coaches only", "Parents & Students", "Specific batch").forEach { opt ->
+                                        DropdownMenuItem(
+                                            text = { Text(opt, color = GlassPalette.ObsidianBlack) },
+                                            onClick = {
+                                                audience = opt
+                                                audienceExpanded = false
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+
+                            Text("Publishing", fontWeight = FontWeight.Bold, color = GlassPalette.ObsidianBlack, fontSize = 13.sp)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf(
+                                    UpdatePostStatus.DRAFT to "Draft",
+                                    UpdatePostStatus.PUBLISHED to "Publish now",
+                                    UpdatePostStatus.ARCHIVED to "Archived"
+                                ).forEach { (st, lbl) ->
+                                    val selected = status == st
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(50))
+                                            .background(if (selected) GlassPalette.ElectricBlue else Color(0xFFF1F5F9))
+                                            .clickable { status = st }
+                                            .padding(horizontal = 14.dp, vertical = 8.dp)
+                                    ) {
+                                        Text(
+                                            text = lbl,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (selected) Color.White else GlassPalette.ObsidianBlack
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp, alpha = 0.90f) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            UpdateToggleRow("📌 Pin to top", null, pinToTop) { pinToTop = it }
+                            UpdateToggleRow("⚠️ Mark as important", null, markImportant) { markImportant = it }
+                            UpdateToggleRow(
+                                "🔗 Allow external sharing",
+                                "Off by default — protects student privacy.",
+                                allowSharing
+                            ) { allowSharing = it }
+                            UpdateToggleRow(
+                                "💬 Disable comments on this post",
+                                "Moderators can still reply.",
+                                disableComments
+                            ) { disableComments = it }
+                            UpdateToggleRow(
+                                "🔔 Show as popup to eligible users",
+                                "Reserve for important announcements.",
+                                showAsPopup
+                            ) { showAsPopup = it }
+                        }
+                    }
+
+                    Button(
+                        onClick = {
+                            viewModel.saveUpdate(
+                                AcademyUpdateItem(
+                                    id = existing?.id ?: "",
+                                    type = selectedType,
+                                    title = title.trim(),
+                                    description = description.trim(),
+                                    youtubeLink = youtubeLink.trim(),
+                                    audience = audience,
+                                    status = status,
+                                    isPinned = pinToTop,
+                                    isImportant = markImportant,
+                                    allowExternalSharing = allowSharing,
+                                    disableComments = disableComments,
+                                    showAsPopup = showAsPopup,
+                                    dateLabel = existing?.dateLabel ?: ""
+                                ),
+                                isEdit = isEdit
+                            )
+                            onBack()
+                        },
+                        enabled = title.isNotBlank(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = GlassPalette.ElectricBlue),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(54.dp)
+                    ) {
+                        Text(
+                            text = if (isEdit) "Save Changes" else if (status == UpdatePostStatus.DRAFT) "Save Draft" else "Publish now",
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UpdateFilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(if (selected) GlassPalette.ElectricBlue else Color.White.copy(alpha = 0.85f))
+            .border(1.dp, if (selected) GlassPalette.ElectricBlue else GlassPalette.Hairline, RoundedCornerShape(50))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 7.dp)
+    ) {
+        Text(
+            text = label,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            color = if (selected) Color.White else GlassPalette.ObsidianBlack
+        )
+    }
+}
+
+@Composable
+private fun MiniBadge(text: String, color: Color, bg: Color) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(bg)
+            .padding(horizontal = 8.dp, vertical = 3.dp)
+    ) {
+        Text(text, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = color)
+    }
+}
+
+@Composable
+private fun UpdateActionChip(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    tint: Color,
+    bg: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(bg)
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, null, tint = tint, modifier = Modifier.size(13.dp))
+        Spacer(modifier = Modifier.width(4.dp))
+        Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = tint)
+    }
+}
+
+@Composable
+private fun UpdateToggleRow(
+    title: String,
+    subtitle: String?,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color(0xFFF8FAFC))
+            .clickable { onCheckedChange(!checked) }
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = GlassPalette.ObsidianBlack)
+            if (subtitle != null) {
+                Text(subtitle, fontSize = 11.sp, color = GlassPalette.DarkMuted)
+            }
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(checkedTrackColor = GlassPalette.ElectricBlue)
+        )
+    }
+}

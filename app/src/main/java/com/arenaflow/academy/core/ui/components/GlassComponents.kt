@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -25,6 +26,9 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -353,4 +357,64 @@ fun DarkGlassBox(
             ),
         content = content
     )
+}
+
+@Composable
+fun glassTextFieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedTextColor = GlassPalette.ObsidianBlack,
+    unfocusedTextColor = GlassPalette.ObsidianBlack,
+    disabledTextColor = GlassPalette.ObsidianBlack,
+    cursorColor = GlassPalette.ElectricBlue,
+    focusedBorderColor = GlassPalette.ElectricBlue,
+    unfocusedBorderColor = GlassPalette.Hairline,
+    focusedLabelColor = GlassPalette.ElectricBlue,
+    unfocusedLabelColor = GlassPalette.DarkMuted,
+    focusedPlaceholderColor = GlassPalette.MutedSlate,
+    unfocusedPlaceholderColor = GlassPalette.MutedSlate,
+    focusedContainerColor = Color.White.copy(alpha = 0.94f),
+    unfocusedContainerColor = Color.White.copy(alpha = 0.78f)
+)
+
+/**
+ * Material-style Wallet / Payment ImageVector icon (avoids needing material-icons-extended).
+ */
+val WalletPaymentIcon: ImageVector by lazy {
+    ImageVector.Builder(
+        name = "WalletPayment",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).apply {
+        path(fill = SolidColor(Color.Black)) {
+            moveTo(21f, 18f)
+            verticalLineTo(19f)
+            curveTo(21f, 20.1f, 20.1f, 21f, 19f, 21f)
+            horizontalLineTo(5f)
+            curveTo(3.89f, 21f, 3f, 20.1f, 3f, 19f)
+            verticalLineTo(5f)
+            curveTo(3f, 3.9f, 3.89f, 3f, 5f, 3f)
+            horizontalLineTo(19f)
+            curveTo(20.1f, 3f, 21f, 3.9f, 21f, 5f)
+            verticalLineTo(6f)
+            horizontalLineTo(12f)
+            curveTo(10.89f, 6f, 10f, 6.9f, 10f, 8f)
+            verticalLineTo(16f)
+            curveTo(10f, 17.1f, 10.89f, 18f, 12f, 18f)
+            horizontalLineTo(21f)
+            close()
+            moveTo(12f, 16f)
+            horizontalLineTo(22f)
+            verticalLineTo(8f)
+            horizontalLineTo(12f)
+            verticalLineTo(16f)
+            close()
+            moveTo(16f, 13.5f)
+            curveTo(15.17f, 13.5f, 14.5f, 12.83f, 14.5f, 12f)
+            curveTo(14.5f, 11.17f, 15.17f, 10.5f, 16f, 10.5f)
+            curveTo(16.83f, 10.5f, 17.5f, 11.17f, 17.5f, 12f)
+            curveTo(17.5f, 12.83f, 16.83f, 13.5f, 16f, 13.5f)
+            close()
+        }
+    }.build()
 }

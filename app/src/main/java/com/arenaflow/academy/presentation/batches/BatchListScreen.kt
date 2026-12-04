@@ -24,13 +24,17 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -70,6 +74,10 @@ import java.time.DayOfWeek
 fun BatchListScreen(
     onBatchClick: (String) -> Unit,
     onAddBatchClick: () -> Unit,
+    onEditBatch: (String) -> Unit = onBatchClick,
+    onMarkAttendance: (String) -> Unit = onBatchClick,
+    onAddEnquiry: (String) -> Unit = onBatchClick,
+    onAddStudentForBatch: (String) -> Unit = {},
     onBack: (() -> Unit)? = null,
     showTopBar: Boolean = true,
     viewModel: BatchViewModel = hiltViewModel()
@@ -77,6 +85,32 @@ fun BatchListScreen(
     val state by viewModel.listState.collectAsState()
     var selectedLocation by remember { mutableStateOf("All Locations") }
     var selectedTimeSlot by remember { mutableStateOf("All") }
+    var batchToDelete by remember { mutableStateOf<Batch?>(null) }
+
+    batchToDelete?.let { target ->
+        AlertDialog(
+            onDismissRequest = { batchToDelete = null },
+            containerColor = Color.White,
+            title = { Text("Delete Batch", fontWeight = FontWeight.Bold, color = GlassPalette.ObsidianBlack) },
+            text = { Text("Are you sure you want to delete ${target.name}?", color = GlassPalette.DarkMuted) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.deleteBatch(target.id)
+                        batchToDelete = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626))
+                ) {
+                    Text("Delete", color = Color.White, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { batchToDelete = null }) {
+                    Text("Cancel", color = GlassPalette.DarkMuted)
+                }
+            }
+        )
+    }
 
     val distinctLocations = remember(state.batches) {
         listOf("All Locations") + state.batches.map { it.courtId }.filter { it.isNotBlank() }.distinct()
@@ -305,7 +339,12 @@ fun BatchListScreen(
                                 batch = batch,
                                 coachName = coachName,
                                 enrolledCount = enrolledCount,
-                                onClick = { onBatchClick(batch.id) }
+                                onClick = { onBatchClick(batch.id) },
+                                onEdit = { onEditBatch(batch.id) },
+                                onDelete = { batchToDelete = batch },
+                                onAttendance = { onMarkAttendance(batch.id) },
+                                onEnquiry = { onAddEnquiry(batch.id) },
+                                onAddStudent = { onAddStudentForBatch(batch.id) }
                             )
                         }
                     }
@@ -349,7 +388,12 @@ private fun BatchGlassListCard(
     batch: Batch,
     coachName: String?,
     enrolledCount: Int,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    onAttendance: () -> Unit,
+    onEnquiry: () -> Unit,
+    onAddStudent: () -> Unit
 ) {
     val allDays = listOf(
         DayOfWeek.MONDAY to "M",
@@ -467,40 +511,81 @@ private fun BatchGlassListCard(
                 }
             }
 
-            // Meta Chips: Coach, Location, Monthly Fee
+            // Meta Chips: Coach, Location, Monthly Fee + Edit/Delete icons
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                MetaTag(
-                    icon = Icons.Default.Person,
-                    text = coachName ?: "Coach",
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-                if (batch.courtId.isNotBlank()) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     MetaTag(
-                        icon = Icons.Default.LocationOn,
-                        text = batch.courtId,
+                        icon = Icons.Default.Person,
+                        text = coachName ?: "Coach",
                         modifier = Modifier.weight(1f, fill = false)
                     )
+                    if (batch.courtId.isNotBlank()) {
+                        MetaTag(
+                            icon = Icons.Default.LocationOn,
+                            text = batch.courtId,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0xFFECFDF5))
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = "₹${batch.feeAmount.toInt()}",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF059669)
+                        )
+                    }
                 }
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(GlassPalette.IceBlue)
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                ) {
-                    Text(
-                        text = "₹${batch.feeAmount.toInt()}",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = GlassPalette.ElectricBlue
-                    )
+
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0xFFF1F5F9))
+                            .border(1.dp, GlassPalette.Hairline, RoundedCornerShape(8.dp))
+                            .clickable(onClick = onEdit),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = "Edit Batch",
+                            tint = GlassPalette.DarkMuted,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0xFFFEF2F2))
+                            .border(1.dp, Color(0xFFFECACA), RoundedCornerShape(8.dp))
+                            .clickable(onClick = onDelete),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Delete,
+                            contentDescription = "Delete Batch",
+                            tint = Color(0xFFDC2626),
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
                 }
             }
 
-            // Bottom Quick Action Pills
+            // Bottom Quick Action Pills: Attendance, Enquiry, + Student
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -508,22 +593,25 @@ private fun BatchGlassListCard(
                 BatchActionPill(
                     icon = Icons.Default.CheckCircle,
                     label = "Attendance",
-                    isPrimary = true,
-                    onClick = onClick,
+                    tint = GlassPalette.ElectricBlue,
+                    bg = GlassPalette.IceBlue,
+                    onClick = onAttendance,
                     modifier = Modifier.weight(1f)
                 )
                 BatchActionPill(
-                    icon = Icons.Default.DateRange,
-                    label = "Schedule",
-                    isPrimary = false,
-                    onClick = onClick,
+                    icon = Icons.Default.Email,
+                    label = "Enquiry",
+                    tint = Color(0xFFD97706),
+                    bg = Color(0xFFFFFBEB),
+                    onClick = onEnquiry,
                     modifier = Modifier.weight(1f)
                 )
                 BatchActionPill(
                     icon = Icons.Default.Face,
-                    label = "Students",
-                    isPrimary = false,
-                    onClick = onClick,
+                    label = "+ Student",
+                    tint = Color(0xFF059669),
+                    bg = Color(0xFFECFDF5),
+                    onClick = onAddStudent,
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -565,17 +653,18 @@ private fun MetaTag(
 private fun BatchActionPill(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
-    isPrimary: Boolean,
+    tint: Color,
+    bg: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(10.dp))
-            .background(if (isPrimary) GlassPalette.IceBlue else Color(0xFFF8FAFC))
+            .background(bg)
             .border(
                 1.dp,
-                if (isPrimary) GlassPalette.ElectricBlue.copy(alpha = 0.25f) else GlassPalette.Hairline,
+                tint.copy(alpha = 0.22f),
                 RoundedCornerShape(10.dp)
             )
             .clickable(onClick = onClick)
@@ -586,15 +675,15 @@ private fun BatchActionPill(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = if (isPrimary) GlassPalette.ElectricBlue else GlassPalette.DarkMuted,
+            tint = tint,
             modifier = Modifier.size(14.dp)
         )
         Spacer(modifier = Modifier.width(4.dp))
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = if (isPrimary) GlassPalette.ElectricBlue else GlassPalette.ObsidianBlack,
+            fontWeight = FontWeight.Bold,
+            color = tint,
             maxLines = 1
         )
     }

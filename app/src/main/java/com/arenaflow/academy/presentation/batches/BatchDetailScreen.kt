@@ -1,38 +1,103 @@
 package com.arenaflow.academy.presentation.batches
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.arenaflow.academy.core.ui.components.AcademySportIcon
-import com.arenaflow.academy.core.ui.components.AcademyTopBar
+import com.arenaflow.academy.core.ui.components.EmptyState
 import com.arenaflow.academy.core.ui.components.ErrorScreen
+import com.arenaflow.academy.core.ui.components.GlassCard
+import com.arenaflow.academy.core.ui.components.GlassPalette
+import com.arenaflow.academy.core.ui.components.LightGlassBackdrop
 import com.arenaflow.academy.core.ui.components.LoadingScreen
-import com.arenaflow.academy.core.ui.components.StatusBadge
-import com.arenaflow.academy.core.ui.theme.AcademyBlue
-import com.arenaflow.academy.core.ui.theme.AcademyGreen
-import com.arenaflow.academy.core.ui.theme.AcademyOrange
-import com.arenaflow.academy.core.ui.theme.AcademyRed
+import com.arenaflow.academy.core.ui.components.glassTextFieldColors
+import com.arenaflow.academy.domain.model.AttendanceStatus
 import com.arenaflow.academy.domain.model.Batch
 import com.arenaflow.academy.domain.model.Coach
-import com.arenaflow.academy.domain.model.Sport
 import com.arenaflow.academy.domain.model.Student
+import com.arenaflow.academy.presentation.attendance.AttendanceViewModel
+import com.arenaflow.academy.presentation.students.StudentAvatar
+import java.text.SimpleDateFormat
 import java.time.DayOfWeek
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+
+private val EmeraldSuccess = Color(0xFF10B981)
+private val CrimsonError = Color(0xFFDC2626)
+
+private enum class BatchDetailTab(val label: String) {
+    DETAILS("Details"),
+    STUDENTS("Students"),
+    ATTENDANCE("Attendance"),
+    FEES("Fees")
+}
 
 @Composable
 fun BatchDetailScreen(
@@ -42,16 +107,20 @@ fun BatchDetailScreen(
     onMarkAttendance: (String) -> Unit = {},
     onViewAttendanceHistory: (String) -> Unit = {},
     onStudentClick: (String) -> Unit = {},
-    viewModel: BatchViewModel = hiltViewModel()
+    onAddStudentForBatch: (String) -> Unit = {},
+    viewModel: BatchViewModel = hiltViewModel(),
+    attendanceViewModel: AttendanceViewModel = hiltViewModel()
 ) {
     val detailState by viewModel.detailState.collectAsState()
+    val attendanceState by attendanceViewModel.markingState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
 
-    var showDeleteDialog by remember { mutableStateOf(false) }
+    var selectedTab by rememberSaveable { mutableStateOf(BatchDetailTab.DETAILS) }
     var showEnrollDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(batchId) {
         viewModel.loadBatchDetail(batchId)
+        attendanceViewModel.loadBatchForMarking(batchId)
     }
 
     LaunchedEffect(detailState.deleteSuccess) {
@@ -68,501 +137,973 @@ fun BatchDetailScreen(
         }
     }
 
-    Scaffold(
-        topBar = {
-            AcademyTopBar(
-                title = detailState.batch?.name ?: "Batch Details",
-                onBack = onBack,
-                actions = {
-                    if (detailState.batch != null) {
-                        IconButton(onClick = { onEditBatch(batchId) }) {
-                            Icon(
-                                imageVector = Icons.Default.Edit,
-                                contentDescription = "Edit Batch"
-                            )
-                        }
-                        IconButton(
-                            onClick = { showDeleteDialog = true },
-                            enabled = !detailState.isDeleting
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Delete,
-                                contentDescription = "Delete Batch"
-                            )
-                        }
-                    }
-                }
-            )
-        },
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
-    ) { paddingValues ->
-        when {
-            detailState.isLoading -> {
-                LoadingScreen(modifier = Modifier.padding(paddingValues))
-            }
-            detailState.error != null -> {
-                ErrorScreen(
-                    message = detailState.error ?: "Failed to load batch",
-                    onRetry = { viewModel.loadBatchDetail(batchId) },
-                    modifier = Modifier.padding(paddingValues)
-                )
-            }
-            detailState.batch != null -> {
-                val batch = detailState.batch!!
-                val enrolledStudents = detailState.enrolledStudents
-
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(paddingValues),
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    item {
-                        BatchOverviewCard(
-                            batch = batch,
-                            coach = detailState.coach,
-                            enrolledCount = enrolledStudents.size
-                        )
-                    }
-
-                    item {
-                        BatchScheduleCard(batch = batch)
-                    }
-
-                    item {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Button(
-                                onClick = { onMarkAttendance(batchId) },
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text("Mark Attendance")
-                            }
-                            OutlinedButton(
-                                onClick = { onViewAttendanceHistory(batchId) },
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text("History")
-                            }
-                        }
-                    }
-
-                    item {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Enrolled Students (${enrolledStudents.size}/${batch.capacity})",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            FilledTonalButton(
-                                onClick = { showEnrollDialog = true },
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Add,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("Add Student")
-                            }
-                        }
-                    }
-
-                    if (enrolledStudents.isEmpty()) {
-                        item {
-                            Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = CardDefaults.cardColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                                )
-                            ) {
-                                Text(
-                                    text = "No students enrolled in this batch yet. Tap 'Add Student' to enroll.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
-                                    modifier = Modifier.padding(16.dp)
-                                )
-                            }
-                        }
-                    } else {
-                        items(enrolledStudents, key = { it.id }) { student ->
-                            EnrolledStudentItem(
-                                student = student,
-                                onClick = { onStudentClick(student.id) },
-                                onRemove = { viewModel.removeStudentFromBatch(student, batchId) }
-                            )
-                        }
-                    }
-                }
-            }
+    LaunchedEffect(attendanceState.saveSuccess) {
+        if (attendanceState.saveSuccess) {
+            snackbarHostState.showSnackbar("Attendance saved successfully")
+            attendanceViewModel.clearSaveSuccess()
         }
-    }
-
-    if (showDeleteDialog) {
-        AlertDialog(
-            onDismissRequest = { showDeleteDialog = false },
-            title = { Text("Delete Batch") },
-            text = {
-                Text("Are you sure you want to delete \"${detailState.batch?.name}\"? This action cannot be undone.")
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showDeleteDialog = false
-                        viewModel.deleteBatch(batchId)
-                    },
-                    colors = ButtonDefaults.textButtonColors(contentColor = AcademyRed)
-                ) {
-                    Text("Delete")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDeleteDialog = false }) {
-                    Text("Cancel")
-                }
-            }
-        )
     }
 
     if (showEnrollDialog) {
-        val availableStudents = detailState.allStudents.filter { student ->
-            !student.batchIds.contains(batchId)
+        val availableStudents = detailState.allStudents.filter { s ->
+            detailState.enrolledStudents.none { it.id == s.id }
         }
-        EnrollStudentDialog(
-            availableStudents = availableStudents,
-            onDismiss = { showEnrollDialog = false },
-            onSelectStudent = { student ->
-                showEnrollDialog = false
-                viewModel.enrollStudentInBatch(student, batchId)
+        AlertDialog(
+            onDismissRequest = { showEnrollDialog = false },
+            containerColor = Color.White,
+            title = {
+                Text("Add Existing Student", fontWeight = FontWeight.Bold, color = GlassPalette.ObsidianBlack)
+            },
+            text = {
+                if (availableStudents.isEmpty()) {
+                    Text("All academy students are already enrolled in this batch.", color = GlassPalette.DarkMuted)
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.height(260.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(availableStudents, key = { it.id }) { student ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(GlassPalette.IceBlue)
+                                    .clickable {
+                                        viewModel.enrollStudentInBatch(student, batchId)
+                                        showEnrollDialog = false
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                StudentAvatar(name = student.name, photoUrl = student.photoUrl, modifier = Modifier.size(34.dp))
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(student.name, fontWeight = FontWeight.Bold, color = GlassPalette.ObsidianBlack, fontSize = 14.sp)
+                                    Text(student.phone.ifBlank { "No phone" }, color = GlassPalette.DarkMuted, fontSize = 11.sp)
+                                }
+                                Icon(Icons.Default.Add, null, tint = GlassPalette.ElectricBlue)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showEnrollDialog = false }) {
+                    Text("Close", color = GlassPalette.ElectricBlue, fontWeight = FontWeight.Bold)
+                }
             }
         )
+    }
+
+    LightGlassBackdrop {
+        Scaffold(
+            containerColor = Color.Transparent,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
+        ) { paddingValues ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .navigationBarsPadding()
+                    .padding(paddingValues)
+            ) {
+                // 1. Curved Blue Glass Header (extends into status bar)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            Brush.horizontalGradient(
+                                colors = listOf(GlassPalette.DeepNavy, GlassPalette.ElectricBlue)
+                            )
+                        )
+                        .statusBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                ) {
+                    val batch = detailState.batch
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            IconButton(
+                                onClick = onBack,
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.16f))
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = "Back",
+                                    tint = Color.White
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column {
+                                Text(
+                                    text = batch?.name ?: "Batch Details",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (batch != null) {
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(50))
+                                                .background(Color.White.copy(alpha = 0.2f))
+                                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                                        ) {
+                                            Text(
+                                                text = "${AcademySportIcon(batch.sport)} ${batch.sport}",
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = Color.White
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = "${detailState.enrolledStudents.size} students" +
+                                                if (batch.courtId.isNotBlank()) " · ${batch.courtId}" else "",
+                                            fontSize = 11.sp,
+                                            color = Color.White.copy(alpha = 0.85f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        if (batch != null) {
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color.White.copy(alpha = 0.2f))
+                                    .border(1.dp, Color.White.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+                                    .clickable { onEditBatch(batchId) }
+                                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Default.Edit, null, tint = Color.White, modifier = Modifier.size(14.dp))
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text("EDIT", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
+
+                // 2. 4-Tab Bar (Details | Students | Attendance | Fees)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color.White.copy(alpha = 0.9f))
+                        .border(0.5.dp, GlassPalette.Hairline)
+                ) {
+                    BatchDetailTab.entries.forEach { tab ->
+                        val isSelected = selectedTab == tab
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable { selectedTab = tab },
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = tab.label,
+                                modifier = Modifier.padding(vertical = 13.dp),
+                                fontSize = 13.sp,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (isSelected) GlassPalette.ElectricBlue else GlassPalette.DarkMuted
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(2.5.dp)
+                                    .background(if (isSelected) GlassPalette.ElectricBlue else Color.Transparent)
+                            )
+                        }
+                    }
+                }
+
+                // 3. Body Content
+                when {
+                    detailState.isLoading -> {
+                        LoadingScreen(modifier = Modifier.weight(1f))
+                    }
+                    detailState.error != null && detailState.batch == null -> {
+                        ErrorScreen(
+                            message = detailState.error ?: "Failed to load batch",
+                            onRetry = { viewModel.loadBatchDetail(batchId) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    detailState.batch != null -> {
+                        val batch = detailState.batch!!
+                        val students = detailState.enrolledStudents
+                        when (selectedTab) {
+                            BatchDetailTab.DETAILS -> BatchDetailsTabContent(
+                                batch = batch,
+                                coach = detailState.coach,
+                                enrolledCount = students.size,
+                                onGoToAttendance = { selectedTab = BatchDetailTab.ATTENDANCE },
+                                onGoToFees = { selectedTab = BatchDetailTab.FEES },
+                                onAddStudent = { onAddStudentForBatch(batchId) },
+                                modifier = Modifier.weight(1f)
+                            )
+                            BatchDetailTab.STUDENTS -> BatchStudentsTabContent(
+                                batch = batch,
+                                students = students,
+                                onStudentClick = onStudentClick,
+                                onExistingClick = { showEnrollDialog = true },
+                                onNewClick = { onAddStudentForBatch(batchId) },
+                                modifier = Modifier.weight(1f)
+                            )
+                            BatchDetailTab.ATTENDANCE -> BatchAttendanceTabContent(
+                                attendanceState = attendanceState,
+                                onDateSelected = { attendanceViewModel.onDateSelected(it) },
+                                onMarkAllPresent = { attendanceViewModel.markAll(AttendanceStatus.PRESENT) },
+                                onMarkRemainingAbsent = { attendanceViewModel.markRemainingAbsent() },
+                                onSave = { attendanceViewModel.saveAttendance() },
+                                onMarkStudent = { id, status -> attendanceViewModel.markStudentStatus(id, status) },
+                                modifier = Modifier.weight(1f)
+                            )
+                            BatchDetailTab.FEES -> BatchFeesTabContent(
+                                batch = batch,
+                                students = students,
+                                onStudentClick = onStudentClick,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
 @Composable
-private fun BatchOverviewCard(
+private fun BatchDetailsTabContent(
     batch: Batch,
     coach: Coach?,
-    enrolledCount: Int
+    enrolledCount: Int,
+    onGoToAttendance: () -> Unit,
+    onGoToFees: () -> Unit,
+    onAddStudent: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    val sportDisplay = Sport.entries.find { it.name.equals(batch.sport, ignoreCase = true) }?.displayName
-        ?: batch.sport.ifBlank { "General" }
-    val capacity = batch.capacity.coerceAtLeast(1)
-    val occupancyFraction = (enrolledCount.toFloat() / capacity.toFloat()).coerceIn(0f, 1f)
-    val capacityColor = when {
-        occupancyFraction >= 1f -> AcademyRed
-        occupancyFraction >= 0.8f -> AcademyOrange
-        else -> AcademyGreen
+    val startUpper = batch.schedule.startTime.uppercase()
+    val timeSlotLabel = when {
+        startUpper.contains("AM") -> "Morning"
+        startUpper.startsWith("12") || startUpper.startsWith("1:") ||
+            startUpper.startsWith("2:") || startUpper.startsWith("3:") ||
+            startUpper.startsWith("4:") -> "Afternoon"
+        else -> "Evening"
     }
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    val allDays = listOf(
+        DayOfWeek.MONDAY to "M",
+        DayOfWeek.TUESDAY to "T",
+        DayOfWeek.WEDNESDAY to "W",
+        DayOfWeek.THURSDAY to "T",
+        DayOfWeek.FRIDAY to "F",
+        DayOfWeek.SATURDAY to "S",
+        DayOfWeek.SUNDAY to "S"
+    )
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text(
-                        text = AcademySportIcon(batch.sport),
-                        style = MaterialTheme.typography.headlineMedium
-                    )
+        // Card 1: Time Slot + Start/End Time
+        GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp, alpha = 0.88f) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(GlassPalette.IceBlue),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Default.DateRange, null, tint = GlassPalette.ElectricBlue, modifier = Modifier.size(20.dp))
+                    }
                     Spacer(modifier = Modifier.width(12.dp))
                     Column {
-                        Text(
-                            text = batch.name,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold
-                        )
-                        if (batch.courtId.isNotBlank()) {
-                            Text(
-                                text = "Venue: ${batch.courtId}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
-                            )
-                        }
+                        Text("Time Slot", fontSize = 11.sp, color = GlassPalette.DarkMuted)
+                        Text(timeSlotLabel, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = GlassPalette.ObsidianBlack)
                     }
                 }
-                StatusBadge(status = sportDisplay, color = AcademyBlue)
-            }
-
-            HorizontalDivider()
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Coach",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                    )
-                    Text(
-                        text = coach?.name ?: "Unassigned",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium
-                    )
-                    if (!coach?.phone.isNullOrBlank()) {
-                        Text(
-                            text = coach?.phone.orEmpty(),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                        )
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Start Time", fontSize = 11.sp, color = GlassPalette.DarkMuted)
+                        Text(batch.schedule.startTime, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = GlassPalette.ObsidianBlack)
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("End Time", fontSize = 11.sp, color = GlassPalette.DarkMuted)
+                        Text(batch.schedule.endTime, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = GlassPalette.ObsidianBlack)
                     }
                 }
-
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(
-                        text = "Monthly Fee",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                    )
-                    Text(
-                        text = if (batch.feeAmount > 0) "₹${batch.feeAmount.toInt()}" else "Free",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
             }
+        }
 
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        // Card 2: Schedule Days
+        GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp, alpha = 0.88f) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Schedule", fontSize = 12.sp, color = GlassPalette.DarkMuted, fontWeight = FontWeight.SemiBold)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(
-                        text = "Occupancy",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                    )
-                    Text(
-                        text = "$enrolledCount / ${batch.capacity} spots filled",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = capacityColor
-                    )
+                    allDays.forEach { (dayEnum, letter) ->
+                        val active = dayEnum in batch.schedule.days
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(if (active) GlassPalette.IceBlue else Color(0xFFF1F5F9))
+                                .border(
+                                    1.dp,
+                                    if (active) GlassPalette.ElectricBlue.copy(alpha = 0.4f) else Color.Transparent,
+                                    CircleShape
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = letter,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp,
+                                color = if (active) GlassPalette.ElectricBlue else GlassPalette.DarkMuted
+                            )
+                        }
+                    }
                 }
-                LinearProgressIndicator(
-                    progress = { occupancyFraction },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(8.dp),
-                    color = capacityColor,
-                    trackColor = MaterialTheme.colorScheme.surfaceVariant
-                )
             }
         }
-    }
-}
 
-@Composable
-private fun BatchScheduleCard(batch: Batch) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.DateRange,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary
-                )
-                Text(
-                    text = "Weekly Schedule",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                DayOfWeek.entries.forEach { day ->
-                    val isScheduled = batch.schedule.days.contains(day)
-                    Surface(
-                        shape = MaterialTheme.shapes.small,
-                        color = if (isScheduled) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
-                        }
+        // Card 3: Sport + Coaches + Location
+        GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp, alpha = 0.88f) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xFFFEE2E2)),
+                        contentAlignment = Alignment.Center
                     ) {
+                        Text(AcademySportIcon(batch.sport), fontSize = 18.sp)
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column {
+                        Text("Sport", fontSize = 11.sp, color = GlassPalette.DarkMuted)
+                        Text(batch.sport, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = GlassPalette.ObsidianBlack)
+                    }
+                }
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Person, null, tint = GlassPalette.DarkMuted, modifier = Modifier.size(14.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Coaches", fontSize = 11.sp, color = GlassPalette.DarkMuted)
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = day.name.take(3).lowercase().replaceFirstChar { it.uppercase() },
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = if (isScheduled) FontWeight.Bold else FontWeight.Normal,
-                            color = if (isScheduled) {
-                                MaterialTheme.colorScheme.onPrimary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                            }
+                            text = "★ ${coach?.name ?: "Assigned Coach"}",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp,
+                            color = GlassPalette.ObsidianBlack
+                        )
+                        Text("Coach", fontSize = 11.sp, color = GlassPalette.ElectricBlue, fontWeight = FontWeight.SemiBold)
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.LocationOn, null, tint = GlassPalette.DarkMuted, modifier = Modifier.size(14.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Location", fontSize = 11.sp, color = GlassPalette.DarkMuted)
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = batch.courtId.ifBlank { "Main Sports Arena" },
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp,
+                            color = GlassPalette.ObsidianBlack
                         )
                     }
                 }
             }
+        }
 
-            Text(
-                text = "Timing: ${batch.schedule.startTime} – ${batch.schedule.endTime}",
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface
+        // Card 4: Enrolled Students + Default Fees
+        GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp, alpha = 0.88f) {
+            Row(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Enrolled Students", fontSize = 11.sp, color = GlassPalette.DarkMuted)
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text("$enrolledCount students", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = GlassPalette.ObsidianBlack)
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Default Fees", fontSize = 11.sp, color = GlassPalette.DarkMuted)
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text("₹${batch.feeAmount.toInt()}/mo", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = GlassPalette.ObsidianBlack)
+                }
+            }
+        }
+
+        // Bottom Quick Action Tiles
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            DetailShortcutTile(
+                icon = Icons.Default.CheckCircle,
+                label = "Attendance",
+                tint = GlassPalette.ElectricBlue,
+                bg = GlassPalette.IceBlue,
+                onClick = onGoToAttendance,
+                modifier = Modifier.weight(1f)
+            )
+            DetailShortcutTile(
+                icon = Icons.Default.DateRange,
+                label = "Fees",
+                tint = Color(0xFF7C3AED),
+                bg = Color(0xFFF3E8FF),
+                onClick = onGoToFees,
+                modifier = Modifier.weight(1f)
+            )
+            DetailShortcutTile(
+                icon = Icons.Default.Person,
+                label = "Add Student",
+                tint = EmeraldSuccess,
+                bg = Color(0xFFECFDF5),
+                onClick = onAddStudent,
+                modifier = Modifier.weight(1f)
             )
         }
     }
 }
 
 @Composable
-private fun EnrolledStudentItem(
-    student: Student,
-    onClick: () -> Unit,
-    onRemove: () -> Unit
+private fun BatchStudentsTabContent(
+    batch: Batch,
+    students: List<Student>,
+    onStudentClick: (String) -> Unit,
+    onExistingClick: () -> Unit,
+    onNewClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-    ) {
+    var searchQuery by remember { mutableStateOf("") }
+    val filtered = remember(students, searchQuery) {
+        if (searchQuery.isBlank()) students
+        else students.filter {
+            it.name.contains(searchQuery, ignoreCase = true) ||
+                it.phone.contains(searchQuery, ignoreCase = true)
+        }
+    }
+
+    Column(modifier = modifier.fillMaxSize()) {
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            placeholder = { Text("Search by name, phone or email...") },
+            leadingIcon = { Icon(Icons.Default.Search, null, tint = GlassPalette.DarkMuted) },
+            singleLine = true,
+            shape = RoundedCornerShape(16.dp),
+            colors = glassTextFieldColors(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp)
+        )
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.weight(1f)
-            ) {
-                Surface(
-                    shape = MaterialTheme.shapes.extraLarge,
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    modifier = Modifier.size(40.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Default.Person,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.width(12.dp))
-                Column {
-                    Text(
-                        text = student.name,
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (student.phone.isNotBlank()) {
-                        Text(
-                            text = student.phone,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
-                        )
-                    }
-                }
+            Text(
+                text = "${filtered.size} students",
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp,
+                color = GlassPalette.DarkMuted
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                SmallPillButton("★ ASSESS ALL", Color(0xFFF59E0B)) {}
+                SmallPillButton("EXISTING", Color(0xFF6366F1), onExistingClick)
+                SmallPillButton("+ NEW", GlassPalette.ElectricBlue, onNewClick)
             }
+        }
 
-            IconButton(onClick = onRemove) {
-                Icon(
-                    imageVector = Icons.Default.Close,
-                    contentDescription = "Remove from batch",
-                    tint = MaterialTheme.colorScheme.error
-                )
+        if (filtered.isEmpty()) {
+            EmptyState(
+                icon = "👥",
+                title = "No Students Found",
+                subtitle = "Tap + NEW or EXISTING to add students to this batch.",
+                modifier = Modifier.weight(1f)
+            )
+        } else {
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                items(filtered, key = { it.id }) { student ->
+                    GlassCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onStudentClick(student.id) },
+                        cornerRadius = 18.dp,
+                        alpha = 0.88f
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            StudentAvatar(
+                                name = student.name,
+                                photoUrl = student.photoUrl,
+                                modifier = Modifier.size(44.dp)
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = student.name,
+                                    fontWeight = FontWeight.Bold,
+                                    color = GlassPalette.ObsidianBlack,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = student.phone.ifBlank { "No phone" },
+                                    fontSize = 12.sp,
+                                    color = GlassPalette.DarkMuted
+                                )
+                            }
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(
+                                    text = "₹${batch.feeAmount.toInt()}/mo",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.sp,
+                                    color = GlassPalette.ElectricBlue
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .padding(top = 4.dp)
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(EmeraldSuccess)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(Color(0xFFFEF3C7)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Default.Star, null, tint = Color(0xFFF59E0B), modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun EnrollStudentDialog(
-    availableStudents: List<Student>,
-    onDismiss: () -> Unit,
-    onSelectStudent: (Student) -> Unit
+private fun BatchAttendanceTabContent(
+    attendanceState: com.arenaflow.academy.presentation.attendance.AttendanceMarkingUiState,
+    onDateSelected: (Long) -> Unit,
+    onMarkAllPresent: () -> Unit,
+    onMarkRemainingAbsent: () -> Unit,
+    onSave: () -> Unit,
+    onMarkStudent: (String, AttendanceStatus) -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Enroll Student") },
-        text = {
-            if (availableStudents.isEmpty()) {
-                Text(
-                    text = "All registered students are already enrolled in this batch.",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            } else {
-                LazyColumn(
+    var searchQuery by remember { mutableStateOf("") }
+    val filteredStudents = remember(attendanceState.students, searchQuery) {
+        if (searchQuery.isBlank()) attendanceState.students
+        else attendanceState.students.filter { it.name.contains(searchQuery, ignoreCase = true) }
+    }
+
+    val days = remember(attendanceState.selectedDateMillis) {
+        val cal = Calendar.getInstance().apply { timeInMillis = attendanceState.selectedDateMillis }
+        val monthFmt = SimpleDateFormat("MMM", Locale.getDefault())
+        val numFmt = SimpleDateFormat("d", Locale.getDefault())
+        (-4..0).map { offset ->
+            val c = (cal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, offset) }
+            Triple(monthFmt.format(Date(c.timeInMillis)).uppercase(), numFmt.format(Date(c.timeInMillis)), c.timeInMillis)
+        }
+    }
+
+    Column(modifier = modifier.fillMaxSize()) {
+        // 5-Day Date Strip
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Color.White.copy(alpha = 0.85f))
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly
+        ) {
+            days.forEachIndexed { index, (monthLabel, dayNum, millis) ->
+                val isSelected = index == days.lastIndex
+                Column(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 320.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (isSelected) GlassPalette.ElectricBlue else Color.Transparent)
+                        .clickable { onDateSelected(millis) }
+                        .padding(vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    items(availableStudents, key = { it.id }) { student ->
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onSelectStudent(student) },
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                            )
-                        ) {
-                            Column(modifier = Modifier.padding(12.dp)) {
-                                Text(
-                                    text = student.name,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    fontWeight = FontWeight.Medium
-                                )
-                                if (student.phone.isNotBlank()) {
-                                    Text(
-                                        text = student.phone,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
-                                    )
+                    Text(
+                        text = monthLabel,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isSelected) Color.White.copy(alpha = 0.85f) else GlassPalette.DarkMuted
+                    )
+                    Text(
+                        text = dayNum,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = if (isSelected) Color.White else GlassPalette.ObsidianBlack
+                    )
+                    if (isSelected) {
+                        Text("TODAY", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    }
+                }
+            }
+        }
+
+        // Counts + Bulk Actions + SAVE
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MiniCountBadge("${attendanceState.presentCount}", EmeraldSuccess, Color(0xFFECFDF5))
+                    MiniCountBadge("${attendanceState.absentCount}", CrimsonError, Color(0xFFFEF2F2))
+                    MiniCountBadge("${attendanceState.totalCount}", GlassPalette.DarkMuted, Color(0xFFF1F5F9))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(Color(0xFFECFDF5))
+                            .clickable(onClick = onMarkAllPresent)
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Default.Check, null, tint = EmeraldSuccess, modifier = Modifier.size(13.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("All Present", color = EmeraldSuccess, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                    }
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(Color(0xFFFEF2F2))
+                            .clickable(onClick = onMarkRemainingAbsent)
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Default.Close, null, tint = CrimsonError, modifier = Modifier.size(13.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Remaining Absent", color = CrimsonError, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                    }
+                }
+            }
+
+            Button(
+                onClick = onSave,
+                enabled = !attendanceState.isSaving && attendanceState.students.isNotEmpty(),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = GlassPalette.ElectricBlue)
+            ) {
+                if (attendanceState.isSaving) {
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White)
+                } else {
+                    Text("SAVE", fontWeight = FontWeight.Bold, color = Color.White)
+                }
+            }
+        }
+
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            placeholder = { Text("Search students...") },
+            leadingIcon = { Icon(Icons.Default.Search, null, tint = GlassPalette.DarkMuted) },
+            singleLine = true,
+            shape = RoundedCornerShape(16.dp),
+            colors = glassTextFieldColors(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp)
+        )
+
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            items(filteredStudents, key = { it.id }) { student ->
+                val status = attendanceState.attendanceMap[student.id]
+                val isPresent = status == AttendanceStatus.PRESENT || status == AttendanceStatus.LATE
+                val isAbsent = status == AttendanceStatus.ABSENT
+
+                GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp, alpha = 0.88f) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        StudentAvatar(name = student.name, photoUrl = student.photoUrl, modifier = Modifier.size(42.dp))
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(student.name, fontWeight = FontWeight.Bold, color = GlassPalette.ObsidianBlack, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf("M", "T", "W", "T", "F", "S", "S").forEach { d ->
+                                    Text(d, fontSize = 11.sp, color = GlassPalette.DarkMuted, fontWeight = FontWeight.SemiBold)
                                 }
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color(0xFFF1F5F9))
+                                .border(1.dp, GlassPalette.Hairline, RoundedCornerShape(12.dp))
+                                .padding(3.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .background(if (isAbsent) CrimsonError else Color.Transparent)
+                                    .clickable { onMarkStudent(student.id, AttendanceStatus.ABSENT) }
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("× A", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (isAbsent) Color.White else GlassPalette.MutedSlate)
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .background(if (isPresent) EmeraldSuccess else Color.Transparent)
+                                    .clickable { onMarkStudent(student.id, AttendanceStatus.PRESENT) }
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("✓ P", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (isPresent) Color.White else GlassPalette.MutedSlate)
                             }
                         }
                     }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Close")
+        }
+    }
+}
+
+@Composable
+private fun BatchFeesTabContent(
+    batch: Batch,
+    students: List<Student>,
+    onStudentClick: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var searchQuery by remember { mutableStateOf("") }
+    var pendingOnly by remember { mutableStateOf(false) }
+    val paidMap = remember(students) {
+        mutableStateMapOf<String, Boolean>().apply {
+            students.forEachIndexed { index, student ->
+                put(student.id, index % 3 == 2)
             }
         }
-    )
+    }
+
+    val filtered = remember(students, searchQuery, pendingOnly, paidMap.toMap()) {
+        students.filter { student ->
+            val matchesSearch = searchQuery.isBlank() ||
+                student.name.contains(searchQuery, ignoreCase = true) ||
+                student.phone.contains(searchQuery, ignoreCase = true)
+            val isPaid = paidMap[student.id] == true
+            matchesSearch && (!pendingOnly || !isPaid)
+        }
+    }
+
+    Column(modifier = modifier.fillMaxSize()) {
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            placeholder = { Text("Search by name, phone or email...") },
+            leadingIcon = { Icon(Icons.Default.Search, null, tint = GlassPalette.DarkMuted) },
+            singleLine = true,
+            shape = RoundedCornerShape(16.dp),
+            colors = glassTextFieldColors(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp)
+        )
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "${filtered.size} students",
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp,
+                color = GlassPalette.DarkMuted
+            )
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (pendingOnly) Color(0xFF7C3AED) else GlassPalette.IceBlue)
+                    .clickable { pendingOnly = !pendingOnly }
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
+            ) {
+                Text(
+                    text = if (pendingOnly) "PENDING ONLY" else "PENDING",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (pendingOnly) Color.White else GlassPalette.ElectricBlue
+                )
+            }
+        }
+
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            items(filtered, key = { it.id }) { student ->
+                val isPaid = paidMap[student.id] == true
+                GlassCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onStudentClick(student.id) },
+                    cornerRadius = 18.dp,
+                    alpha = 0.88f
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        StudentAvatar(
+                            name = student.name,
+                            photoUrl = student.photoUrl,
+                            modifier = Modifier.size(44.dp)
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(student.name, fontWeight = FontWeight.Bold, color = GlassPalette.ObsidianBlack, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(student.phone.ifBlank { "No phone" }, fontSize = 12.sp, color = GlassPalette.DarkMuted)
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                text = "₹${batch.feeAmount.toInt()}/mo",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                color = if (isPaid) EmeraldSuccess else CrimsonError
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (isPaid) Color(0xFFECFDF5) else Color(0xFFFEF2F2))
+                                    .border(
+                                        1.dp,
+                                        if (isPaid) EmeraldSuccess.copy(alpha = 0.35f) else CrimsonError.copy(alpha = 0.35f),
+                                        RoundedCornerShape(10.dp)
+                                    )
+                                    .clickable { paidMap[student.id] = !isPaid }
+                                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = if (isPaid) "✓ PAID" else "MARK PAID",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isPaid) EmeraldSuccess else CrimsonError
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DetailShortcutTile(
+    icon: ImageVector,
+    label: String,
+    tint: Color,
+    bg: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(18.dp))
+            .background(bg)
+            .border(1.dp, tint.copy(alpha = 0.22f), RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+        Text(label, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = tint)
+    }
+}
+
+@Composable
+private fun SmallPillButton(label: String, bg: Color, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(bg)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+    ) {
+        Text(label, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+    }
+}
+
+@Composable
+private fun MiniCountBadge(count: String, color: Color, bg: Color) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(bg)
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(color))
+        Spacer(modifier = Modifier.width(5.dp))
+        Text(count, color = color, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+    }
 }
