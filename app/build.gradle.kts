@@ -1,8 +1,7 @@
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
-    alias(libs.plugins.ksp)
-    alias(libs.plugins.hilt)
+    alias(libs.plugins.compose.compiler)
     alias(libs.plugins.google.services)
 }
 
@@ -46,10 +45,6 @@ android {
         compose = true
     }
 
-    composeOptions {
-        kotlinCompilerExtensionVersion = "1.5.14"
-    }
-
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
@@ -62,50 +57,24 @@ dependencies {
     implementation(project(":core:ui"))
     implementation(project(":domain"))
     implementation(project(":data"))
+    implementation(project(":shared"))
 
-    // AndroidX Core
+    // AndroidX Core & Activity
     implementation(libs.androidx.core.ktx)
     implementation(libs.lifecycle.runtime.ktx)
     implementation(libs.activity.compose)
 
-    // Compose BOM — controls all compose artifact versions
+    // Koin Android
+    implementation(libs.koin.android)
+
+    // Firebase Messaging (used by AcademyFirebaseMessagingService)
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.messaging.ktx)
+
+    // Compose BOM (testing & tooling)
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
-    implementation(libs.compose.ui.graphics)
-    implementation(libs.compose.ui.tooling.preview)
     implementation(libs.compose.material3)
-
-    // Navigation
-    implementation(libs.navigation.compose)
-
-    // Hilt DI
-    implementation(libs.hilt.android)
-    ksp(libs.hilt.compiler)
-    implementation(libs.hilt.navigation.compose)
-
-    // Firebase BOM — controls all firebase artifact versions
-    implementation(platform(libs.firebase.bom))
-    implementation(libs.firebase.auth.ktx)
-    implementation(libs.firebase.firestore.ktx)
-    implementation(libs.firebase.messaging.ktx)
-    implementation(libs.firebase.storage.ktx)
-
-    // Room
-    implementation(libs.room.runtime)
-    implementation(libs.room.ktx)
-    ksp(libs.room.compiler)
-
-    // Coil (image loading)
-    implementation(libs.coil.compose)
-
-    // Coroutines Play Services bridge
-    implementation(libs.kotlinx.coroutines.play.services)
-
-    // Accompanist Permissions
-    implementation(libs.accompanist.permissions)
-
-    // Gson
-    implementation(libs.gson)
 
     // Unit Testing
     testImplementation(libs.junit)

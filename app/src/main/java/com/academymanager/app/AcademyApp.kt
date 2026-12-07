@@ -1,7 +1,18 @@
 package com.academymanager.app
 
 import android.app.Application
-import dagger.hilt.android.HiltAndroidApp
+import com.academymanager.core.ui.theme.ThemeController
+import com.academymanager.core.ui.theme.ThemeStorage
+import com.academymanager.shared.di.initKoin
+import org.koin.android.ext.koin.androidContext
 
-@HiltAndroidApp
-class AcademyApp : Application()
+class AcademyApp : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        ThemeStorage.init(this)
+        ThemeController.init()
+        initKoin {
+            androidContext(this@AcademyApp)
+        }
+    }
+}
