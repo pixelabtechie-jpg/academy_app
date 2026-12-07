@@ -54,9 +54,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.academymanager.app.core.ui.components.GlassCard
-import com.academymanager.app.core.ui.components.GlassPalette
-import com.academymanager.app.core.ui.components.LightGlassBackdrop
+import com.academymanager.core.ui.components.GlassCard
+import com.academymanager.core.ui.components.GlassPalette
+import com.academymanager.core.ui.components.LightGlassBackdrop
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -141,7 +141,7 @@ fun MyAttendanceScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Color.White.copy(alpha = 0.9f))
+                        .background(GlassPalette.PureWhite.copy(alpha = 0.9f))
                         .border(0.5.dp, GlassPalette.Hairline)
                 ) {
                     MyAttendanceTab.entries.forEach { tab ->
@@ -213,7 +213,7 @@ private fun MyAttendanceCheckInTab(
                     modifier = Modifier
                         .size(44.dp)
                         .clip(CircleShape)
-                        .background(if (locationDetected) Color(0xFFECFDF5) else Color(0xFFFEF2F2)),
+                        .background(if (locationDetected) GlassPalette.SuccessTint else GlassPalette.DangerTint),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -256,7 +256,7 @@ private fun MyAttendanceCheckInTab(
                             modifier = Modifier
                                 .size(44.dp)
                                 .clip(CircleShape)
-                                .background(if (insideGeofence) Color(0xFFECFDF5) else Color(0xFFFFF7ED)),
+                                .background(if (insideGeofence) GlassPalette.SuccessTint else GlassPalette.OrangeTint),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
@@ -330,7 +330,7 @@ private fun MyAttendanceHistoryTab(modifier: Modifier = Modifier) {
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(16.dp))
-                        .background(if (isSelected) GlassPalette.ElectricBlue else Color.White.copy(alpha = 0.85f))
+                        .background(if (isSelected) GlassPalette.ElectricBlue else GlassPalette.PureWhite.copy(alpha = 0.85f))
                         .border(1.dp, if (isSelected) GlassPalette.ElectricBlue else GlassPalette.Hairline, RoundedCornerShape(16.dp))
                         .clickable { selectedMonth = index }
                         .padding(horizontal = 18.dp, vertical = 12.dp)
@@ -418,7 +418,7 @@ private fun MyAttendanceAllStaffTab(modifier: Modifier = Modifier) {
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(if (selected) GlassPalette.ElectricBlue else Color.White.copy(alpha = 0.88f))
+                        .background(if (selected) GlassPalette.ElectricBlue else GlassPalette.PureWhite.copy(alpha = 0.88f))
                         .border(1.dp, if (selected) GlassPalette.ElectricBlue else GlassPalette.Hairline, RoundedCornerShape(50))
                         .clickable { selectedLoc = loc }
                         .padding(horizontal = 12.dp, vertical = 7.dp),

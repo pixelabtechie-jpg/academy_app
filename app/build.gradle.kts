@@ -58,6 +58,11 @@ android {
 }
 
 dependencies {
+    implementation(project(":core:common"))
+    implementation(project(":core:ui"))
+    implementation(project(":domain"))
+    implementation(project(":data"))
+
     // AndroidX Core
     implementation(libs.androidx.core.ktx)
     implementation(libs.lifecycle.runtime.ktx)

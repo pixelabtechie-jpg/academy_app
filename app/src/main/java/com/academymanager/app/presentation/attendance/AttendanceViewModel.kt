@@ -3,17 +3,16 @@ package com.academymanager.app.presentation.attendance
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.academymanager.app.domain.model.AttendanceRecord
-import com.academymanager.app.domain.model.AttendanceSession
-import com.academymanager.app.domain.model.AttendanceStatus
-import com.academymanager.app.domain.model.Batch
-import com.academymanager.app.domain.model.Student
-import com.academymanager.app.domain.repository.AttendanceRepository
-import com.academymanager.app.domain.repository.BatchRepository
-import com.academymanager.app.domain.repository.StudentRepository
-import com.academymanager.app.domain.usecase.GetCurrentUserProfileUseCase
-import com.academymanager.app.domain.usecase.MarkAttendanceUseCase
-import com.google.firebase.Timestamp
+import com.academymanager.domain.model.AttendanceRecord
+import com.academymanager.domain.model.AttendanceSession
+import com.academymanager.domain.model.AttendanceStatus
+import com.academymanager.domain.model.Batch
+import com.academymanager.domain.model.Student
+import com.academymanager.domain.repository.AttendanceRepository
+import com.academymanager.domain.repository.BatchRepository
+import com.academymanager.domain.repository.StudentRepository
+import com.academymanager.domain.usecase.GetCurrentUserProfileUseCase
+import com.academymanager.domain.usecase.MarkAttendanceUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -72,7 +71,7 @@ data class AttendanceHistoryUiState(
                     val weekAgo = (now.clone() as Calendar).apply {
                         add(Calendar.DAY_OF_YEAR, -7)
                     }.timeInMillis
-                    sessions.filter { it.date.toDate().time >= weekAgo }
+                    sessions.filter { it.date >= weekAgo }
                 }
                 HistoryFilter.THIS_MONTH -> {
                     val monthStart = (now.clone() as Calendar).apply {
@@ -82,7 +81,7 @@ data class AttendanceHistoryUiState(
                         set(Calendar.SECOND, 0)
                         set(Calendar.MILLISECOND, 0)
                     }.timeInMillis
-                    sessions.filter { it.date.toDate().time >= monthStart }
+                    sessions.filter { it.date >= monthStart }
                 }
             }
         }
@@ -272,7 +271,7 @@ class AttendanceViewModel @Inject constructor(
             val session = AttendanceSession(
                 id = currentState.existingSessionId.orEmpty(),
                 batchId = batch.id,
-                date = Timestamp(Date(currentState.selectedDateMillis)),
+                date = currentState.selectedDateMillis,
                 records = records
             )
 
@@ -334,7 +333,7 @@ class AttendanceViewModel @Inject constructor(
                     }
                 }
                 .collect { (sessions, students) ->
-                    val sortedSessions = sessions.sortedByDescending { it.date.toDate().time }
+                    val sortedSessions = sessions.sortedByDescending { it.date }
                     val nameMap = students.associate { it.id to it.name }
                     _historyState.update {
                         it.copy(
@@ -359,7 +358,7 @@ class AttendanceViewModel @Inject constructor(
     ): AttendanceSession? {
         val targetCal = Calendar.getInstance().apply { timeInMillis = targetMillis }
         return sessions.firstOrNull { session ->
-            val sessionCal = Calendar.getInstance().apply { time = session.date.toDate() }
+            val sessionCal = Calendar.getInstance().apply { timeInMillis = session.date }
             targetCal.get(Calendar.YEAR) == sessionCal.get(Calendar.YEAR) &&
                 targetCal.get(Calendar.DAY_OF_YEAR) == sessionCal.get(Calendar.DAY_OF_YEAR)
         }

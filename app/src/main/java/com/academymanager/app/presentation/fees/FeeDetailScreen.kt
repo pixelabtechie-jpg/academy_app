@@ -55,17 +55,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
-import com.academymanager.app.core.ui.components.AcademyTopBar
-import com.academymanager.app.core.ui.components.ErrorScreen
-import com.academymanager.app.core.ui.components.LoadingScreen
-import com.academymanager.app.core.ui.components.StatusBadge
-import com.academymanager.app.core.ui.theme.AcademyGreen
+import com.academymanager.core.ui.components.AcademyTopBar
+import com.academymanager.core.ui.components.ErrorScreen
+import com.academymanager.core.ui.components.LoadingScreen
+import com.academymanager.core.ui.components.StatusBadge
+import com.academymanager.core.ui.theme.AcademyGreen
 import com.academymanager.app.core.util.toColor
-import com.academymanager.app.core.util.toFormattedDate
+import com.academymanager.core.common.toFormattedDate
 import com.academymanager.app.core.util.toLabel
-import com.academymanager.app.domain.model.FeeInvoice
-import com.academymanager.app.domain.model.FeeStatus
-import com.academymanager.app.domain.model.Student
+import com.academymanager.domain.model.FeeInvoice
+import com.academymanager.domain.model.FeeStatus
+import com.academymanager.domain.model.Student
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -205,10 +205,10 @@ private fun FeeDetailContent(
                 HorizontalDivider()
                 DetailRow(label = "Due Date", value = invoice.dueDate.toFormattedDate())
                 DetailRow(label = "Status", value = invoice.status.toLabel())
-                if (invoice.paidAt != null) {
+                invoice.paidAt?.let { paidAtMillis ->
                     DetailRow(
                         label = "Paid On",
-                        value = invoice.paidAt.toFormattedDate("dd MMM yyyy, hh:mm a")
+                        value = paidAtMillis.toFormattedDate("dd MMM yyyy, hh:mm a")
                     )
                 }
             }

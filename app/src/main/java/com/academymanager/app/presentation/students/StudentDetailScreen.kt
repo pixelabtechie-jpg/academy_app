@@ -72,17 +72,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
-import com.academymanager.app.core.ui.components.ErrorScreen
-import com.academymanager.app.core.ui.components.GlassCard
-import com.academymanager.app.core.ui.components.GlassPalette
-import com.academymanager.app.core.ui.components.LightGlassBackdrop
-import com.academymanager.app.core.ui.components.LoadingScreen
-import com.academymanager.app.core.ui.components.glassTextFieldColors
-import com.academymanager.app.core.util.toFormattedDate
-import com.academymanager.app.domain.model.Batch
-import com.academymanager.app.domain.model.FeeInvoice
-import com.academymanager.app.domain.model.FeeStatus
-import com.academymanager.app.domain.model.Student
+import com.academymanager.core.ui.components.ErrorScreen
+import com.academymanager.core.ui.components.GlassCard
+import com.academymanager.core.ui.components.GlassPalette
+import com.academymanager.core.ui.components.LightGlassBackdrop
+import com.academymanager.core.ui.components.LoadingScreen
+import com.academymanager.core.ui.components.glassTextFieldColors
+import com.academymanager.core.common.toFormattedDate
+import com.academymanager.domain.model.Batch
+import com.academymanager.domain.model.FeeInvoice
+import com.academymanager.domain.model.FeeStatus
+import com.academymanager.domain.model.Student
 
 private val EmeraldSuccess = Color(0xFF10B981)
 private val CrimsonError = Color(0xFFDC2626)
@@ -113,7 +113,7 @@ fun StudentDetailScreen(
     if (showDeleteDialog) {
         AlertDialog(
             onDismissRequest = { if (!state.isDeleting) showDeleteDialog = false },
-            containerColor = Color.White,
+            containerColor = GlassPalette.PureWhite,
             title = {
                 Text(
                     "Delete Student Permanently",
@@ -229,7 +229,7 @@ private fun StudentDetailContent(
         var uidInput by remember { mutableStateOf(rfidUid) }
         AlertDialog(
             onDismissRequest = { showRfidDialog = false },
-            containerColor = Color.White,
+            containerColor = GlassPalette.PureWhite,
             title = { Text("Assign RFID Card", fontWeight = FontWeight.Bold, color = GlassPalette.ObsidianBlack) },
             text = {
                 OutlinedTextField(
@@ -266,7 +266,7 @@ private fun StudentDetailContent(
         var noteInput by remember { mutableStateOf(waiverNote) }
         AlertDialog(
             onDismissRequest = { showWaiverDialog = false },
-            containerColor = Color.White,
+            containerColor = GlassPalette.PureWhite,
             title = { Text("Signed Waiver Note", fontWeight = FontWeight.Bold, color = GlassPalette.ObsidianBlack) },
             text = {
                 OutlinedTextField(
@@ -303,7 +303,7 @@ private fun StudentDetailContent(
         var noteInput by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showNoteDialog = false },
-            containerColor = Color.White,
+            containerColor = GlassPalette.PureWhite,
             title = { Text("Add Coach Note", fontWeight = FontWeight.Bold, color = GlassPalette.ObsidianBlack) },
             text = {
                 OutlinedTextField(
@@ -341,7 +341,7 @@ private fun StudentDetailContent(
     infoDialogMessage?.let { (title, body) ->
         AlertDialog(
             onDismissRequest = { infoDialogMessage = null },
-            containerColor = Color.White,
+            containerColor = GlassPalette.PureWhite,
             title = { Text(title, fontWeight = FontWeight.Bold, color = GlassPalette.ObsidianBlack) },
             text = { Text(body, color = GlassPalette.DarkMuted) },
             confirmButton = {
@@ -420,7 +420,7 @@ private fun StudentDetailContent(
                         modifier = Modifier
                             .size(24.dp)
                             .clip(CircleShape)
-                            .background(Color.White)
+                            .background(GlassPalette.PureWhite)
                             .clickable(onClick = onEditStudentClick),
                         contentAlignment = Alignment.Center
                     ) {
@@ -583,7 +583,7 @@ private fun StudentDetailContent(
                     title = "Assess",
                     subtitle = "Add/edit skills",
                     tint = Color(0xFFD97706),
-                    bg = Color(0xFFFEF3C7),
+                    bg = GlassPalette.WarningTint,
                     onClick = {
                         infoDialogMessage = "Skill Assessment" to "Assessment rubric ready for ${student.name}."
                     },
@@ -593,8 +593,8 @@ private fun StudentDetailContent(
                     icon = Icons.Default.CheckCircle,
                     title = "Certificate",
                     subtitle = "Print/export",
-                    tint = Color(0xFF7C3AED),
-                    bg = Color(0xFFEDE9FE),
+                    tint = GlassPalette.PurpleAccent,
+                    bg = GlassPalette.PurpleTint,
                     onClick = {
                         infoDialogMessage = "Participation Certificate" to "Certificate prepared for ${student.name}."
                     },
@@ -627,7 +627,7 @@ private fun StudentDetailContent(
                         InfoTile(
                             label = "ALT PHONE",
                             value = student.emergencyContact.ifBlank { "Not provided" },
-                            tint = Color(0xFFFFF7ED),
+                            tint = GlassPalette.OrangeTint,
                             iconTint = Color(0xFFEA580C),
                             modifier = Modifier.weight(1f)
                         )
@@ -636,7 +636,7 @@ private fun StudentDetailContent(
                     InfoTile(
                         label = "EMAIL",
                         value = "${student.name.lowercase().replace(" ", ".").ifBlank { "student" }}@academy.app",
-                        tint = Color(0xFFF8FAFC),
+                        tint = GlassPalette.CoolWhite,
                         iconTint = GlassPalette.ElectricBlue,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -653,14 +653,14 @@ private fun StudentDetailContent(
                         InfoTile(
                             label = "NAME",
                             value = "Parent / Guardian",
-                            tint = Color(0xFFF5F3FF),
-                            iconTint = Color(0xFF7C3AED),
+                            tint = GlassPalette.PurpleTint,
+                            iconTint = GlassPalette.PurpleAccent,
                             modifier = Modifier.weight(1f)
                         )
                         InfoTile(
                             label = "PHONE",
                             value = student.emergencyContact.ifBlank { student.phone.ifBlank { "Not provided" } },
-                            tint = Color(0xFFECFDF5),
+                            tint = GlassPalette.SuccessTint,
                             iconTint = EmeraldSuccess,
                             modifier = Modifier.weight(1f)
                         )
@@ -681,21 +681,21 @@ private fun StudentDetailContent(
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    SectionHeader(icon = Icons.Default.Info, title = "ACADEMY INFO", tint = Color(0xFF7C3AED))
+                    SectionHeader(icon = Icons.Default.Info, title = "ACADEMY INFO", tint = GlassPalette.PurpleAccent)
 
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         InfoTile(
                             label = "SPORT",
                             value = primaryBatch?.sport?.takeIf { it.isNotBlank() } ?: "Cricket",
-                            tint = Color(0xFFFEF2F2),
+                            tint = GlassPalette.DangerTint,
                             iconTint = CrimsonError,
                             modifier = Modifier.weight(1f)
                         )
                         InfoTile(
                             label = "COACH",
                             value = "Academy Coach",
-                            tint = Color(0xFFF5F3FF),
-                            iconTint = Color(0xFF7C3AED),
+                            tint = GlassPalette.PurpleTint,
+                            iconTint = GlassPalette.PurpleAccent,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -704,14 +704,14 @@ private fun StudentDetailContent(
                         InfoTile(
                             label = "BATCH",
                             value = enrolledBatches.joinToString { it.name }.ifBlank { "Unassigned" },
-                            tint = Color(0xFFECFDF5),
+                            tint = GlassPalette.SuccessTint,
                             iconTint = EmeraldSuccess,
                             modifier = Modifier.weight(1f)
                         )
                         InfoTile(
                             label = "LOCATION",
                             value = "Main Sports Arena",
-                            tint = Color(0xFFFFF7ED),
+                            tint = GlassPalette.OrangeTint,
                             iconTint = Color(0xFFEA580C),
                             modifier = Modifier.weight(1f)
                         )
@@ -728,7 +728,7 @@ private fun StudentDetailContent(
                         InfoTile(
                             label = "JOINED",
                             value = student.joinDate.toFormattedDate(),
-                            tint = Color(0xFFEFF6FF),
+                            tint = GlassPalette.IceBlue,
                             iconTint = GlassPalette.ElectricBlue,
                             modifier = Modifier.weight(1f)
                         )
@@ -737,7 +737,7 @@ private fun StudentDetailContent(
                     InfoTile(
                         label = "BIRTHDAY",
                         value = student.dob.ifBlank { "Not provided" },
-                        tint = Color(0xFFFFF1F2),
+                        tint = GlassPalette.DangerTint,
                         iconTint = Color(0xFFE11D48),
                         modifier = Modifier.fillMaxWidth(0.5f)
                     )
@@ -795,8 +795,8 @@ private fun StudentDetailContent(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        AttendanceStatPill("1", "Present", EmeraldSuccess, Color(0xFFECFDF5), Modifier.weight(1f))
-                        AttendanceStatPill("0", "Absent", CrimsonError, Color(0xFFFEF2F2), Modifier.weight(1f))
+                        AttendanceStatPill("1", "Present", EmeraldSuccess, GlassPalette.SuccessTint, Modifier.weight(1f))
+                        AttendanceStatPill("0", "Absent", CrimsonError, GlassPalette.DangerTint, Modifier.weight(1f))
                         AttendanceStatPill("100%", "Rate", GlassPalette.ElectricBlue, GlassPalette.IceBlue, Modifier.weight(1f))
                     }
 
@@ -804,7 +804,7 @@ private fun StudentDetailContent(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
-                            .background(Color(0xFFF8FAFC))
+                            .background(GlassPalette.CoolWhite)
                             .border(1.dp, GlassPalette.Hairline, RoundedCornerShape(14.dp))
                             .padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -812,7 +812,7 @@ private fun StudentDetailContent(
                         Box(modifier = Modifier.size(64.dp), contentAlignment = Alignment.Center) {
                             Canvas(modifier = Modifier.fillMaxSize()) {
                                 drawArc(
-                                    color = Color(0xFFE2E8F0),
+                                    color = GlassPalette.Hairline,
                                     startAngle = 0f,
                                     sweepAngle = 360f,
                                     useCenter = false,
@@ -848,7 +848,7 @@ private fun StudentDetailContent(
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(10.dp))
-                            .background(Color(0xFFECFDF5))
+                            .background(GlassPalette.SuccessTint)
                             .border(1.dp, EmeraldSuccess.copy(alpha = 0.3f), RoundedCornerShape(10.dp))
                             .padding(horizontal = 12.dp, vertical = 6.dp)
                     ) {
@@ -1167,8 +1167,8 @@ private fun StudentDetailContent(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
-                            .background(Color(0xFFFEF3C7))
-                            .border(1.dp, Color(0xFFFDE68A), RoundedCornerShape(14.dp))
+                            .background(GlassPalette.WarningTint)
+                            .border(1.dp, GlassPalette.WarningBorder, RoundedCornerShape(14.dp))
                             .clickable { isActive = !isActive }
                             .padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -1183,12 +1183,12 @@ private fun StudentDetailContent(
                             Text(
                                 text = if (isActive) "Deactivate" else "Activate",
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF92400E)
+                                color = GlassPalette.WarningText
                             )
                             Text(
                                 text = if (isActive) "Pause access. All data is preserved." else "Restore active student status.",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFFB45309)
+                                color = GlassPalette.WarningText
                             )
                         }
                         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Color(0xFFD97706))
@@ -1198,8 +1198,8 @@ private fun StudentDetailContent(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
-                            .background(Color(0xFFFEE2E2))
-                            .border(1.dp, Color(0xFFFECACA), RoundedCornerShape(14.dp))
+                            .background(GlassPalette.DangerTintStrong)
+                            .border(1.dp, GlassPalette.DangerBorder, RoundedCornerShape(14.dp))
                             .clickable(onClick = onDeleteClick)
                             .padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -1219,7 +1219,7 @@ private fun StudentDetailContent(
                             Text(
                                 text = "Remove student and all records. Cannot be undone.",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFFB91C1C)
+                                color = GlassPalette.DangerText
                             )
                         }
                         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = CrimsonError)

@@ -2,14 +2,13 @@ package com.academymanager.app.presentation.students
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.academymanager.app.domain.model.Batch
-import com.academymanager.app.domain.model.FeeInvoice
-import com.academymanager.app.domain.model.Student
-import com.academymanager.app.domain.repository.BatchRepository
-import com.academymanager.app.domain.repository.FeeRepository
-import com.academymanager.app.domain.repository.StudentRepository
-import com.academymanager.app.domain.usecase.GetCurrentUserProfileUseCase
-import com.google.firebase.Timestamp
+import com.academymanager.domain.model.Batch
+import com.academymanager.domain.model.FeeInvoice
+import com.academymanager.domain.model.Student
+import com.academymanager.domain.repository.BatchRepository
+import com.academymanager.domain.repository.FeeRepository
+import com.academymanager.domain.repository.StudentRepository
+import com.academymanager.domain.usecase.GetCurrentUserProfileUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -55,7 +54,7 @@ data class AddEditStudentUiState(
     val photoUrl: String = "",
     val selectedBatchIds: Set<String> = emptySet(),
     val availableBatches: List<Batch> = emptyList(),
-    val existingJoinDate: Timestamp? = null,
+    val existingJoinDate: Long? = null,
     val nameError: String? = null,
     val phoneError: String? = null
 )
@@ -248,7 +247,7 @@ class StudentViewModel @Inject constructor(
                 .collect { invoices ->
                     _detailState.update { state ->
                         state.copy(
-                            feeInvoices = invoices.sortedByDescending { it.dueDate.seconds }
+                            feeInvoices = invoices.sortedByDescending { it.dueDate }
                         )
                     }
                 }
@@ -405,7 +404,7 @@ class StudentViewModel @Inject constructor(
                 photoUrl = current.photoUrl.trim(),
                 batchIds = current.selectedBatchIds.toList(),
                 emergencyContact = current.emergencyContact.trim(),
-                joinDate = current.existingJoinDate ?: Timestamp.now()
+                joinDate = current.existingJoinDate ?: System.currentTimeMillis()
             )
 
             val result = if (current.isEditMode && !current.studentId.isNullOrBlank()) {

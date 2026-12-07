@@ -42,8 +42,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
-import com.academymanager.app.core.ui.components.AcademyTopBar
-import com.academymanager.app.domain.model.UserRole
+import com.academymanager.core.ui.components.AcademyTopBar
+import com.academymanager.domain.model.UserRole
 
 private data class RoleOption(
     val role: UserRole,

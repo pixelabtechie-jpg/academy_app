@@ -2,15 +2,14 @@ package com.academymanager.app.presentation.fees
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.academymanager.app.domain.model.FeeInvoice
-import com.academymanager.app.domain.model.FeeStatus
-import com.academymanager.app.domain.model.Student
-import com.academymanager.app.domain.model.UserRole
-import com.academymanager.app.domain.repository.FeeRepository
-import com.academymanager.app.domain.repository.StudentRepository
-import com.academymanager.app.domain.usecase.GetCurrentUserProfileUseCase
-import com.academymanager.app.domain.usecase.RecordFeePaymentUseCase
-import com.google.firebase.Timestamp
+import com.academymanager.domain.model.FeeInvoice
+import com.academymanager.domain.model.FeeStatus
+import com.academymanager.domain.model.Student
+import com.academymanager.domain.model.UserRole
+import com.academymanager.domain.repository.FeeRepository
+import com.academymanager.domain.repository.StudentRepository
+import com.academymanager.domain.usecase.GetCurrentUserProfileUseCase
+import com.academymanager.domain.usecase.RecordFeePaymentUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -120,7 +119,7 @@ class FeeViewModel @Inject constructor(
                     _selectedFilter,
                     _searchQuery
                 ) { invoices, students, filter, query ->
-                    allInvoicesCache = invoices.sortedByDescending { it.dueDate.seconds }
+                    allInvoicesCache = invoices.sortedByDescending { it.dueDate }
                     studentsMapCache = students.associateBy { it.id }
 
                     val filtered = applyFilters(allInvoicesCache, studentsMapCache, filter, query)
@@ -171,7 +170,7 @@ class FeeViewModel @Inject constructor(
                 academyId = academyId,
                 studentId = studentId,
                 amount = amount,
-                dueDate = Timestamp(Date(dueMillis)),
+                dueDate = dueMillis,
                 status = FeeStatus.PENDING,
                 paidAt = null
             )
@@ -236,7 +235,7 @@ class FeeViewModel @Inject constructor(
                     .getOrElse {
                         currentState.invoice.copy(
                             status = FeeStatus.PAID,
-                            paidAt = Timestamp.now()
+                            paidAt = System.currentTimeMillis()
                         )
                     }
                 val ref = "TXN-${method.name.take(3)}-${UUID.randomUUID().toString().take(6).uppercase()}"

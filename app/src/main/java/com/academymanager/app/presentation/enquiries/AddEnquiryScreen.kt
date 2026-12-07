@@ -66,15 +66,15 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.academymanager.app.core.ui.components.AcademySportIcon
-import com.academymanager.app.core.ui.components.GlassCard
-import com.academymanager.app.core.ui.components.GlassPalette
-import com.academymanager.app.core.ui.components.LightGlassBackdrop
-import com.academymanager.app.core.ui.components.glassTextFieldColors
-import com.academymanager.app.domain.model.Batch
-import com.academymanager.app.domain.model.Sport
-import com.academymanager.app.domain.repository.BatchRepository
-import com.academymanager.app.domain.usecase.GetCurrentUserProfileUseCase
+import com.academymanager.core.ui.components.AcademySportIcon
+import com.academymanager.core.ui.components.GlassCard
+import com.academymanager.core.ui.components.GlassPalette
+import com.academymanager.core.ui.components.LightGlassBackdrop
+import com.academymanager.core.ui.components.glassTextFieldColors
+import com.academymanager.domain.model.Batch
+import com.academymanager.domain.model.Sport
+import com.academymanager.domain.repository.BatchRepository
+import com.academymanager.domain.usecase.GetCurrentUserProfileUseCase
 import com.google.firebase.firestore.FirebaseFirestore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -323,7 +323,7 @@ fun AddEnquiryScreen(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(12.dp))
                                             .background(
-                                                if (isSelected) GlassPalette.ElectricBlue else Color(0xFFF1F5F9)
+                                                if (isSelected) GlassPalette.ElectricBlue else GlassPalette.SubtleFill
                                             )
                                             .clickable { selectedSport = sport }
                                             .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -353,7 +353,7 @@ fun AddEnquiryScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(14.dp))
-                                        .background(Color.White.copy(alpha = 0.88f))
+                                        .background(GlassPalette.PureWhite.copy(alpha = 0.88f))
                                         .border(1.dp, GlassPalette.Hairline, RoundedCornerShape(14.dp))
                                         .clickable { batchMenuExpanded = true }
                                         .padding(horizontal = 14.dp, vertical = 14.dp),
@@ -375,7 +375,7 @@ fun AddEnquiryScreen(
                                 DropdownMenu(
                                     expanded = batchMenuExpanded,
                                     onDismissRequest = { batchMenuExpanded = false },
-                                    modifier = Modifier.background(Color.White)
+                                    modifier = Modifier.background(GlassPalette.PureWhite)
                                 ) {
                                     batches.forEach { b ->
                                         DropdownMenuItem(

@@ -94,19 +94,19 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.academymanager.app.core.ui.components.AcademySportIcon
-import com.academymanager.app.core.ui.components.EmptyState
-import com.academymanager.app.core.ui.components.GlassCard
-import com.academymanager.app.core.ui.components.GlassPalette
-import com.academymanager.app.core.ui.components.LightGlassBackdrop
-import com.academymanager.app.core.ui.components.WalletPaymentIcon
-import com.academymanager.app.core.ui.components.glassTextFieldColors
-import com.academymanager.app.domain.model.Batch
-import com.academymanager.app.domain.model.Coach
-import com.academymanager.app.domain.model.Sport
-import com.academymanager.app.domain.repository.BatchRepository
-import com.academymanager.app.domain.repository.CoachRepository
-import com.academymanager.app.domain.usecase.GetCurrentUserProfileUseCase
+import com.academymanager.core.ui.components.AcademySportIcon
+import com.academymanager.core.ui.components.EmptyState
+import com.academymanager.core.ui.components.GlassCard
+import com.academymanager.core.ui.components.GlassPalette
+import com.academymanager.core.ui.components.LightGlassBackdrop
+import com.academymanager.core.ui.components.WalletPaymentIcon
+import com.academymanager.core.ui.components.glassTextFieldColors
+import com.academymanager.domain.model.Batch
+import com.academymanager.domain.model.Coach
+import com.academymanager.domain.model.Sport
+import com.academymanager.domain.repository.BatchRepository
+import com.academymanager.domain.repository.CoachRepository
+import com.academymanager.domain.usecase.GetCurrentUserProfileUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -226,7 +226,7 @@ fun ManageCoachesScreen(
     dialogInfo?.let { (title, msg) ->
         AlertDialog(
             onDismissRequest = { dialogInfo = null },
-            containerColor = Color.White,
+            containerColor = GlassPalette.PureWhite,
             title = { Text(title, fontWeight = FontWeight.Bold, color = GlassPalette.ObsidianBlack) },
             text = { Text(msg, color = GlassPalette.DarkMuted) },
             confirmButton = {
@@ -316,7 +316,7 @@ fun ManageCoachesScreen(
         ModalBottomSheet(
             onDismissRequest = { showAddSheet = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = Color.White
+            containerColor = GlassPalette.PureWhite
         ) {
             AddCoachSheetContent(
                 onDismiss = { showAddSheet = false },
@@ -333,7 +333,7 @@ fun ManageCoachesScreen(
         ModalBottomSheet(
             onDismissRequest = { menuSheetCoach = null },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = Color.White
+            containerColor = GlassPalette.PureWhite
         ) {
             CoachMenuBottomSheetContent(
                 coach = coach,
@@ -372,7 +372,7 @@ fun ManageCoachesScreen(
         ModalBottomSheet(
             onDismissRequest = { editSheetCoach = null },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = Color.White
+            containerColor = GlassPalette.PureWhite
         ) {
             EditCoachSheetContent(
                 coach = coach,
@@ -420,7 +420,7 @@ private fun CoachListContent(
                     modifier = Modifier
                         .size(40.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.85f))
+                        .background(GlassPalette.PureWhite.copy(alpha = 0.85f))
                         .border(1.dp, GlassPalette.Hairline, CircleShape)
                 ) {
                     Icon(
@@ -451,7 +451,7 @@ private fun CoachListContent(
                     shape = RoundedCornerShape(50),
                     border = BorderStroke(1.dp, GlassPalette.Hairline),
                     colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = Color.White,
+                        containerColor = GlassPalette.PureWhite,
                         contentColor = GlassPalette.ObsidianBlack
                     ),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
@@ -511,8 +511,8 @@ private fun CoachListContent(
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = GlassPalette.ElectricBlue,
                 unfocusedBorderColor = GlassPalette.Hairline,
-                focusedContainerColor = Color.White.copy(alpha = 0.92f),
-                unfocusedContainerColor = Color.White.copy(alpha = 0.78f),
+                focusedContainerColor = GlassPalette.PureWhite.copy(alpha = 0.92f),
+                unfocusedContainerColor = GlassPalette.PureWhite.copy(alpha = 0.78f),
                 focusedTextColor = GlassPalette.ObsidianBlack,
                 unfocusedTextColor = GlassPalette.ObsidianBlack
             )
@@ -588,7 +588,7 @@ private fun CoachDetailsContent(
                     modifier = Modifier
                         .size(40.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.85f))
+                        .background(GlassPalette.PureWhite.copy(alpha = 0.85f))
                         .border(1.dp, GlassPalette.Hairline, CircleShape)
                 ) {
                     Icon(
@@ -848,7 +848,7 @@ private fun CoachDetailsContent(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(14.dp))
-                                    .background(Color(0xFFF8FAFC))
+                                    .background(GlassPalette.CoolWhite)
                                     .border(1.dp, GlassPalette.Hairline, RoundedCornerShape(14.dp))
                                     .padding(horizontal = 12.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically
@@ -924,7 +924,7 @@ private fun CoachDetailsContent(
         ModalBottomSheet(
             onDismissRequest = { showAssignBatchSheet = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = Color.White
+            containerColor = GlassPalette.PureWhite
         ) {
             Column(
                 modifier = Modifier
@@ -960,7 +960,7 @@ private fun CoachDetailsContent(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(14.dp))
-                                .background(Color(0xFFF8FAFC))
+                                .background(GlassPalette.CoolWhite)
                                 .border(1.dp, GlassPalette.Hairline, RoundedCornerShape(14.dp))
                                 .clickable {
                                     onAssignBatch(batch.id)
@@ -1036,7 +1036,7 @@ private fun CoachPermissionsContent(
                 modifier = Modifier
                     .size(40.dp)
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.85f))
+                    .background(GlassPalette.PureWhite.copy(alpha = 0.85f))
                     .border(1.dp, GlassPalette.Hairline, CircleShape)
             ) {
                 Icon(
@@ -1093,7 +1093,7 @@ private fun CoachPermissionsContent(
                                 modifier = Modifier
                                     .size(34.dp)
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(if (checked) GlassPalette.IceBlue else Color(0xFFF1F5F9)),
+                                    .background(if (checked) GlassPalette.IceBlue else GlassPalette.SubtleFill),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
@@ -1157,7 +1157,7 @@ private fun CoachPermissionsContent(
                     shape = RoundedCornerShape(12.dp),
                     border = BorderStroke(1.dp, GlassPalette.Hairline),
                     colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = Color.White,
+                        containerColor = GlassPalette.PureWhite,
                         contentColor = GlassPalette.DarkMuted
                     ),
                     modifier = Modifier.weight(1f)
@@ -1304,7 +1304,7 @@ private fun MenuSheetRow(
             modifier = Modifier
                 .size(38.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .background(if (isDanger) Color(0xFFFEF2F2) else GlassPalette.IceBlue),
+                .background(if (isDanger) GlassPalette.DangerTint else GlassPalette.IceBlue),
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -1414,7 +1414,7 @@ private fun EditCoachSheetContent(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(if (selected) GlassPalette.ElectricBlue else Color(0xFFF1F5F9))
+                        .background(if (selected) GlassPalette.ElectricBlue else GlassPalette.SubtleFill)
                         .clickable { gender = g }
                         .padding(horizontal = 18.dp, vertical = 8.dp)
                 ) {
@@ -1430,7 +1430,7 @@ private fun EditCoachSheetContent(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(if (selected) GlassPalette.ElectricBlue else Color(0xFFF8FAFC))
+                        .background(if (selected) GlassPalette.ElectricBlue else GlassPalette.CoolWhite)
                         .border(1.dp, if (selected) GlassPalette.ElectricBlue else GlassPalette.Hairline, RoundedCornerShape(50))
                         .clickable { selectedSports = if (selected) selectedSports - s else selectedSports + s }
                         .padding(horizontal = 14.dp, vertical = 7.dp)
@@ -1447,7 +1447,7 @@ private fun EditCoachSheetContent(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(if (selected) GlassPalette.ElectricBlue else Color(0xFFF8FAFC))
+                        .background(if (selected) GlassPalette.ElectricBlue else GlassPalette.CoolWhite)
                         .border(1.dp, if (selected) GlassPalette.ElectricBlue else GlassPalette.Hairline, RoundedCornerShape(50))
                         .clickable { selectedLocation = loc }
                         .padding(horizontal = 14.dp, vertical = 7.dp)
@@ -1632,7 +1632,7 @@ private fun CoachActionChip(
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(10.dp))
-            .background(if (isPrimary) GlassPalette.IceBlue else Color(0xFFF8FAFC))
+            .background(if (isPrimary) GlassPalette.IceBlue else GlassPalette.CoolWhite)
             .border(
                 1.dp,
                 if (isPrimary) GlassPalette.ElectricBlue.copy(alpha = 0.25f) else GlassPalette.Hairline,
@@ -1812,7 +1812,7 @@ private fun AddCoachSheetContent(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(if (selected) GlassPalette.ElectricBlue else Color(0xFFF1F5F9))
+                        .background(if (selected) GlassPalette.ElectricBlue else GlassPalette.SubtleFill)
                         .clickable { gender = g }
                         .padding(horizontal = 18.dp, vertical = 8.dp)
                 ) {
@@ -1836,7 +1836,7 @@ private fun AddCoachSheetContent(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(if (selected) GlassPalette.ElectricBlue else Color(0xFFF8FAFC))
+                        .background(if (selected) GlassPalette.ElectricBlue else GlassPalette.CoolWhite)
                         .border(1.dp, if (selected) GlassPalette.ElectricBlue else GlassPalette.Hairline, RoundedCornerShape(50))
                         .clickable {
                             selectedSports = if (selected) selectedSports - s else selectedSports + s
@@ -1858,7 +1858,7 @@ private fun AddCoachSheetContent(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(if (selected) GlassPalette.ElectricBlue else Color(0xFFF8FAFC))
+                        .background(if (selected) GlassPalette.ElectricBlue else GlassPalette.CoolWhite)
                         .border(1.dp, if (selected) GlassPalette.ElectricBlue else GlassPalette.Hairline, RoundedCornerShape(50))
                         .clickable { selectedLocation = loc }
                         .padding(horizontal = 14.dp, vertical = 7.dp)

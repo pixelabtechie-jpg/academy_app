@@ -52,11 +52,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.academymanager.app.core.ui.components.AcademySportIcon
-import com.academymanager.app.core.ui.components.GlassCard
-import com.academymanager.app.core.ui.components.GlassPalette
-import com.academymanager.app.core.ui.components.LightGlassBackdrop
-import com.academymanager.app.core.ui.components.glassTextFieldColors
+import com.academymanager.core.ui.components.AcademySportIcon
+import com.academymanager.core.ui.components.GlassCard
+import com.academymanager.core.ui.components.GlassPalette
+import com.academymanager.core.ui.components.LightGlassBackdrop
+import com.academymanager.core.ui.components.glassTextFieldColors
 
 private val CrimsonError = Color(0xFFDC2626)
 
@@ -149,7 +149,7 @@ fun SkillManagementScreen(onBack: () -> Unit) {
                             Row(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(50))
-                                    .background(if (selected) GlassPalette.ElectricBlue else Color.White.copy(alpha = 0.88f))
+                                    .background(if (selected) GlassPalette.ElectricBlue else GlassPalette.PureWhite.copy(alpha = 0.88f))
                                     .border(1.dp, if (selected) GlassPalette.ElectricBlue else GlassPalette.Hairline, RoundedCornerShape(50))
                                     .clickable { selectedSport = sport }
                                     .padding(horizontal = 14.dp, vertical = 7.dp),

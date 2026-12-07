@@ -58,14 +58,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
-import com.academymanager.app.core.ui.components.EmptyState
-import com.academymanager.app.core.ui.components.ErrorScreen
-import com.academymanager.app.core.ui.components.GlassCard
-import com.academymanager.app.core.ui.components.GlassPalette
-import com.academymanager.app.core.ui.components.LightGlassBackdrop
-import com.academymanager.app.core.ui.components.LoadingScreen
-import com.academymanager.app.domain.model.AttendanceStatus
-import com.academymanager.app.domain.model.Student
+import com.academymanager.core.ui.components.EmptyState
+import com.academymanager.core.ui.components.ErrorScreen
+import com.academymanager.core.ui.components.GlassCard
+import com.academymanager.core.ui.components.GlassPalette
+import com.academymanager.core.ui.components.LightGlassBackdrop
+import com.academymanager.core.ui.components.LoadingScreen
+import com.academymanager.domain.model.AttendanceStatus
+import com.academymanager.domain.model.Student
 import com.academymanager.app.presentation.students.StudentAvatar
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -300,7 +300,7 @@ fun AttendanceMarkingScreen(
                                 Row(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(50))
-                                        .background(Color(0xFFECFDF5))
+                                        .background(GlassPalette.SuccessTint)
                                         .border(1.dp, EmeraldGreen.copy(alpha = 0.35f), RoundedCornerShape(50))
                                         .clickable { viewModel.markAll(AttendanceStatus.PRESENT) }
                                         .padding(horizontal = 14.dp, vertical = 8.dp),
@@ -314,7 +314,7 @@ fun AttendanceMarkingScreen(
                                 Row(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(50))
-                                        .background(Color(0xFFFEF2F2))
+                                        .background(GlassPalette.DangerTint)
                                         .border(1.dp, CrimsonRed.copy(alpha = 0.35f), RoundedCornerShape(50))
                                         .clickable { viewModel.markRemainingAbsent() }
                                         .padding(horizontal = 14.dp, vertical = 8.dp),
@@ -334,13 +334,13 @@ fun AttendanceMarkingScreen(
                                     icon = Icons.Default.Check,
                                     text = "${uiState.presentCount} Present",
                                     color = EmeraldGreen,
-                                    bg = Color(0xFFECFDF5)
+                                    bg = GlassPalette.SuccessTint
                                 )
                                 AttendanceCountPill(
                                     icon = Icons.Default.Close,
                                     text = "${uiState.absentCount} Absent",
                                     color = CrimsonRed,
-                                    bg = Color(0xFFFEF2F2)
+                                    bg = GlassPalette.DangerTint
                                 )
                                 AttendanceCountPill(
                                     icon = Icons.Default.Person,
@@ -394,7 +394,7 @@ private fun FiveDayDateStrip(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Color.White.copy(alpha = 0.72f))
+            .background(GlassPalette.PureWhite.copy(alpha = 0.72f))
             .padding(horizontal = 16.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
@@ -526,7 +526,7 @@ private fun StudentAttendanceGlassRow(
             Row(
                 modifier = Modifier
                     .clip(RoundedCornerShape(12.dp))
-                    .background(Color(0xFFF1F5F9))
+                    .background(GlassPalette.SubtleFill)
                     .border(1.dp, GlassPalette.Hairline, RoundedCornerShape(12.dp))
                     .padding(3.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)

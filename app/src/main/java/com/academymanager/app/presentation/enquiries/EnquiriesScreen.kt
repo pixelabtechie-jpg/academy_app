@@ -68,13 +68,13 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.academymanager.app.core.ui.components.AcademySportIcon
-import com.academymanager.app.core.ui.components.EmptyState
-import com.academymanager.app.core.ui.components.GlassCard
-import com.academymanager.app.core.ui.components.GlassPalette
-import com.academymanager.app.core.ui.components.LightGlassBackdrop
-import com.academymanager.app.core.ui.components.glassTextFieldColors
-import com.academymanager.app.domain.usecase.GetCurrentUserProfileUseCase
+import com.academymanager.core.ui.components.AcademySportIcon
+import com.academymanager.core.ui.components.EmptyState
+import com.academymanager.core.ui.components.GlassCard
+import com.academymanager.core.ui.components.GlassPalette
+import com.academymanager.core.ui.components.LightGlassBackdrop
+import com.academymanager.core.ui.components.glassTextFieldColors
+import com.academymanager.domain.usecase.GetCurrentUserProfileUseCase
 import com.google.firebase.firestore.FirebaseFirestore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -249,7 +249,7 @@ fun EnquiriesScreen(
     enquiryToDelete?.let { target ->
         AlertDialog(
             onDismissRequest = { enquiryToDelete = null },
-            containerColor = Color.White,
+            containerColor = GlassPalette.PureWhite,
             title = { Text("Delete Enquiry", fontWeight = FontWeight.Bold, color = GlassPalette.ObsidianBlack) },
             text = { Text("Delete enquiry from ${target.name}?", color = GlassPalette.DarkMuted) },
             confirmButton = {
@@ -408,7 +408,7 @@ fun EnquiriesScreen(
                                     Box(
                                         modifier = Modifier
                                             .clip(CircleShape)
-                                            .background(Color(0xFFE2E8F0))
+                                            .background(GlassPalette.Hairline)
                                             .padding(horizontal = 8.dp, vertical = 2.dp)
                                     ) {
                                         Text("${itemsInMonth.size}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = GlassPalette.ObsidianBlack)
@@ -461,9 +461,9 @@ private fun EnquiryGlassCard(
     var followUpInput by remember(item.id) { mutableStateOf("") }
     val statusColors = when (item.status) {
         EnquiryStatus.NEW -> GlassPalette.ElectricBlue to GlassPalette.IceBlue
-        EnquiryStatus.CONTACTED -> Color(0xFFD97706) to Color(0xFFFEF3C7)
-        EnquiryStatus.ENROLLED -> EmeraldSuccess to Color(0xFFECFDF5)
-        EnquiryStatus.LOST -> CrimsonError to Color(0xFFFEF2F2)
+        EnquiryStatus.CONTACTED -> Color(0xFFD97706) to GlassPalette.WarningTint
+        EnquiryStatus.ENROLLED -> EmeraldSuccess to GlassPalette.SuccessTint
+        EnquiryStatus.LOST -> CrimsonError to GlassPalette.DangerTint
     }
 
     GlassCard(
@@ -517,7 +517,7 @@ private fun EnquiryGlassCard(
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(Color(0xFFFEE2E2))
+                                    .background(GlassPalette.DangerTintStrong)
                                     .padding(horizontal = 8.dp, vertical = 2.dp)
                             ) {
                                 Text(
@@ -651,7 +651,7 @@ private fun EnquiryGlassCard(
                                 Box(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(10.dp))
-                                        .background(if (selected) GlassPalette.IceBlue else Color(0xFFF1F5F9))
+                                        .background(if (selected) GlassPalette.IceBlue else GlassPalette.SubtleFill)
                                         .border(
                                             1.dp,
                                             if (selected) GlassPalette.ElectricBlue else GlassPalette.Hairline,

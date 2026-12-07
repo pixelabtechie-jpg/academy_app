@@ -66,11 +66,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.academymanager.app.core.ui.components.EmptyState
-import com.academymanager.app.core.ui.components.GlassCard
-import com.academymanager.app.core.ui.components.GlassPalette
-import com.academymanager.app.core.ui.components.LightGlassBackdrop
-import com.academymanager.app.core.ui.components.glassTextFieldColors
+import com.academymanager.core.ui.components.EmptyState
+import com.academymanager.core.ui.components.GlassCard
+import com.academymanager.core.ui.components.GlassPalette
+import com.academymanager.core.ui.components.LightGlassBackdrop
+import com.academymanager.core.ui.components.glassTextFieldColors
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -194,7 +194,7 @@ fun DropoutPoolScreen(onBack: () -> Unit) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Color.White.copy(alpha = 0.65f))
+                        .background(GlassPalette.PureWhite.copy(alpha = 0.65f))
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
@@ -280,7 +280,7 @@ fun DropoutPoolScreen(onBack: () -> Unit) {
                                         modifier = Modifier
                                             .size(36.dp)
                                             .clip(CircleShape)
-                                            .background(Color(0xFFECFDF5))
+                                            .background(GlassPalette.SuccessTint)
                                     ) {
                                         Icon(Icons.Default.Phone, "WhatsApp", tint = Color(0xFF10B981), modifier = Modifier.size(18.dp))
                                     }

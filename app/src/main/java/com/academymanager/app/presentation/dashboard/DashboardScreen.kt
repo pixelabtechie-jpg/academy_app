@@ -103,16 +103,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
-import com.academymanager.app.core.ui.components.AcademySportIcon
-import com.academymanager.app.core.ui.components.ErrorScreen
-import com.academymanager.app.core.ui.components.GlassCard
-import com.academymanager.app.core.ui.components.GlassPalette
-import com.academymanager.app.core.ui.components.LightGlassBackdrop
-import com.academymanager.app.core.ui.components.LoadingScreen
-import com.academymanager.app.core.ui.components.ThemeModePillToggle
-import com.academymanager.app.core.ui.components.WalletPaymentIcon
-import com.academymanager.app.domain.model.Batch
-import com.academymanager.app.domain.model.UserRole
+import com.academymanager.core.ui.components.AcademySportIcon
+import com.academymanager.core.ui.components.ErrorScreen
+import com.academymanager.core.ui.components.GlassCard
+import com.academymanager.core.ui.components.GlassPalette
+import com.academymanager.core.ui.components.LightGlassBackdrop
+import com.academymanager.core.ui.components.LoadingScreen
+import com.academymanager.core.ui.components.ThemeModePillToggle
+import com.academymanager.core.ui.components.WalletPaymentIcon
+import com.academymanager.domain.model.Batch
+import com.academymanager.domain.model.UserRole
 import com.academymanager.app.presentation.batches.BatchListScreen
 import com.academymanager.app.presentation.fees.FeeListScreen
 import com.academymanager.app.presentation.students.StudentListScreen
@@ -177,7 +177,7 @@ fun DashboardScreen(
         ModalBottomSheet(
             onDismissRequest = { showAllSectionsSheet = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = Color.White
+            containerColor = GlassPalette.PureWhite
         ) {
             AllSectionsSheetContent(
                 onDismiss = { showAllSectionsSheet = false },
@@ -219,7 +219,7 @@ fun DashboardScreen(
     if (activeDialogTitle != null) {
         AlertDialog(
             onDismissRequest = { activeDialogTitle = null },
-            containerColor = Color.White,
+            containerColor = GlassPalette.PureWhite,
             title = {
                 Text(
                     text = activeDialogTitle ?: "",
@@ -421,7 +421,7 @@ private fun PersistentShellTopBar(
                 modifier = Modifier
                     .size(42.dp)
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.85f))
+                    .background(GlassPalette.PureWhite.copy(alpha = 0.85f))
                     .border(1.dp, GlassPalette.Hairline, CircleShape)
                     .clickable(onClick = onOpenMenu),
                 contentAlignment = Alignment.Center
@@ -467,7 +467,7 @@ private fun PersistentShellTopBar(
                 modifier = Modifier
                     .size(42.dp)
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.85f))
+                    .background(GlassPalette.PureWhite.copy(alpha = 0.85f))
                     .border(1.dp, GlassPalette.Hairline, CircleShape)
                     .clickable(onClick = onNotifications),
                 contentAlignment = Alignment.Center
@@ -723,7 +723,7 @@ private fun ModernHomeContent(
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
                             .background(
-                                if (selected) GlassPalette.ElectricBlue else Color.White.copy(alpha = 0.82f)
+                                if (selected) GlassPalette.ElectricBlue else GlassPalette.PureWhite.copy(alpha = 0.82f)
                             )
                             .border(
                                 1.dp,
@@ -913,7 +913,7 @@ private fun ModernHomeContent(
                                     modifier = Modifier
                                         .weight(1f)
                                         .clip(RoundedCornerShape(12.dp))
-                                        .background(Color(0xFFECFDF5))
+                                        .background(GlassPalette.SuccessTint)
                                         .padding(vertical = 8.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
@@ -924,7 +924,7 @@ private fun ModernHomeContent(
                                     modifier = Modifier
                                         .weight(1f)
                                         .clip(RoundedCornerShape(12.dp))
-                                        .background(Color(0xFFFEF2F2))
+                                        .background(GlassPalette.DangerTint)
                                         .padding(vertical = 8.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
@@ -1056,7 +1056,7 @@ private fun ModernHomeContent(
                                     Box(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(50))
-                                            .background(Color(0xFFECFDF5))
+                                            .background(GlassPalette.SuccessTint)
                                             .padding(horizontal = 10.dp, vertical = 4.dp)
                                     ) {
                                         Text("Active", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF059669))
@@ -1191,7 +1191,7 @@ private fun ReportsTabContent(
                             shape = RoundedCornerShape(50),
                             border = BorderStroke(1.dp, GlassPalette.Hairline),
                             colors = ButtonDefaults.outlinedButtonColors(
-                                containerColor = Color.White,
+                                containerColor = GlassPalette.PureWhite,
                                 contentColor = GlassPalette.ObsidianBlack
                             ),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
@@ -1219,7 +1219,7 @@ private fun ReportsTabContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp))
-                        .background(Color.White.copy(alpha = 0.80f))
+                        .background(GlassPalette.PureWhite.copy(alpha = 0.80f))
                         .border(1.dp, GlassPalette.Hairline, RoundedCornerShape(16.dp))
                         .padding(4.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -1298,7 +1298,7 @@ private fun ReportsTabContent(
                             Canvas(modifier = Modifier.fillMaxSize()) {
                                 val strokeWidth = 14.dp.toPx()
                                 drawArc(
-                                    color = Color(0xFFE2E8F0),
+                                    color = GlassPalette.Hairline,
                                     startAngle = -90f,
                                     sweepAngle = 360f,
                                     useCenter = false,
@@ -1354,7 +1354,7 @@ private fun ReportsTabContent(
                                 modifier = Modifier
                                     .weight(1f)
                                     .clip(RoundedCornerShape(14.dp))
-                                    .background(Color(0xFFF1F5F9))
+                                    .background(GlassPalette.SubtleFill)
                                     .padding(12.dp)
                             ) {
                                 Column {
@@ -1523,7 +1523,7 @@ private fun ReportsTabContent(
                             modifier = Modifier
                                 .weight(1f)
                                 .clip(RoundedCornerShape(14.dp))
-                                .background(Color(0xFFF1F5F9))
+                                .background(GlassPalette.SubtleFill)
                                 .padding(14.dp)
                         ) {
                             Column {
@@ -1572,8 +1572,8 @@ private fun FloatingGlassBottomBar(
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            Color.White.copy(alpha = 0.94f),
-                            Color.White.copy(alpha = 0.86f)
+                            GlassPalette.PureWhite.copy(alpha = 0.94f),
+                            GlassPalette.PureWhite.copy(alpha = 0.86f)
                         )
                     )
                 )
@@ -1939,7 +1939,7 @@ private fun OnboardingChecklistCard(
                 shape = RoundedCornerShape(50),
                 border = BorderStroke(1.dp, GlassPalette.Hairline),
                 colors = ButtonDefaults.outlinedButtonColors(
-                    containerColor = Color.White,
+                    containerColor = GlassPalette.PureWhite,
                     contentColor = GlassPalette.DarkMuted
                 ),
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
@@ -2283,12 +2283,8 @@ private fun AcademyDrawerContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(16.dp))
-                    .background(if (GlassPalette.isDark) Color(0xFF2A1218) else Color(0xFFFEF2F2))
-                    .border(
-                        1.dp,
-                        if (GlassPalette.isDark) Color(0xFF5B1F27) else Color(0xFFFECACA),
-                        RoundedCornerShape(16.dp)
-                    )
+                    .background(GlassPalette.DangerTint)
+                    .border(1.dp, GlassPalette.DangerBorder, RoundedCornerShape(16.dp))
                     .clickable { onMenuAction("Logout") }
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 horizontalArrangement = Arrangement.Center,
@@ -2449,7 +2445,7 @@ private fun NotificationsPopupDialog(
                                 modifier = Modifier
                                     .size(34.dp)
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(if (isOverdue) Color(0xFFFEE2E2) else GlassPalette.IceBlue),
+                                    .background(if (isOverdue) GlassPalette.DangerTintStrong else GlassPalette.IceBlue),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
@@ -2514,12 +2510,12 @@ private fun AllSectionsSheetContent(
             listOf(
                 Triple("Students", Icons.Default.Face, GlassPalette.ElectricBlue),
                 Triple("Batches", Icons.Default.DateRange, Color(0xFF10B981)),
-                Triple("Fees", WalletPaymentIcon, Color(0xFF7C3AED)),
+                Triple("Fees", WalletPaymentIcon, GlassPalette.PurpleAccent),
                 Triple("Reports", Icons.AutoMirrored.Filled.List, Color(0xFFEA580C))
             ),
             listOf(
                 Triple("Team", Icons.Default.Person, Color(0xFF0D9488)),
-                Triple("Enquiries", Icons.Default.Notifications, Color(0xFF7C3AED)),
+                Triple("Enquiries", Icons.Default.Notifications, GlassPalette.PurpleAccent),
                 Triple("Tournaments", Icons.Default.Star, Color(0xFFD97706)),
                 Triple("Staff Attendance", Icons.Default.CheckCircle, GlassPalette.ElectricBlue)
             ),
@@ -2562,7 +2558,7 @@ private fun AllSectionsSheetContent(
                 modifier = Modifier
                     .size(34.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFFF1F5F9))
+                    .background(GlassPalette.SubtleFill)
             ) {
                 Icon(Icons.Default.Close, "Close", tint = GlassPalette.DarkMuted, modifier = Modifier.size(18.dp))
             }
@@ -2578,7 +2574,7 @@ private fun AllSectionsSheetContent(
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(18.dp))
-                            .background(Color(0xFFF8FAFC))
+                            .background(GlassPalette.CoolWhite)
                             .border(1.dp, GlassPalette.Hairline, RoundedCornerShape(18.dp))
                             .clickable { onSelectSection(label) }
                             .padding(vertical = 12.dp, horizontal = 4.dp),

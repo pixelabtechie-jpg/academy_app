@@ -66,10 +66,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
-import com.academymanager.app.core.ui.components.GlassCard
-import com.academymanager.app.core.ui.components.GlassPalette
-import com.academymanager.app.core.ui.components.LightGlassBackdrop
-import com.academymanager.app.core.ui.components.glassTextFieldColors
+import com.academymanager.core.ui.components.GlassCard
+import com.academymanager.core.ui.components.GlassPalette
+import com.academymanager.core.ui.components.LightGlassBackdrop
+import com.academymanager.core.ui.components.glassTextFieldColors
 import com.academymanager.app.presentation.students.StudentViewModel
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -131,7 +131,7 @@ fun TournamentFeesScreen(
         val perPlayer = costInt / count
         AlertDialog(
             onDismissRequest = { showReviewDialog = false },
-            containerColor = Color.White,
+            containerColor = GlassPalette.PureWhite,
             title = { Text("Confirm Fee Allocation", fontWeight = FontWeight.Bold, color = GlassPalette.ObsidianBlack) },
             text = {
                 Text(
@@ -218,7 +218,7 @@ fun TournamentFeesScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Color.White.copy(alpha = 0.9f))
+                        .background(GlassPalette.PureWhite.copy(alpha = 0.9f))
                         .border(0.5.dp, GlassPalette.Hairline)
                 ) {
                     listOf("Create", "History").forEachIndexed { idx, label ->
@@ -413,7 +413,7 @@ fun TournamentFeesScreen(
         ModalBottomSheet(
             onDismissRequest = { showSelectStudentsSheet = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = Color.White
+            containerColor = GlassPalette.PureWhite
         ) {
             Column(
                 modifier = Modifier

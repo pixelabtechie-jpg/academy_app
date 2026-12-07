@@ -52,9 +52,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.academymanager.app.core.ui.components.GlassCard
-import com.academymanager.app.core.ui.components.GlassPalette
-import com.academymanager.app.core.ui.components.LightGlassBackdrop
+import com.academymanager.core.ui.components.GlassCard
+import com.academymanager.core.ui.components.GlassPalette
+import com.academymanager.core.ui.components.LightGlassBackdrop
 import kotlinx.coroutines.launch
 
 private val EmeraldSuccess = Color(0xFF10B981)
@@ -139,7 +139,7 @@ fun CommunicatorScreen(onBack: () -> Unit) {
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 12.dp)
                         .clip(RoundedCornerShape(14.dp))
-                        .background(Color.White.copy(alpha = 0.9f))
+                        .background(GlassPalette.PureWhite.copy(alpha = 0.9f))
                         .border(1.dp, GlassPalette.Hairline, RoundedCornerShape(14.dp))
                         .padding(4.dp)
                 ) {
@@ -180,7 +180,7 @@ fun CommunicatorScreen(onBack: () -> Unit) {
                                         modifier = Modifier
                                             .size(40.dp)
                                             .clip(CircleShape)
-                                            .background(Color(0xFFECFDF5)),
+                                            .background(GlassPalette.SuccessTint),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(Icons.Default.Phone, null, tint = EmeraldSuccess, modifier = Modifier.size(20.dp))
@@ -204,7 +204,7 @@ fun CommunicatorScreen(onBack: () -> Unit) {
                                     LinearProgressIndicator(
                                         progress = { (usedMessages / 500f).coerceIn(0f, 1f) },
                                         color = EmeraldSuccess,
-                                        trackColor = Color(0xFFE2E8F0),
+                                        trackColor = GlassPalette.Hairline,
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .height(6.dp)
@@ -239,7 +239,7 @@ fun CommunicatorScreen(onBack: () -> Unit) {
                                                 Box(
                                                     modifier = Modifier
                                                         .clip(RoundedCornerShape(6.dp))
-                                                        .background(Color(0xFFECFDF5))
+                                                        .background(GlassPalette.SuccessTint)
                                                         .padding(horizontal = 6.dp, vertical = 2.dp)
                                                 ) {
                                                     Text("AUTO", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = EmeraldSuccess)
@@ -283,7 +283,7 @@ fun CommunicatorScreen(onBack: () -> Unit) {
                                         modifier = Modifier
                                             .size(38.dp)
                                             .clip(CircleShape)
-                                            .background(Color(0xFFECFDF5)),
+                                            .background(GlassPalette.SuccessTint),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(Icons.Default.CheckCircle, null, tint = EmeraldSuccess, modifier = Modifier.size(18.dp))
@@ -300,7 +300,7 @@ fun CommunicatorScreen(onBack: () -> Unit) {
                                             modifier = Modifier
                                                 .padding(top = 2.dp)
                                                 .clip(RoundedCornerShape(6.dp))
-                                                .background(Color(0xFFECFDF5))
+                                                .background(GlassPalette.SuccessTint)
                                                 .padding(horizontal = 6.dp, vertical = 2.dp)
                                         ) {
                                             Text("SENT", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = EmeraldSuccess)

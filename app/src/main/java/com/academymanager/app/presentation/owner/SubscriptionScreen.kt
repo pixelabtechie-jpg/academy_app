@@ -39,9 +39,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.academymanager.app.core.ui.components.GlassCard
-import com.academymanager.app.core.ui.components.GlassPalette
-import com.academymanager.app.core.ui.components.LightGlassBackdrop
+import com.academymanager.core.ui.components.GlassCard
+import com.academymanager.core.ui.components.GlassPalette
+import com.academymanager.core.ui.components.LightGlassBackdrop
 
 private val CrimsonError = Color(0xFFDC2626)
 
@@ -170,7 +170,7 @@ fun SubscriptionScreen(onBack: () -> Unit) {
                             modifier = Modifier
                                 .size(34.dp)
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(Color(0xFFFEF3C7)),
+                                .background(GlassPalette.WarningTint),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(Icons.Default.Star, null, tint = Color(0xFFD97706), modifier = Modifier.size(18.dp))
@@ -210,7 +210,7 @@ fun SubscriptionScreen(onBack: () -> Unit) {
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(12.dp))
-                                        .background(if (isEnabled) Color(0xFFFEF2F2) else GlassPalette.ElectricBlue)
+                                        .background(if (isEnabled) GlassPalette.DangerTint else GlassPalette.ElectricBlue)
                                         .border(
                                             1.dp,
                                             if (isEnabled) CrimsonError.copy(alpha = 0.25f) else GlassPalette.ElectricBlue,

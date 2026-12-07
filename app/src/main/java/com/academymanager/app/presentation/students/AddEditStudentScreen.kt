@@ -66,12 +66,12 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
-import com.academymanager.app.core.ui.components.AcademySportIcon
-import com.academymanager.app.core.ui.components.GlassCard
-import com.academymanager.app.core.ui.components.GlassPalette
-import com.academymanager.app.core.ui.components.LightGlassBackdrop
-import com.academymanager.app.core.ui.components.LoadingScreen
-import com.academymanager.app.core.util.toFormattedDate
+import com.academymanager.core.ui.components.AcademySportIcon
+import com.academymanager.core.ui.components.GlassCard
+import com.academymanager.core.ui.components.GlassPalette
+import com.academymanager.core.ui.components.LightGlassBackdrop
+import com.academymanager.core.ui.components.LoadingScreen
+import com.academymanager.core.common.toFormattedDate
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -155,7 +155,7 @@ fun AddEditStudentScreen(
                     modifier = Modifier
                         .size(40.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.85f))
+                        .background(GlassPalette.PureWhite.copy(alpha = 0.85f))
                         .border(1.dp, GlassPalette.Hairline, CircleShape)
                 ) {
                     Icon(
@@ -348,7 +348,7 @@ fun AddEditStudentScreen(
                                             .clip(RoundedCornerShape(50))
                                             .background(
                                                 if (selected) GlassPalette.ElectricBlue
-                                                else Color.White.copy(alpha = 0.85f)
+                                                else GlassPalette.PureWhite.copy(alpha = 0.85f)
                                             )
                                             .border(
                                                 1.dp,
@@ -546,7 +546,7 @@ fun AddEditStudentScreen(
                                                 .clip(RoundedCornerShape(50))
                                                 .background(
                                                     if (isSelected) GlassPalette.ElectricBlue
-                                                    else Color.White.copy(alpha = 0.85f)
+                                                    else GlassPalette.PureWhite.copy(alpha = 0.85f)
                                                 )
                                                 .border(
                                                     1.dp,
@@ -624,8 +624,8 @@ fun AddEditStudentScreen(
 private fun studentGlassFieldColors() = OutlinedTextFieldDefaults.colors(
     focusedBorderColor = GlassPalette.ElectricBlue,
     unfocusedBorderColor = GlassPalette.Hairline,
-    focusedContainerColor = Color.White.copy(alpha = 0.92f),
-    unfocusedContainerColor = Color.White.copy(alpha = 0.70f),
+    focusedContainerColor = GlassPalette.PureWhite.copy(alpha = 0.92f),
+    unfocusedContainerColor = GlassPalette.PureWhite.copy(alpha = 0.70f),
     focusedTextColor = GlassPalette.ObsidianBlack,
     unfocusedTextColor = GlassPalette.ObsidianBlack
 )

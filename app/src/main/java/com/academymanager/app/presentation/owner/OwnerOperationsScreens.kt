@@ -71,11 +71,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
-import com.academymanager.app.core.ui.components.GlassCard
-import com.academymanager.app.core.ui.components.GlassPalette
-import com.academymanager.app.core.ui.components.LightGlassBackdrop
-import com.academymanager.app.core.ui.components.WalletPaymentIcon
-import com.academymanager.app.core.ui.components.glassTextFieldColors
+import com.academymanager.core.ui.components.GlassCard
+import com.academymanager.core.ui.components.GlassPalette
+import com.academymanager.core.ui.components.LightGlassBackdrop
+import com.academymanager.core.ui.components.WalletPaymentIcon
+import com.academymanager.core.ui.components.glassTextFieldColors
 import com.academymanager.app.presentation.students.StudentViewModel
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -242,7 +242,7 @@ fun BatchSignupsScreen(onBack: () -> Unit) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(16.dp))
-                            .background(Color.White.copy(alpha = 0.9f))
+                            .background(GlassPalette.PureWhite.copy(alpha = 0.9f))
                             .border(1.dp, GlassPalette.Hairline, RoundedCornerShape(16.dp))
                             .padding(4.dp)
                     ) {
@@ -450,7 +450,7 @@ fun FeePaymentsScreen(
                                     modifier = Modifier
                                         .size(38.dp)
                                         .clip(RoundedCornerShape(10.dp))
-                                        .background(if (isCash) Color(0xFFECFDF5) else GlassPalette.IceBlue),
+                                        .background(if (isCash) GlassPalette.SuccessTint else GlassPalette.IceBlue),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
@@ -483,7 +483,7 @@ fun FeePaymentsScreen(
         ModalBottomSheet(
             onDismissRequest = { showSelectStudentSheet = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = Color.White
+            containerColor = GlassPalette.PureWhite
         ) {
             SelectStudentSheetContent(
                 students = studentListState.students.map {
@@ -510,7 +510,7 @@ fun FeePaymentsScreen(
         ModalBottomSheet(
             onDismissRequest = { selectedStudentForPayment = null },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = Color.White
+            containerColor = GlassPalette.PureWhite
         ) {
             MarkPaidSheetContent(
                 studentName = studentName,
@@ -586,7 +586,7 @@ private fun SelectStudentSheetContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
-                        .background(Color(0xFFF8FAFC))
+                        .background(GlassPalette.CoolWhite)
                         .border(1.dp, GlassPalette.Hairline, RoundedCornerShape(14.dp))
                         .clickable { onSelect(name, monthly) }
                         .padding(12.dp),
@@ -596,7 +596,7 @@ private fun SelectStudentSheetContent(
                         modifier = Modifier
                             .size(38.dp)
                             .clip(CircleShape)
-                            .background(Color(0xFFFEE2E2)),
+                            .background(GlassPalette.DangerTintStrong),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(name.take(1).uppercase(), color = CrimsonError, fontWeight = FontWeight.Bold)
@@ -609,7 +609,7 @@ private fun SelectStudentSheetContent(
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
-                            .background(Color(0xFFFEE2E2))
+                            .background(GlassPalette.DangerTintStrong)
                             .padding(horizontal = 10.dp, vertical = 4.dp)
                     ) {
                         Text("₹$monthly due", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = CrimsonError)
@@ -685,7 +685,7 @@ private fun MarkPaidSheetContent(
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(if (selected) GlassPalette.ElectricBlue else Color(0xFFF8FAFC))
+                        .background(if (selected) GlassPalette.ElectricBlue else GlassPalette.CoolWhite)
                         .border(1.dp, if (selected) GlassPalette.ElectricBlue else GlassPalette.Hairline, RoundedCornerShape(12.dp))
                         .clickable {
                             selectedDuration = m
@@ -724,7 +724,7 @@ private fun MarkPaidSheetContent(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(12.dp))
-                        .background(if (selected) GlassPalette.ElectricBlue else Color(0xFFF8FAFC))
+                        .background(if (selected) GlassPalette.ElectricBlue else GlassPalette.CoolWhite)
                         .border(1.dp, if (selected) GlassPalette.ElectricBlue else GlassPalette.Hairline, RoundedCornerShape(12.dp))
                         .clickable { selectedMode = mode }
                         .padding(horizontal = 14.dp, vertical = 9.dp)
@@ -764,7 +764,7 @@ private fun MarkPaidSheetContent(
             Button(
                 onClick = onDismiss,
                 shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF1F5F9)),
+                colors = ButtonDefaults.buttonColors(containerColor = GlassPalette.SubtleFill),
                 modifier = Modifier
                     .weight(1f)
                     .height(50.dp)
@@ -913,7 +913,7 @@ private fun StepperSettingRow(
         Row(
             modifier = Modifier
                 .clip(RoundedCornerShape(12.dp))
-                .background(Color(0xFFF1F5F9))
+                .background(GlassPalette.SubtleFill)
                 .border(1.dp, GlassPalette.Hairline, RoundedCornerShape(12.dp)),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -963,7 +963,7 @@ private fun FilterChipPill(label: String, selected: Boolean, onClick: () -> Unit
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(50))
-            .background(if (selected) GlassPalette.ElectricBlue else Color.White.copy(alpha = 0.88f))
+            .background(if (selected) GlassPalette.ElectricBlue else GlassPalette.PureWhite.copy(alpha = 0.88f))
             .border(1.dp, if (selected) GlassPalette.ElectricBlue else GlassPalette.Hairline, RoundedCornerShape(50))
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 6.dp)

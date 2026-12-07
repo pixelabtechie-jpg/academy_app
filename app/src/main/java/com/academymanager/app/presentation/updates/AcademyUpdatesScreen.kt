@@ -72,12 +72,12 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.academymanager.app.core.ui.components.EmptyState
-import com.academymanager.app.core.ui.components.GlassCard
-import com.academymanager.app.core.ui.components.GlassPalette
-import com.academymanager.app.core.ui.components.LightGlassBackdrop
-import com.academymanager.app.core.ui.components.glassTextFieldColors
-import com.academymanager.app.domain.usecase.GetCurrentUserProfileUseCase
+import com.academymanager.core.ui.components.EmptyState
+import com.academymanager.core.ui.components.GlassCard
+import com.academymanager.core.ui.components.GlassPalette
+import com.academymanager.core.ui.components.LightGlassBackdrop
+import com.academymanager.core.ui.components.glassTextFieldColors
+import com.academymanager.domain.usecase.GetCurrentUserProfileUseCase
 import com.google.firebase.firestore.FirebaseFirestore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -242,7 +242,7 @@ fun AcademyUpdatesScreen(
     deleteTarget?.let { target ->
         AlertDialog(
             onDismissRequest = { deleteTarget = null },
-            containerColor = Color.White,
+            containerColor = GlassPalette.PureWhite,
             title = { Text("Delete Update", fontWeight = FontWeight.Bold, color = GlassPalette.ObsidianBlack) },
             text = { Text("Delete \"${target.title}\"?", color = GlassPalette.DarkMuted) },
             confirmButton = {
@@ -380,14 +380,14 @@ fun AcademyUpdatesScreen(
                                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                             MiniBadge(item.type, GlassPalette.ElectricBlue, GlassPalette.IceBlue)
                                             if (item.isImportant) {
-                                                MiniBadge("Important", AmberGold, Color(0xFFFEF3C7))
+                                                MiniBadge("Important", AmberGold, GlassPalette.WarningTint)
                                             }
                                         }
                                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                             if (item.isPinned) {
-                                                MiniBadge("PINNED", Color(0xFF92400E), Color(0xFFFDE68A))
+                                                MiniBadge("PINNED", GlassPalette.WarningText, GlassPalette.WarningBorder)
                                             }
-                                            MiniBadge(item.status.label, EmeraldSuccess, Color(0xFFECFDF5))
+                                            MiniBadge(item.status.label, EmeraldSuccess, GlassPalette.SuccessTint)
                                         }
                                     }
 
@@ -428,7 +428,7 @@ fun AcademyUpdatesScreen(
                                             icon = Icons.Default.Star,
                                             label = if (item.isPinned) "Unpin" else "Pin",
                                             tint = AmberGold,
-                                            bg = Color(0xFFFEF3C7),
+                                            bg = GlassPalette.WarningTint,
                                             onClick = { viewModel.togglePin(item.id) },
                                             modifier = Modifier.weight(1f)
                                         )
@@ -436,14 +436,14 @@ fun AcademyUpdatesScreen(
                                             icon = Icons.Default.DateRange,
                                             label = "Archive",
                                             tint = GlassPalette.DarkMuted,
-                                            bg = Color(0xFFF1F5F9),
+                                            bg = GlassPalette.SubtleFill,
                                             onClick = { viewModel.archiveUpdate(item.id) },
                                             modifier = Modifier.weight(1f)
                                         )
                                         Box(
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(10.dp))
-                                                .background(Color(0xFFFEF2F2))
+                                                .background(GlassPalette.DangerTint)
                                                 .clickable { deleteTarget = item }
                                                 .padding(horizontal = 10.dp, vertical = 8.dp),
                                             contentAlignment = Alignment.Center
@@ -560,7 +560,7 @@ fun CreateUpdateScreen(
                                     Box(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(50))
-                                            .background(if (selected) GlassPalette.ElectricBlue else Color(0xFFF1F5F9))
+                                            .background(if (selected) GlassPalette.ElectricBlue else GlassPalette.SubtleFill)
                                             .clickable { selectedType = value }
                                             .padding(horizontal = 12.dp, vertical = 7.dp)
                                     ) {
@@ -611,7 +611,7 @@ fun CreateUpdateScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(14.dp))
-                                        .background(Color.White.copy(alpha = 0.9f))
+                                        .background(GlassPalette.PureWhite.copy(alpha = 0.9f))
                                         .border(1.dp, GlassPalette.Hairline, RoundedCornerShape(14.dp))
                                         .clickable { audienceExpanded = true }
                                         .padding(horizontal = 14.dp, vertical = 14.dp),
@@ -624,7 +624,7 @@ fun CreateUpdateScreen(
                                 DropdownMenu(
                                     expanded = audienceExpanded,
                                     onDismissRequest = { audienceExpanded = false },
-                                    modifier = Modifier.background(Color.White)
+                                    modifier = Modifier.background(GlassPalette.PureWhite)
                                 ) {
                                     listOf("Entire academy", "Coaches only", "Parents & Students", "Specific batch").forEach { opt ->
                                         DropdownMenuItem(
@@ -649,7 +649,7 @@ fun CreateUpdateScreen(
                                     Box(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(50))
-                                            .background(if (selected) GlassPalette.ElectricBlue else Color(0xFFF1F5F9))
+                                            .background(if (selected) GlassPalette.ElectricBlue else GlassPalette.SubtleFill)
                                             .clickable { status = st }
                                             .padding(horizontal = 14.dp, vertical = 8.dp)
                                     ) {
@@ -734,7 +734,7 @@ private fun UpdateFilterChip(label: String, selected: Boolean, onClick: () -> Un
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(50))
-            .background(if (selected) GlassPalette.ElectricBlue else Color.White.copy(alpha = 0.85f))
+            .background(if (selected) GlassPalette.ElectricBlue else GlassPalette.PureWhite.copy(alpha = 0.85f))
             .border(1.dp, if (selected) GlassPalette.ElectricBlue else GlassPalette.Hairline, RoundedCornerShape(50))
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 7.dp)
@@ -795,7 +795,7 @@ private fun UpdateToggleRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(Color(0xFFF8FAFC))
+            .background(GlassPalette.CoolWhite)
             .clickable { onCheckedChange(!checked) }
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically

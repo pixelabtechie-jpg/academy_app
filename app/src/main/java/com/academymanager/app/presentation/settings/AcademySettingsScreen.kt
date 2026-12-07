@@ -69,13 +69,13 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.academymanager.app.core.ui.components.AcademySportIcon
-import com.academymanager.app.core.ui.components.GlassCard
-import com.academymanager.app.core.ui.components.GlassPalette
-import com.academymanager.app.core.ui.components.LightGlassBackdrop
-import com.academymanager.app.core.ui.components.WalletPaymentIcon
-import com.academymanager.app.core.ui.components.glassTextFieldColors
-import com.academymanager.app.domain.usecase.GetCurrentUserProfileUseCase
+import com.academymanager.core.ui.components.AcademySportIcon
+import com.academymanager.core.ui.components.GlassCard
+import com.academymanager.core.ui.components.GlassPalette
+import com.academymanager.core.ui.components.LightGlassBackdrop
+import com.academymanager.core.ui.components.WalletPaymentIcon
+import com.academymanager.core.ui.components.glassTextFieldColors
+import com.academymanager.domain.usecase.GetCurrentUserProfileUseCase
 import com.google.firebase.firestore.FirebaseFirestore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.firstOrNull
@@ -154,7 +154,7 @@ fun AcademySettingsScreen(
     infoDialog?.let { (title, body) ->
         AlertDialog(
             onDismissRequest = { infoDialog = null },
-            containerColor = Color.White,
+            containerColor = GlassPalette.PureWhite,
             title = { Text(title, fontWeight = FontWeight.Bold, color = GlassPalette.ObsidianBlack) },
             text = { Text(body, color = GlassPalette.DarkMuted) },
             confirmButton = {
@@ -269,7 +269,7 @@ fun AcademySettingsScreen(
                                 modifier = Modifier
                                     .size(28.dp)
                                     .clip(CircleShape)
-                                    .background(Color.White)
+                                    .background(GlassPalette.PureWhite)
                                     .border(1.dp, GlassPalette.Hairline, CircleShape)
                                     .clickable {
                                         infoDialog = "Academy Logo" to "Logo upload is synced with your academy profile."
@@ -414,7 +414,7 @@ fun AcademySettingsScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(12.dp))
-                                        .background(if (isOn) Color(0xFFFEF2F2) else Color(0xFFF8FAFC))
+                                        .background(if (isOn) GlassPalette.DangerTint else GlassPalette.CoolWhite)
                                         .clickable { enabledSports[sport] = !isOn }
                                         .padding(horizontal = 12.dp, vertical = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically
@@ -491,7 +491,7 @@ fun AcademySettingsScreen(
                                         modifier = Modifier
                                             .weight(1f)
                                             .clip(RoundedCornerShape(10.dp))
-                                            .background(if (selected) GlassPalette.ElectricBlue else Color(0xFFF1F5F9))
+                                            .background(if (selected) GlassPalette.ElectricBlue else GlassPalette.SubtleFill)
                                             .clickable { dueDay = day }
                                             .padding(vertical = 8.dp),
                                         contentAlignment = Alignment.Center

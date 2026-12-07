@@ -3,24 +3,17 @@ package com.academymanager.app.presentation.auth
 import android.app.Activity
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.academymanager.app.domain.model.UserProfile
-import com.academymanager.app.domain.model.UserRole
-import com.academymanager.app.domain.repository.AuthRepository
-import com.google.firebase.FirebaseException
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.PhoneAuthCredential
-import com.google.firebase.auth.PhoneAuthOptions
-import com.google.firebase.auth.PhoneAuthProvider
+import com.academymanager.domain.model.UserProfile
+import com.academymanager.domain.model.UserRole
+import com.academymanager.domain.repository.AuthRepository
+import com.academymanager.domain.repository.OtpEvent
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import java.util.concurrent.TimeUnit
 import javax.inject.Inject
-
-import com.google.firebase.firestore.FirebaseFirestore
-import kotlinx.coroutines.tasks.await
 
 enum class LoginRoleTab(val label: String) {
     COACH_OWNER("Coach / Owner"),
@@ -49,9 +42,7 @@ sealed interface EnquiryUiState {
 
 @HiltViewModel
 class AuthViewModel @Inject constructor(
-    private val authRepository: AuthRepository,
-    private val firebaseAuth: FirebaseAuth,
-    private val firestore: FirebaseFirestore
+    private val authRepository: AuthRepository
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow<AuthUiState>(AuthUiState.PhoneEntry)
@@ -64,8 +55,8 @@ class AuthViewModel @Inject constructor(
     val enquiryState: StateFlow<EnquiryUiState> = _enquiryState.asStateFlow()
 
     private var currentVerificationId: String? = null
-    private var resendToken: PhoneAuthProvider.ForceResendingToken? = null
     private var lastPhoneNumber: String = ""
+    private var otpJob: Job? = null
 
     fun selectLoginTab(tab: LoginRoleTab) {
         _selectedTab.value = tab
@@ -125,28 +116,18 @@ class AuthViewModel @Inject constructor(
 
         _uiState.value = AuthUiState.SigningIn
         viewModelScope.launch {
-            try {
-                val result = firebaseAuth.signInWithEmailAndPassword(trimmedId, trimmedPass).await()
-                val uid = result.user?.uid
-                if (uid != null) {
-                    authRepository.getUserProfile(uid).fold(
-                        onSuccess = { profile ->
-                            _uiState.value = AuthUiState.Success(
-                                if (profile.academyId.isNotBlank()) profile.role else targetRole
-                            )
-                        },
-                        onFailure = {
-                            _uiState.value = AuthUiState.Success(targetRole)
-                        }
+            authRepository.signInWithEmailAndPassword(trimmedId, trimmedPass).fold(
+                onSuccess = { profile ->
+                    _uiState.value = AuthUiState.Success(
+                        if (profile != null && profile.academyId.isNotBlank()) profile.role else targetRole
                     )
-                } else {
-                    _uiState.value = AuthUiState.Success(targetRole)
+                },
+                onFailure = { e ->
+                    _uiState.value = AuthUiState.Error(
+                        e.localizedMessage ?: "Login failed. Check your credentials or use OTP."
+                    )
                 }
-            } catch (e: Exception) {
-                _uiState.value = AuthUiState.Error(
-                    e.localizedMessage ?: "Login failed. Check your credentials or use OTP."
-                )
-            }
+            )
         }
     }
 
@@ -176,25 +157,21 @@ class AuthViewModel @Inject constructor(
 
         _enquiryState.value = EnquiryUiState.Submitting
         viewModelScope.launch {
-            try {
-                val payload = mapOf(
-                    "fullName" to fullName.trim(),
-                    "phone" to phone.trim(),
-                    "email" to email.trim(),
-                    "academyName" to academyName.trim(),
-                    "city" to city.trim(),
-                    "sports" to sports.toList(),
-                    "studentCountTier" to studentCountTier,
-                    "referralSource" to referralSource,
-                    "message" to message.trim(),
-                    "createdAt" to System.currentTimeMillis()
-                )
-                firestore.collection("enquiries").add(payload).await()
-                _enquiryState.value = EnquiryUiState.Submitted
-            } catch (_: Exception) {
-                // In offline / placeholder Firebase mode, still confirm submission cleanly
-                _enquiryState.value = EnquiryUiState.Submitted
-            }
+            val payload = mapOf(
+                "fullName" to fullName.trim(),
+                "phone" to phone.trim(),
+                "email" to email.trim(),
+                "academyName" to academyName.trim(),
+                "city" to city.trim(),
+                "sports" to sports.toList(),
+                "studentCountTier" to studentCountTier,
+                "referralSource" to referralSource,
+                "message" to message.trim(),
+                "createdAt" to System.currentTimeMillis()
+            )
+            authRepository.submitAcademyEnquiry(payload)
+            // In offline / placeholder Firebase mode, still confirm submission cleanly
+            _enquiryState.value = EnquiryUiState.Submitted
         }
     }
 
@@ -202,7 +179,7 @@ class AuthViewModel @Inject constructor(
         _enquiryState.value = EnquiryUiState.Idle
     }
 
-    fun sendOtp(phone: String, activity: Activity) {
+    fun sendOtp(phone: String, activity: Activity, isResend: Boolean = false) {
         val digits = phone.filter { it.isDigit() }
         val formattedPhone = when {
             phone.trim().startsWith("+") -> phone.trim()
@@ -217,38 +194,27 @@ class AuthViewModel @Inject constructor(
         lastPhoneNumber = formattedPhone
         _uiState.value = AuthUiState.SendingOtp
 
-        val callbacks = object : PhoneAuthProvider.OnVerificationStateChangedCallbacks() {
-            override fun onVerificationCompleted(credential: PhoneAuthCredential) {
-                signInWithCredential(credential)
-            }
-
-            override fun onVerificationFailed(e: FirebaseException) {
-                _uiState.value = AuthUiState.Error(
-                    e.localizedMessage ?: "Failed to send OTP. Please try again."
-                )
-            }
-
-            override fun onCodeSent(
-                verificationId: String,
-                token: PhoneAuthProvider.ForceResendingToken
-            ) {
-                currentVerificationId = verificationId
-                resendToken = token
-                _uiState.value = AuthUiState.OtpSent(verificationId)
+        otpJob?.cancel()
+        otpJob = viewModelScope.launch {
+            authRepository.sendPhoneOtp(formattedPhone, activity, isResend).collect { event ->
+                when (event) {
+                    is OtpEvent.CodeSent -> {
+                        currentVerificationId = event.verificationId
+                        _uiState.value = AuthUiState.OtpSent(event.verificationId)
+                    }
+                    is OtpEvent.AutoVerified -> {
+                        _uiState.value = if (event.profile.academyId.isNotBlank()) {
+                            AuthUiState.Success(event.profile.role)
+                        } else {
+                            AuthUiState.RoleSelection
+                        }
+                    }
+                    is OtpEvent.Error -> {
+                        _uiState.value = AuthUiState.Error(event.message)
+                    }
+                }
             }
         }
-
-        val optionsBuilder = PhoneAuthOptions.newBuilder(firebaseAuth)
-            .setPhoneNumber(formattedPhone)
-            .setTimeout(60L, TimeUnit.SECONDS)
-            .setActivity(activity)
-            .setCallbacks(callbacks)
-
-        resendToken?.let { token ->
-            optionsBuilder.setForceResendingToken(token)
-        }
-
-        PhoneAuthProvider.verifyPhoneNumber(optionsBuilder.build())
     }
 
     fun resendOtp(activity: Activity) {
@@ -256,7 +222,7 @@ class AuthViewModel @Inject constructor(
             _uiState.value = AuthUiState.Error("Phone number is missing. Please go back and enter it.")
             return
         }
-        sendOtp(lastPhoneNumber, activity)
+        sendOtp(lastPhoneNumber, activity, isResend = true)
     }
 
     fun verifyOtp(otp: String) {
@@ -341,39 +307,6 @@ class AuthViewModel @Inject constructor(
     }
 
     fun getLastPhoneNumber(): String = lastPhoneNumber
-
-    private fun signInWithCredential(credential: PhoneAuthCredential) {
-        _uiState.value = AuthUiState.VerifyingOtp
-        viewModelScope.launch {
-            firebaseAuth.signInWithCredential(credential)
-                .addOnSuccessListener { authResult ->
-                    val uid = authResult.user?.uid
-                    if (uid == null) {
-                        _uiState.value = AuthUiState.RoleSelection
-                        return@addOnSuccessListener
-                    }
-                    viewModelScope.launch {
-                        authRepository.getUserProfile(uid).fold(
-                            onSuccess = { profile ->
-                                if (profile.academyId.isNotBlank()) {
-                                    _uiState.value = AuthUiState.Success(profile.role)
-                                } else {
-                                    _uiState.value = AuthUiState.RoleSelection
-                                }
-                            },
-                            onFailure = {
-                                _uiState.value = AuthUiState.RoleSelection
-                            }
-                        )
-                    }
-                }
-                .addOnFailureListener { e ->
-                    _uiState.value = AuthUiState.Error(
-                        e.localizedMessage ?: "Auto-verification failed. Enter OTP manually."
-                    )
-                }
-        }
-    }
 
     companion object {
         const val DEV_BYPASS_PIN = "123456"

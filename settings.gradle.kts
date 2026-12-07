@@ -16,3 +16,7 @@ dependencyResolutionManagement {
 
 rootProject.name = "AcademyManager"
 include(":app")
+include(":core:common")
+include(":core:ui")
+include(":domain")
+include(":data")

@@ -55,17 +55,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
-import com.academymanager.app.core.ui.components.AcademyTopBar
-import com.academymanager.app.core.ui.components.EmptyState
-import com.academymanager.app.core.ui.components.ErrorScreen
-import com.academymanager.app.core.ui.components.LoadingScreen
-import com.academymanager.app.core.ui.components.StatusBadge
-import com.academymanager.app.core.ui.theme.AcademyBlue
-import com.academymanager.app.core.ui.theme.AcademyGreen
-import com.academymanager.app.core.ui.theme.AcademyOrange
-import com.academymanager.app.core.util.toFormattedDate
-import com.academymanager.app.domain.model.AppNotification
-import com.academymanager.app.domain.model.UserRole
+import com.academymanager.core.ui.components.AcademyTopBar
+import com.academymanager.core.ui.components.EmptyState
+import com.academymanager.core.ui.components.ErrorScreen
+import com.academymanager.core.ui.components.LoadingScreen
+import com.academymanager.core.ui.components.StatusBadge
+import com.academymanager.core.ui.theme.AcademyBlue
+import com.academymanager.core.ui.theme.AcademyGreen
+import com.academymanager.core.ui.theme.AcademyOrange
+import com.academymanager.core.common.toFormattedDate
+import com.academymanager.domain.model.AppNotification
+import com.academymanager.domain.model.UserRole
 
 private val roleFilters = listOf(
     "ALL" to "All",
@@ -175,7 +175,7 @@ fun NotificationCenterScreen(
                     ) {
                         items(
                             items = uiState.filteredNotifications,
-                            key = { it.id.ifBlank { "${it.title}_${it.timestamp.seconds}" } }
+                            key = { it.id.ifBlank { "${it.title}_${it.timestamp}" } }
                         ) { notification ->
                             NotificationCard(
                                 notification = notification,

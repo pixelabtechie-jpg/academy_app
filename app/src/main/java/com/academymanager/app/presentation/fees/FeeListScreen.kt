@@ -62,17 +62,17 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
-import com.academymanager.app.core.ui.components.AcademyTopBar
-import com.academymanager.app.core.ui.components.EmptyState
-import com.academymanager.app.core.ui.components.ErrorScreen
-import com.academymanager.app.core.ui.components.GlassCard
-import com.academymanager.app.core.ui.components.GlassPalette
-import com.academymanager.app.core.ui.components.LoadingScreen
-import com.academymanager.app.core.ui.components.glassTextFieldColors
-import com.academymanager.app.core.util.toFormattedDate
-import com.academymanager.app.domain.model.FeeInvoice
-import com.academymanager.app.domain.model.FeeStatus
-import com.academymanager.app.domain.model.Student
+import com.academymanager.core.ui.components.AcademyTopBar
+import com.academymanager.core.ui.components.EmptyState
+import com.academymanager.core.ui.components.ErrorScreen
+import com.academymanager.core.ui.components.GlassCard
+import com.academymanager.core.ui.components.GlassPalette
+import com.academymanager.core.ui.components.LoadingScreen
+import com.academymanager.core.ui.components.glassTextFieldColors
+import com.academymanager.core.common.toFormattedDate
+import com.academymanager.domain.model.FeeInvoice
+import com.academymanager.domain.model.FeeStatus
+import com.academymanager.domain.model.Student
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -87,7 +87,7 @@ fun FeeListScreen(
     var showCreateDialog by remember { mutableStateOf(false) }
 
     Scaffold(
-        containerColor = if (showTopBar) Color(0xFFF8FAFC) else Color.Transparent,
+        containerColor = if (showTopBar) GlassPalette.CoolWhite else Color.Transparent,
         topBar = {
             if (showTopBar) {
                 AcademyTopBar(
@@ -247,7 +247,7 @@ private fun FeeListContent(
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp)
                 .clip(RoundedCornerShape(16.dp))
-                .background(Color.White.copy(alpha = 0.80f))
+                .background(GlassPalette.PureWhite.copy(alpha = 0.80f))
                 .border(1.dp, GlassPalette.Hairline, RoundedCornerShape(16.dp))
                 .padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -321,8 +321,8 @@ private fun FeeListContent(
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = GlassPalette.ElectricBlue,
                 unfocusedBorderColor = GlassPalette.Hairline,
-                focusedContainerColor = Color.White.copy(alpha = 0.92f),
-                unfocusedContainerColor = Color.White.copy(alpha = 0.78f),
+                focusedContainerColor = GlassPalette.PureWhite.copy(alpha = 0.92f),
+                unfocusedContainerColor = GlassPalette.PureWhite.copy(alpha = 0.78f),
                 focusedTextColor = GlassPalette.ObsidianBlack,
                 unfocusedTextColor = GlassPalette.ObsidianBlack
             )
@@ -420,8 +420,8 @@ private fun FeeGlassInvoiceCard(
 
     val statusBg = when (invoice.status) {
         FeeStatus.PAID -> GlassPalette.IceBlue
-        FeeStatus.PENDING -> Color(0xFFF1F5F9)
-        FeeStatus.OVERDUE -> Color(0xFFFEF2F2)
+        FeeStatus.PENDING -> GlassPalette.SubtleFill
+        FeeStatus.OVERDUE -> GlassPalette.DangerTint
     }
     val statusFg = when (invoice.status) {
         FeeStatus.PAID -> GlassPalette.ElectricBlue
@@ -538,7 +538,7 @@ private fun CreateFeeInvoiceDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Color.White,
+        containerColor = GlassPalette.PureWhite,
         title = { Text("Create Fee Invoice", fontWeight = FontWeight.Bold, color = GlassPalette.ObsidianBlack) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

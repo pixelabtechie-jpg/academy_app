@@ -47,11 +47,11 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.academymanager.app.core.ui.components.GlassCard
-import com.academymanager.app.core.ui.components.GlassPalette
-import com.academymanager.app.core.ui.components.LightGlassBackdrop
-import com.academymanager.app.domain.repository.CoachRepository
-import com.academymanager.app.domain.usecase.GetCurrentUserProfileUseCase
+import com.academymanager.core.ui.components.GlassCard
+import com.academymanager.core.ui.components.GlassPalette
+import com.academymanager.core.ui.components.LightGlassBackdrop
+import com.academymanager.domain.repository.CoachRepository
+import com.academymanager.domain.usecase.GetCurrentUserProfileUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -219,7 +219,7 @@ fun StaffAttendanceScreen(
                                 .weight(1f)
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(
-                                    if (isSelected) GlassPalette.ElectricBlue else Color.White.copy(alpha = 0.85f)
+                                    if (isSelected) GlassPalette.ElectricBlue else GlassPalette.PureWhite.copy(alpha = 0.85f)
                                 )
                                 .border(
                                     1.dp,
@@ -256,10 +256,10 @@ fun StaffAttendanceScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        StaffStatBadge("P $presentCount", EmeraldSuccess, Color(0xFFECFDF5))
-                        StaffStatBadge("L $lateCount", AmberLate, Color(0xFFFEF3C7))
-                        StaffStatBadge("A $absentCount", CrimsonError, Color(0xFFFEF2F2))
-                        StaffStatBadge("? $unmarkedCount", GlassPalette.DarkMuted, Color(0xFFF1F5F9))
+                        StaffStatBadge("P $presentCount", EmeraldSuccess, GlassPalette.SuccessTint)
+                        StaffStatBadge("L $lateCount", AmberLate, GlassPalette.WarningTint)
+                        StaffStatBadge("A $absentCount", CrimsonError, GlassPalette.DangerTint)
+                        StaffStatBadge("? $unmarkedCount", GlassPalette.DarkMuted, GlassPalette.SubtleFill)
                     }
                     Text(
                         text = "${staffList.size} staff",
@@ -363,7 +363,7 @@ private fun StaffMarkButton(
         modifier = Modifier
             .size(36.dp)
             .clip(RoundedCornerShape(10.dp))
-            .background(if (selected) activeColor else Color(0xFFF1F5F9))
+            .background(if (selected) activeColor else GlassPalette.SubtleFill)
             .border(
                 1.dp,
                 if (selected) activeColor else GlassPalette.Hairline,

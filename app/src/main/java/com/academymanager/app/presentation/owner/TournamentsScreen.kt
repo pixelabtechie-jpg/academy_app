@@ -65,10 +65,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.academymanager.app.core.ui.components.GlassCard
-import com.academymanager.app.core.ui.components.GlassPalette
-import com.academymanager.app.core.ui.components.LightGlassBackdrop
-import com.academymanager.app.core.ui.components.glassTextFieldColors
+import com.academymanager.core.ui.components.GlassCard
+import com.academymanager.core.ui.components.GlassPalette
+import com.academymanager.core.ui.components.LightGlassBackdrop
+import com.academymanager.core.ui.components.glassTextFieldColors
 import kotlinx.coroutines.launch
 
 private val EmeraldSuccess = Color(0xFF10B981)
@@ -424,9 +424,9 @@ private fun TournamentDetailView(
                             Text("Hosted by ${event.host}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = GlassPalette.ObsidianBlack)
 
                             val (badgeText, badgeColor, badgeBg) = when (event.regMode) {
-                                TournamentRegMode.CLOSED -> Triple("REGISTRATION CLOSED", CrimsonError, Color(0xFFFEE2E2))
-                                TournamentRegMode.INDIVIDUAL_OPEN -> Triple("REGISTRATION OPEN", EmeraldSuccess, Color(0xFFECFDF5))
-                                TournamentRegMode.TEAM_OPEN -> Triple("TEAM REGISTRATION OPEN", EmeraldSuccess, Color(0xFFECFDF5))
+                                TournamentRegMode.CLOSED -> Triple("REGISTRATION CLOSED", CrimsonError, GlassPalette.DangerTintStrong)
+                                TournamentRegMode.INDIVIDUAL_OPEN -> Triple("REGISTRATION OPEN", EmeraldSuccess, GlassPalette.SuccessTint)
+                                TournamentRegMode.TEAM_OPEN -> Triple("TEAM REGISTRATION OPEN", EmeraldSuccess, GlassPalette.SuccessTint)
                             }
                             Box(
                                 modifier = Modifier
@@ -453,13 +453,13 @@ private fun TournamentDetailView(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(14.dp))
-                                    .background(Color(0xFFFEF3C7))
+                                    .background(GlassPalette.WarningTint)
                                     .padding(14.dp)
                             ) {
                                 Text(
                                     text = "Registration for this championship is not open. Please check back later.",
                                     fontSize = 12.sp,
-                                    color = Color(0xFF92400E),
+                                    color = GlassPalette.WarningText,
                                     fontWeight = FontWeight.SemiBold
                                 )
                             }
@@ -490,7 +490,7 @@ private fun TournamentDetailView(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .clip(RoundedCornerShape(12.dp))
-                                                .background(if (checked) GlassPalette.IceBlue else Color(0xFFF8FAFC))
+                                                .background(if (checked) GlassPalette.IceBlue else GlassPalette.CoolWhite)
                                                 .clickable {
                                                     if (checked) selectedEvents.remove(id) else selectedEvents.add(id)
                                                 }
@@ -583,7 +583,7 @@ private fun TournamentDetailView(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clip(RoundedCornerShape(14.dp))
-                                            .background(Color(0xFFECFDF5))
+                                            .background(GlassPalette.SuccessTint)
                                             .border(1.dp, EmeraldSuccess.copy(alpha = 0.4f), RoundedCornerShape(14.dp))
                                             .padding(12.dp)
                                     ) {
@@ -639,7 +639,7 @@ private fun TournamentDetailView(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clip(RoundedCornerShape(12.dp))
-                                            .background(Color(0xFFECFDF5))
+                                            .background(GlassPalette.SuccessTint)
                                             .clickable { squadPlayers.add("") }
                                             .padding(vertical = 10.dp),
                                         contentAlignment = Alignment.Center
@@ -673,7 +673,7 @@ private fun TournChip(label: String, selected: Boolean, onClick: () -> Unit) {
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(50))
-            .background(if (selected) GlassPalette.ElectricBlue else Color.White.copy(alpha = 0.88f))
+            .background(if (selected) GlassPalette.ElectricBlue else GlassPalette.PureWhite.copy(alpha = 0.88f))
             .border(1.dp, if (selected) GlassPalette.ElectricBlue else GlassPalette.Hairline, RoundedCornerShape(50))
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 7.dp)

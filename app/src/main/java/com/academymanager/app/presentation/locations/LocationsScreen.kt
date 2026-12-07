@@ -60,10 +60,10 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.academymanager.app.core.ui.components.GlassCard
-import com.academymanager.app.core.ui.components.GlassPalette
-import com.academymanager.app.core.ui.components.LightGlassBackdrop
-import com.academymanager.app.core.ui.components.glassTextFieldColors
+import com.academymanager.core.ui.components.GlassCard
+import com.academymanager.core.ui.components.GlassPalette
+import com.academymanager.core.ui.components.LightGlassBackdrop
+import com.academymanager.core.ui.components.glassTextFieldColors
 import com.google.firebase.firestore.FirebaseFirestore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -240,7 +240,7 @@ fun LocationsScreen(
                         modifier = Modifier
                             .size(40.dp)
                             .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.85f))
+                            .background(GlassPalette.PureWhite.copy(alpha = 0.85f))
                             .border(1.dp, GlassPalette.Hairline, CircleShape)
                     ) {
                         Icon(
@@ -300,7 +300,7 @@ fun LocationsScreen(
         ModalBottomSheet(
             onDismissRequest = { showAddSheet = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = Color.White
+            containerColor = GlassPalette.PureWhite
         ) {
             LocationFormSheetContent(
                 title = "Add Location",
@@ -319,7 +319,7 @@ fun LocationsScreen(
         ModalBottomSheet(
             onDismissRequest = { editingLocation = null },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = Color.White
+            containerColor = GlassPalette.PureWhite
         ) {
             LocationFormSheetContent(
                 title = "Edit Location",
@@ -434,7 +434,7 @@ private fun LocationMetaPill(text: String, highlight: Boolean) {
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(50))
-            .background(if (highlight) GlassPalette.IceBlue else Color(0xFFF1F5F9))
+            .background(if (highlight) GlassPalette.IceBlue else GlassPalette.SubtleFill)
             .padding(horizontal = 10.dp, vertical = 4.dp)
     ) {
         Text(
@@ -457,7 +457,7 @@ private fun LocationActionButton(
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(10.dp))
-            .background(if (isPrimary) GlassPalette.IceBlue else Color(0xFFF8FAFC))
+            .background(if (isPrimary) GlassPalette.IceBlue else GlassPalette.CoolWhite)
             .border(
                 1.dp,
                 if (isPrimary) GlassPalette.ElectricBlue.copy(alpha = 0.25f) else GlassPalette.Hairline,

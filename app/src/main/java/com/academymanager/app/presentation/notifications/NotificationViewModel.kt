@@ -2,11 +2,10 @@ package com.academymanager.app.presentation.notifications
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.academymanager.app.domain.model.AppNotification
-import com.academymanager.app.domain.model.UserRole
-import com.academymanager.app.domain.repository.NotificationRepository
-import com.academymanager.app.domain.usecase.GetCurrentUserProfileUseCase
-import com.google.firebase.Timestamp
+import com.academymanager.domain.model.AppNotification
+import com.academymanager.domain.model.UserRole
+import com.academymanager.domain.repository.NotificationRepository
+import com.academymanager.domain.usecase.GetCurrentUserProfileUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -45,7 +44,7 @@ data class NotificationUiState(
                         it.targetRole.equals(userRole.name, ignoreCase = true)
                 }
             }
-            return baseList.sortedByDescending { it.timestamp.seconds }
+            return baseList.sortedByDescending { it.timestamp }
         }
 }
 
@@ -119,7 +118,7 @@ class NotificationViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(
                             isLoading = false,
-                            notifications = list.sortedByDescending { notif -> notif.timestamp.seconds },
+                            notifications = list.sortedByDescending { notif -> notif.timestamp },
                             error = null
                         )
                     }
@@ -152,7 +151,7 @@ class NotificationViewModel @Inject constructor(
             val notification = AppNotification(
                 title = title.trim(),
                 body = body.trim(),
-                timestamp = Timestamp.now(),
+                timestamp = System.currentTimeMillis(),
                 targetRole = targetRole,
                 academyId = academyId
             )

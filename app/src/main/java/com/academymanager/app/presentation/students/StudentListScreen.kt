@@ -59,16 +59,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
-import com.academymanager.app.core.ui.components.AcademySportIcon
-import com.academymanager.app.core.ui.components.AcademyTopBar
-import com.academymanager.app.core.ui.components.EmptyState
-import com.academymanager.app.core.ui.components.ErrorScreen
-import com.academymanager.app.core.ui.components.GlassCard
-import com.academymanager.app.core.ui.components.GlassPalette
-import com.academymanager.app.core.ui.components.LoadingScreen
-import com.academymanager.app.core.util.toFormattedDate
-import com.academymanager.app.domain.model.Batch
-import com.academymanager.app.domain.model.Student
+import com.academymanager.core.ui.components.AcademySportIcon
+import com.academymanager.core.ui.components.AcademyTopBar
+import com.academymanager.core.ui.components.EmptyState
+import com.academymanager.core.ui.components.ErrorScreen
+import com.academymanager.core.ui.components.GlassCard
+import com.academymanager.core.ui.components.GlassPalette
+import com.academymanager.core.ui.components.LoadingScreen
+import com.academymanager.core.common.toFormattedDate
+import com.academymanager.domain.model.Batch
+import com.academymanager.domain.model.Student
 
 @Composable
 fun StudentListScreen(
@@ -84,7 +84,7 @@ fun StudentListScreen(
     if (showExportDialog) {
         AlertDialog(
             onDismissRequest = { showExportDialog = false },
-            containerColor = Color.White,
+            containerColor = GlassPalette.PureWhite,
             title = { Text("Export Students", fontWeight = FontWeight.Bold, color = GlassPalette.ObsidianBlack) },
             text = {
                 Text(
@@ -101,7 +101,7 @@ fun StudentListScreen(
     }
 
     Scaffold(
-        containerColor = if (showTopBar) Color(0xFFF8FAFC) else Color.Transparent,
+        containerColor = if (showTopBar) GlassPalette.CoolWhite else Color.Transparent,
         topBar = {
             if (showTopBar) {
                 AcademyTopBar(
@@ -157,7 +157,7 @@ fun StudentListScreen(
                         onClick = { showExportDialog = true },
                         shape = RoundedCornerShape(50),
                         colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = Color.White,
+                            containerColor = GlassPalette.PureWhite,
                             contentColor = GlassPalette.ObsidianBlack
                         ),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
@@ -225,8 +225,8 @@ fun StudentListScreen(
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = GlassPalette.ElectricBlue,
                     unfocusedBorderColor = GlassPalette.Hairline,
-                    focusedContainerColor = Color.White.copy(alpha = 0.92f),
-                    unfocusedContainerColor = Color.White.copy(alpha = 0.78f),
+                    focusedContainerColor = GlassPalette.PureWhite.copy(alpha = 0.92f),
+                    unfocusedContainerColor = GlassPalette.PureWhite.copy(alpha = 0.78f),
                     focusedTextColor = GlassPalette.ObsidianBlack,
                     unfocusedTextColor = GlassPalette.ObsidianBlack
                 )
@@ -312,7 +312,7 @@ private fun StudentFilterPill(
         modifier = Modifier
             .clip(RoundedCornerShape(50))
             .background(
-                if (selected) GlassPalette.ElectricBlue else Color.White.copy(alpha = 0.82f)
+                if (selected) GlassPalette.ElectricBlue else GlassPalette.PureWhite.copy(alpha = 0.82f)
             )
             .border(
                 1.dp,

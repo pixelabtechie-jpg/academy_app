@@ -70,9 +70,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
-import com.academymanager.app.core.ui.components.GlassCard
-import com.academymanager.app.core.ui.components.GlassPalette
-import com.academymanager.app.core.ui.components.LightGlassBackdrop
+import com.academymanager.core.ui.components.GlassCard
+import com.academymanager.core.ui.components.GlassPalette
+import com.academymanager.core.ui.components.LightGlassBackdrop
 
 private val AllSportsOptions = listOf(
     "Badminton", "Tennis", "Cricket", "Football", "Basketball",
@@ -115,7 +115,7 @@ fun GetStartedScreen(
                 viewModel.resetEnquiryState()
                 onBack()
             },
-            containerColor = Color.White,
+            containerColor = GlassPalette.PureWhite,
             titleContentColor = GlassPalette.ObsidianBlack,
             textContentColor = GlassPalette.DarkMuted,
             icon = {
@@ -169,7 +169,7 @@ fun GetStartedScreen(
                     modifier = Modifier
                         .size(40.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.85f))
+                        .background(GlassPalette.PureWhite.copy(alpha = 0.85f))
                         .border(1.dp, GlassPalette.Hairline, CircleShape)
                 ) {
                     Icon(
@@ -251,8 +251,7 @@ fun GetStartedScreen(
                 GlassCard(
                     modifier = Modifier.fillMaxWidth(),
                     cornerRadius = 24.dp,
-                    alpha = 0.78f,
-                    isDark = false
+                    alpha = 0.78f
                 ) {
                     AnimatedContent(
                         targetState = currentStep,
@@ -356,7 +355,7 @@ fun GetStartedScreen(
                                                 .clip(RoundedCornerShape(14.dp))
                                                 .background(
                                                     if (selected) GlassPalette.IceBlue
-                                                    else Color.White.copy(alpha = 0.70f)
+                                                    else GlassPalette.PureWhite.copy(alpha = 0.70f)
                                                 )
                                                 .border(
                                                     1.dp,
@@ -411,8 +410,8 @@ fun GetStartedScreen(
                                     colors = OutlinedTextFieldDefaults.colors(
                                         focusedBorderColor = GlassPalette.ElectricBlue,
                                         unfocusedBorderColor = GlassPalette.Hairline,
-                                        focusedContainerColor = Color.White.copy(alpha = 0.90f),
-                                        unfocusedContainerColor = Color.White.copy(alpha = 0.65f),
+                                        focusedContainerColor = GlassPalette.PureWhite.copy(alpha = 0.90f),
+                                        unfocusedContainerColor = GlassPalette.PureWhite.copy(alpha = 0.65f),
                                         focusedTextColor = GlassPalette.ObsidianBlack,
                                         unfocusedTextColor = GlassPalette.ObsidianBlack
                                     ),
@@ -544,8 +543,8 @@ private fun WizardTextField(
         colors = OutlinedTextFieldDefaults.colors(
             focusedBorderColor = GlassPalette.ElectricBlue,
             unfocusedBorderColor = GlassPalette.Hairline,
-            focusedContainerColor = Color.White.copy(alpha = 0.90f),
-            unfocusedContainerColor = Color.White.copy(alpha = 0.65f),
+            focusedContainerColor = GlassPalette.PureWhite.copy(alpha = 0.90f),
+            unfocusedContainerColor = GlassPalette.PureWhite.copy(alpha = 0.65f),
             focusedTextColor = GlassPalette.ObsidianBlack,
             unfocusedTextColor = GlassPalette.ObsidianBlack,
             cursorColor = GlassPalette.ElectricBlue
@@ -564,7 +563,7 @@ private fun LightPillChip(
         modifier = Modifier
             .clip(RoundedCornerShape(50))
             .background(
-                if (selected) GlassPalette.ElectricBlue else Color.White.copy(alpha = 0.85f)
+                if (selected) GlassPalette.ElectricBlue else GlassPalette.PureWhite.copy(alpha = 0.85f)
             )
             .border(
                 1.dp,

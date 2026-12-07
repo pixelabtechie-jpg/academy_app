@@ -58,16 +58,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
-import com.academymanager.app.core.ui.components.AcademySportIcon
-import com.academymanager.app.core.ui.components.AcademyTopBar
-import com.academymanager.app.core.ui.components.EmptyState
-import com.academymanager.app.core.ui.components.ErrorScreen
-import com.academymanager.app.core.ui.components.GlassCard
-import com.academymanager.app.core.ui.components.GlassPalette
-import com.academymanager.app.core.ui.components.LoadingScreen
-import com.academymanager.app.domain.model.Batch
-import com.academymanager.app.domain.model.Sport
-import com.academymanager.app.domain.model.UserRole
+import com.academymanager.core.ui.components.AcademySportIcon
+import com.academymanager.core.ui.components.AcademyTopBar
+import com.academymanager.core.ui.components.EmptyState
+import com.academymanager.core.ui.components.ErrorScreen
+import com.academymanager.core.ui.components.GlassCard
+import com.academymanager.core.ui.components.GlassPalette
+import com.academymanager.core.ui.components.LoadingScreen
+import com.academymanager.domain.model.Batch
+import com.academymanager.domain.model.Sport
+import com.academymanager.domain.model.UserRole
 import java.time.DayOfWeek
 
 @Composable
@@ -90,7 +90,7 @@ fun BatchListScreen(
     batchToDelete?.let { target ->
         AlertDialog(
             onDismissRequest = { batchToDelete = null },
-            containerColor = Color.White,
+            containerColor = GlassPalette.PureWhite,
             title = { Text("Delete Batch", fontWeight = FontWeight.Bold, color = GlassPalette.ObsidianBlack) },
             text = { Text("Are you sure you want to delete ${target.name}?", color = GlassPalette.DarkMuted) },
             confirmButton = {
@@ -138,7 +138,7 @@ fun BatchListScreen(
     }
 
     Scaffold(
-        containerColor = if (showTopBar) Color(0xFFF8FAFC) else Color.Transparent,
+        containerColor = if (showTopBar) GlassPalette.CoolWhite else Color.Transparent,
         topBar = {
             if (showTopBar) {
                 AcademyTopBar(
@@ -287,8 +287,8 @@ fun BatchListScreen(
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = GlassPalette.ElectricBlue,
                     unfocusedBorderColor = GlassPalette.Hairline,
-                    focusedContainerColor = Color.White.copy(alpha = 0.92f),
-                    unfocusedContainerColor = Color.White.copy(alpha = 0.78f),
+                    focusedContainerColor = GlassPalette.PureWhite.copy(alpha = 0.92f),
+                    unfocusedContainerColor = GlassPalette.PureWhite.copy(alpha = 0.78f),
                     focusedTextColor = GlassPalette.ObsidianBlack,
                     unfocusedTextColor = GlassPalette.ObsidianBlack
                 )
@@ -364,7 +364,7 @@ private fun BatchFilterPill(
         modifier = Modifier
             .clip(RoundedCornerShape(50))
             .background(
-                if (selected) GlassPalette.ElectricBlue else Color.White.copy(alpha = 0.82f)
+                if (selected) GlassPalette.ElectricBlue else GlassPalette.PureWhite.copy(alpha = 0.82f)
             )
             .border(
                 1.dp,
@@ -482,7 +482,7 @@ private fun BatchGlassListCard(
                                 .size(24.dp)
                                 .clip(CircleShape)
                                 .background(
-                                    if (active) GlassPalette.ElectricBlue else Color(0xFFF1F5F9)
+                                    if (active) GlassPalette.ElectricBlue else GlassPalette.SubtleFill
                                 ),
                             contentAlignment = Alignment.Center
                         ) {
@@ -499,7 +499,7 @@ private fun BatchGlassListCard(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(Color(0xFFF1F5F9))
+                        .background(GlassPalette.SubtleFill)
                         .padding(horizontal = 10.dp, vertical = 4.dp)
                 ) {
                     Text(
@@ -537,7 +537,7 @@ private fun BatchGlassListCard(
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
-                            .background(Color(0xFFECFDF5))
+                            .background(GlassPalette.SuccessTint)
                             .padding(horizontal = 8.dp, vertical = 4.dp)
                     ) {
                         Text(
@@ -554,7 +554,7 @@ private fun BatchGlassListCard(
                         modifier = Modifier
                             .size(30.dp)
                             .clip(RoundedCornerShape(8.dp))
-                            .background(Color(0xFFF1F5F9))
+                            .background(GlassPalette.SubtleFill)
                             .border(1.dp, GlassPalette.Hairline, RoundedCornerShape(8.dp))
                             .clickable(onClick = onEdit),
                         contentAlignment = Alignment.Center
@@ -570,8 +570,8 @@ private fun BatchGlassListCard(
                         modifier = Modifier
                             .size(30.dp)
                             .clip(RoundedCornerShape(8.dp))
-                            .background(Color(0xFFFEF2F2))
-                            .border(1.dp, Color(0xFFFECACA), RoundedCornerShape(8.dp))
+                            .background(GlassPalette.DangerTint)
+                            .border(1.dp, GlassPalette.DangerBorder, RoundedCornerShape(8.dp))
                             .clickable(onClick = onDelete),
                         contentAlignment = Alignment.Center
                     ) {
@@ -602,7 +602,7 @@ private fun BatchGlassListCard(
                     icon = Icons.Default.Email,
                     label = "Enquiry",
                     tint = Color(0xFFD97706),
-                    bg = Color(0xFFFFFBEB),
+                    bg = GlassPalette.WarningTintSoft,
                     onClick = onEnquiry,
                     modifier = Modifier.weight(1f)
                 )
@@ -610,7 +610,7 @@ private fun BatchGlassListCard(
                     icon = Icons.Default.Face,
                     label = "+ Student",
                     tint = Color(0xFF059669),
-                    bg = Color(0xFFECFDF5),
+                    bg = GlassPalette.SuccessTint,
                     onClick = onAddStudent,
                     modifier = Modifier.weight(1f)
                 )
@@ -628,7 +628,7 @@ private fun MetaTag(
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(8.dp))
-            .background(Color(0xFFF1F5F9))
+            .background(GlassPalette.SubtleFill)
             .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

@@ -2,16 +2,16 @@ package com.academymanager.app.presentation.batches
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.academymanager.app.domain.model.Batch
-import com.academymanager.app.domain.model.BatchSchedule
-import com.academymanager.app.domain.model.Coach
-import com.academymanager.app.domain.model.Sport
-import com.academymanager.app.domain.model.Student
-import com.academymanager.app.domain.model.UserRole
-import com.academymanager.app.domain.repository.BatchRepository
-import com.academymanager.app.domain.repository.CoachRepository
-import com.academymanager.app.domain.repository.StudentRepository
-import com.academymanager.app.domain.usecase.GetCurrentUserProfileUseCase
+import com.academymanager.domain.model.Batch
+import com.academymanager.domain.model.BatchSchedule
+import com.academymanager.domain.model.Coach
+import com.academymanager.domain.model.Sport
+import com.academymanager.domain.model.Student
+import com.academymanager.domain.model.UserRole
+import com.academymanager.domain.repository.BatchRepository
+import com.academymanager.domain.repository.CoachRepository
+import com.academymanager.domain.repository.StudentRepository
+import com.academymanager.domain.usecase.GetCurrentUserProfileUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow

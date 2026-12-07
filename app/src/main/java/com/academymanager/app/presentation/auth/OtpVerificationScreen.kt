@@ -44,8 +44,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
-import com.academymanager.app.core.ui.components.AcademyTopBar
-import com.academymanager.app.domain.model.UserRole
+import com.academymanager.core.ui.components.AcademyTopBar
+import com.academymanager.domain.model.UserRole
 import kotlinx.coroutines.delay
 
 @Composable

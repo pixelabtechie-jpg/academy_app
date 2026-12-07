@@ -56,11 +56,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.academymanager.app.core.ui.components.EmptyState
-import com.academymanager.app.core.ui.components.GlassCard
-import com.academymanager.app.core.ui.components.GlassPalette
-import com.academymanager.app.core.ui.components.LightGlassBackdrop
-import com.academymanager.app.core.ui.components.glassTextFieldColors
+import com.academymanager.core.ui.components.EmptyState
+import com.academymanager.core.ui.components.GlassCard
+import com.academymanager.core.ui.components.GlassPalette
+import com.academymanager.core.ui.components.LightGlassBackdrop
+import com.academymanager.core.ui.components.glassTextFieldColors
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -128,7 +128,7 @@ fun FeedbackScreen(onBack: () -> Unit) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Color.White.copy(alpha = 0.9f))
+                        .background(GlassPalette.PureWhite.copy(alpha = 0.9f))
                         .border(0.5.dp, GlassPalette.Hairline)
                 ) {
                     listOf("+ New Feedback", "My Feedbacks").forEachIndexed { idx, label ->
@@ -173,7 +173,7 @@ fun FeedbackScreen(onBack: () -> Unit) {
                                         Box(
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(12.dp))
-                                                .background(if (selected) GlassPalette.IceBlue else Color(0xFFF8FAFC))
+                                                .background(if (selected) GlassPalette.IceBlue else GlassPalette.CoolWhite)
                                                 .border(
                                                     1.dp,
                                                     if (selected) GlassPalette.ElectricBlue else GlassPalette.Hairline,

@@ -1,21 +1,8 @@
 package com.academymanager.app.core.util
 
 import androidx.compose.ui.graphics.Color
-import com.academymanager.app.domain.model.AttendanceStatus
-import com.academymanager.app.domain.model.FeeStatus
-import com.google.firebase.Timestamp
-import java.text.SimpleDateFormat
-import java.util.*
-
-fun Timestamp.toFormattedDate(pattern: String = "dd MMM yyyy"): String {
-    val sdf = SimpleDateFormat(pattern, Locale.getDefault())
-    return sdf.format(this.toDate())
-}
-
-fun Long.toFormattedDate(pattern: String = "dd MMM yyyy"): String {
-    val sdf = SimpleDateFormat(pattern, Locale.getDefault())
-    return sdf.format(Date(this))
-}
+import com.academymanager.domain.model.AttendanceStatus
+import com.academymanager.domain.model.FeeStatus
 
 fun FeeStatus.toColor(): Color = when (this) {
     FeeStatus.PAID -> Color(0xFF00C853)

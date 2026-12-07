@@ -76,10 +76,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.academymanager.app.core.ui.components.GlassCard
-import com.academymanager.app.core.ui.components.GlassPalette
-import com.academymanager.app.core.ui.components.LightGlassBackdrop
-import com.academymanager.app.core.ui.components.glassTextFieldColors
+import com.academymanager.core.ui.components.GlassCard
+import com.academymanager.core.ui.components.GlassPalette
+import com.academymanager.core.ui.components.LightGlassBackdrop
+import com.academymanager.core.ui.components.glassTextFieldColors
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -219,8 +219,8 @@ fun BillingScreen(onBack: () -> Unit) {
                             }
 
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                BillingMiniStat("21", "Students", EmeraldSuccess, Color(0xFFECFDF5), Modifier.weight(1f))
-                                BillingMiniStat("₹449", "Base/mo", Color(0xFF7C3AED), Color(0xFFF3E8FF), Modifier.weight(1f))
+                                BillingMiniStat("21", "Students", EmeraldSuccess, GlassPalette.SuccessTint, Modifier.weight(1f))
+                                BillingMiniStat("₹449", "Base/mo", GlassPalette.PurpleAccent, GlassPalette.PurpleTint, Modifier.weight(1f))
                                 BillingMiniStat("1", "Add-ons", GlassPalette.ElectricBlue, GlassPalette.IceBlue, Modifier.weight(1f))
                             }
 
@@ -228,7 +228,7 @@ fun BillingScreen(onBack: () -> Unit) {
                                 LinearProgressIndicator(
                                     progress = { 3f / 31f },
                                     color = GlassPalette.ElectricBlue,
-                                    trackColor = Color(0xFFE2E8F0),
+                                    trackColor = GlassPalette.Hairline,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(6.dp)
@@ -248,7 +248,7 @@ fun BillingScreen(onBack: () -> Unit) {
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(14.dp))
-                                    .background(Color(0xFFF8FAFC))
+                                    .background(GlassPalette.CoolWhite)
                                     .padding(12.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
@@ -297,7 +297,7 @@ fun BillingScreen(onBack: () -> Unit) {
                                     modifier = Modifier
                                         .size(40.dp)
                                         .clip(RoundedCornerShape(12.dp))
-                                        .background(Color(0xFFECFDF5)),
+                                        .background(GlassPalette.SuccessTint),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(Icons.Default.CheckCircle, null, tint = EmeraldSuccess)
@@ -312,7 +312,7 @@ fun BillingScreen(onBack: () -> Unit) {
                                     Box(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(6.dp))
-                                            .background(Color(0xFFECFDF5))
+                                            .background(GlassPalette.SuccessTint)
                                             .padding(horizontal = 8.dp, vertical = 2.dp)
                                     ) {
                                         Text("PAID", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = EmeraldSuccess)
@@ -324,7 +324,7 @@ fun BillingScreen(onBack: () -> Unit) {
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(Color(0xFFECFDF5))
+                                    .background(GlassPalette.SuccessTint)
                                     .padding(horizontal = 12.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -374,7 +374,7 @@ fun BillingScreen(onBack: () -> Unit) {
                                     modifier = Modifier
                                         .size(36.dp)
                                         .clip(RoundedCornerShape(10.dp))
-                                        .background(Color(0xFFECFDF5)),
+                                        .background(GlassPalette.SuccessTint),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(Icons.Default.CheckCircle, null, tint = EmeraldSuccess, modifier = Modifier.size(18.dp))
@@ -387,7 +387,7 @@ fun BillingScreen(onBack: () -> Unit) {
                                 Box(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(6.dp))
-                                        .background(Color(0xFFECFDF5))
+                                        .background(GlassPalette.SuccessTint)
                                         .padding(horizontal = 8.dp, vertical = 3.dp)
                                 ) {
                                     Text(status, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = EmeraldSuccess)
@@ -427,9 +427,9 @@ private fun BillingLineRow(label: String, amount: String) {
 
 enum class HolidayType(val label: String, val color: Color, val bg: Color) {
     PUBLIC("Public", GlassPalette.ElectricBlue, GlassPalette.IceBlue),
-    RELIGIOUS("Religious", Color(0xFF7C3AED), Color(0xFFF3E8FF)),
-    ACADEMY("Academy", EmeraldSuccess, Color(0xFFECFDF5)),
-    OTHER("Other", Color(0xFFD97706), Color(0xFFFEF3C7))
+    RELIGIOUS("Religious", GlassPalette.PurpleAccent, GlassPalette.PurpleTint),
+    ACADEMY("Academy", EmeraldSuccess, GlassPalette.SuccessTint),
+    OTHER("Other", Color(0xFFD97706), GlassPalette.WarningTint)
 }
 
 data class AcademyHolidayItem(
@@ -562,7 +562,7 @@ fun HolidayCalendarScreen(onBack: () -> Unit) {
                             .weight(1f)
                             .height(48.dp)
                             .clip(RoundedCornerShape(14.dp))
-                            .background(Color.White.copy(alpha = 0.9f))
+                            .background(GlassPalette.PureWhite.copy(alpha = 0.9f))
                             .border(1.dp, GlassPalette.Hairline, RoundedCornerShape(14.dp))
                             .clickable {
                                 scope.launch { snackbarHostState.showSnackbar("Indian public holidays synced for $selectedYear") }
@@ -644,7 +644,7 @@ fun HolidayCalendarScreen(onBack: () -> Unit) {
                                         modifier = Modifier
                                             .size(34.dp)
                                             .clip(CircleShape)
-                                            .background(Color(0xFFF1F5F9))
+                                            .background(GlassPalette.SubtleFill)
                                     ) {
                                         Icon(Icons.Default.Edit, "Edit", tint = GlassPalette.DarkMuted, modifier = Modifier.size(16.dp))
                                     }
@@ -654,7 +654,7 @@ fun HolidayCalendarScreen(onBack: () -> Unit) {
                                         modifier = Modifier
                                             .size(34.dp)
                                             .clip(CircleShape)
-                                            .background(Color(0xFFFEF2F2))
+                                            .background(GlassPalette.DangerTint)
                                     ) {
                                         Icon(Icons.Default.Delete, "Delete", tint = CrimsonError, modifier = Modifier.size(16.dp))
                                     }
@@ -671,7 +671,7 @@ fun HolidayCalendarScreen(onBack: () -> Unit) {
         ModalBottomSheet(
             onDismissRequest = { showNewSheet = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = Color.White
+            containerColor = GlassPalette.PureWhite
         ) {
             HolidayFormSheetContent(
                 initial = null,
@@ -696,7 +696,7 @@ fun HolidayCalendarScreen(onBack: () -> Unit) {
         ModalBottomSheet(
             onDismissRequest = { editingHoliday = null },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = Color.White
+            containerColor = GlassPalette.PureWhite
         ) {
             HolidayFormSheetContent(
                 initial = target,
@@ -797,7 +797,7 @@ private fun HolidayFormSheetContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
-                .background(Color(0xFFF8FAFC))
+                .background(GlassPalette.CoolWhite)
                 .border(1.dp, GlassPalette.Hairline, RoundedCornerShape(14.dp))
                 .clickable { showDatePicker = true }
                 .padding(horizontal = 14.dp, vertical = 14.dp),

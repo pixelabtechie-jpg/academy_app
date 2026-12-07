@@ -69,18 +69,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
-import com.academymanager.app.core.ui.components.AcademySportIcon
-import com.academymanager.app.core.ui.components.EmptyState
-import com.academymanager.app.core.ui.components.ErrorScreen
-import com.academymanager.app.core.ui.components.GlassCard
-import com.academymanager.app.core.ui.components.GlassPalette
-import com.academymanager.app.core.ui.components.LightGlassBackdrop
-import com.academymanager.app.core.ui.components.LoadingScreen
-import com.academymanager.app.core.ui.components.glassTextFieldColors
-import com.academymanager.app.domain.model.AttendanceStatus
-import com.academymanager.app.domain.model.Batch
-import com.academymanager.app.domain.model.Coach
-import com.academymanager.app.domain.model.Student
+import com.academymanager.core.ui.components.AcademySportIcon
+import com.academymanager.core.ui.components.EmptyState
+import com.academymanager.core.ui.components.ErrorScreen
+import com.academymanager.core.ui.components.GlassCard
+import com.academymanager.core.ui.components.GlassPalette
+import com.academymanager.core.ui.components.LightGlassBackdrop
+import com.academymanager.core.ui.components.LoadingScreen
+import com.academymanager.core.ui.components.glassTextFieldColors
+import com.academymanager.domain.model.AttendanceStatus
+import com.academymanager.domain.model.Batch
+import com.academymanager.domain.model.Coach
+import com.academymanager.domain.model.Student
 import com.academymanager.app.presentation.attendance.AttendanceViewModel
 import com.academymanager.app.presentation.students.StudentAvatar
 import java.text.SimpleDateFormat
@@ -150,7 +150,7 @@ fun BatchDetailScreen(
         }
         AlertDialog(
             onDismissRequest = { showEnrollDialog = false },
-            containerColor = Color.White,
+            containerColor = GlassPalette.PureWhite,
             title = {
                 Text("Add Existing Student", fontWeight = FontWeight.Bold, color = GlassPalette.ObsidianBlack)
             },
@@ -305,7 +305,7 @@ fun BatchDetailScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Color.White.copy(alpha = 0.9f))
+                        .background(GlassPalette.PureWhite.copy(alpha = 0.9f))
                         .border(0.5.dp, GlassPalette.Hairline)
                 ) {
                     BatchDetailTab.entries.forEach { tab ->
@@ -471,7 +471,7 @@ private fun BatchDetailsTabContent(
                             modifier = Modifier
                                 .size(34.dp)
                                 .clip(CircleShape)
-                                .background(if (active) GlassPalette.IceBlue else Color(0xFFF1F5F9))
+                                .background(if (active) GlassPalette.IceBlue else GlassPalette.SubtleFill)
                                 .border(
                                     1.dp,
                                     if (active) GlassPalette.ElectricBlue.copy(alpha = 0.4f) else Color.Transparent,
@@ -499,7 +499,7 @@ private fun BatchDetailsTabContent(
                         modifier = Modifier
                             .size(40.dp)
                             .clip(RoundedCornerShape(12.dp))
-                            .background(Color(0xFFFEE2E2)),
+                            .background(GlassPalette.DangerTintStrong),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(AcademySportIcon(batch.sport), fontSize = 18.sp)
@@ -573,8 +573,8 @@ private fun BatchDetailsTabContent(
             DetailShortcutTile(
                 icon = Icons.Default.DateRange,
                 label = "Fees",
-                tint = Color(0xFF7C3AED),
-                bg = Color(0xFFF3E8FF),
+                tint = GlassPalette.PurpleAccent,
+                bg = GlassPalette.PurpleTint,
                 onClick = onGoToFees,
                 modifier = Modifier.weight(1f)
             )
@@ -582,7 +582,7 @@ private fun BatchDetailsTabContent(
                 icon = Icons.Default.Person,
                 label = "Add Student",
                 tint = EmeraldSuccess,
-                bg = Color(0xFFECFDF5),
+                bg = GlassPalette.SuccessTint,
                 onClick = onAddStudent,
                 modifier = Modifier.weight(1f)
             )
@@ -709,7 +709,7 @@ private fun BatchStudentsTabContent(
                                 modifier = Modifier
                                     .size(32.dp)
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(Color(0xFFFEF3C7)),
+                                    .background(GlassPalette.WarningTint),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(Icons.Default.Star, null, tint = Color(0xFFF59E0B), modifier = Modifier.size(16.dp))
@@ -753,7 +753,7 @@ private fun BatchAttendanceTabContent(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color.White.copy(alpha = 0.85f))
+                .background(GlassPalette.PureWhite.copy(alpha = 0.85f))
                 .padding(horizontal = 8.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceEvenly
         ) {
@@ -797,15 +797,15 @@ private fun BatchAttendanceTabContent(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MiniCountBadge("${attendanceState.presentCount}", EmeraldSuccess, Color(0xFFECFDF5))
-                    MiniCountBadge("${attendanceState.absentCount}", CrimsonError, Color(0xFFFEF2F2))
-                    MiniCountBadge("${attendanceState.totalCount}", GlassPalette.DarkMuted, Color(0xFFF1F5F9))
+                    MiniCountBadge("${attendanceState.presentCount}", EmeraldSuccess, GlassPalette.SuccessTint)
+                    MiniCountBadge("${attendanceState.absentCount}", CrimsonError, GlassPalette.DangerTint)
+                    MiniCountBadge("${attendanceState.totalCount}", GlassPalette.DarkMuted, GlassPalette.SubtleFill)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
-                            .background(Color(0xFFECFDF5))
+                            .background(GlassPalette.SuccessTint)
                             .clickable(onClick = onMarkAllPresent)
                             .padding(horizontal = 10.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -817,7 +817,7 @@ private fun BatchAttendanceTabContent(
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
-                            .background(Color(0xFFFEF2F2))
+                            .background(GlassPalette.DangerTint)
                             .clickable(onClick = onMarkRemainingAbsent)
                             .padding(horizontal = 10.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -888,7 +888,7 @@ private fun BatchAttendanceTabContent(
                         Row(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(Color(0xFFF1F5F9))
+                                .background(GlassPalette.SubtleFill)
                                 .border(1.dp, GlassPalette.Hairline, RoundedCornerShape(12.dp))
                                 .padding(3.dp),
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -978,7 +978,7 @@ private fun BatchFeesTabContent(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(12.dp))
-                    .background(if (pendingOnly) Color(0xFF7C3AED) else GlassPalette.IceBlue)
+                    .background(if (pendingOnly) GlassPalette.PurpleAccent else GlassPalette.IceBlue)
                     .clickable { pendingOnly = !pendingOnly }
                     .padding(horizontal = 12.dp, vertical = 6.dp)
             ) {
@@ -1032,7 +1032,7 @@ private fun BatchFeesTabContent(
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(if (isPaid) Color(0xFFECFDF5) else Color(0xFFFEF2F2))
+                                    .background(if (isPaid) GlassPalette.SuccessTint else GlassPalette.DangerTint)
                                     .border(
                                         1.dp,
                                         if (isPaid) EmeraldSuccess.copy(alpha = 0.35f) else CrimsonError.copy(alpha = 0.35f),

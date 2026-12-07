@@ -43,20 +43,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
-import com.academymanager.app.core.ui.components.AcademySportIcon
-import com.academymanager.app.core.ui.components.AcademyTopBar
-import com.academymanager.app.core.ui.components.EmptyState
-import com.academymanager.app.core.ui.components.ErrorScreen
-import com.academymanager.app.core.ui.components.LoadingScreen
-import com.academymanager.app.core.ui.components.StatusBadge
-import com.academymanager.app.core.ui.theme.AcademyGreen
-import com.academymanager.app.core.ui.theme.AcademyOrange
-import com.academymanager.app.core.ui.theme.AcademyRed
+import com.academymanager.core.ui.components.AcademySportIcon
+import com.academymanager.core.ui.components.AcademyTopBar
+import com.academymanager.core.ui.components.EmptyState
+import com.academymanager.core.ui.components.ErrorScreen
+import com.academymanager.core.ui.components.LoadingScreen
+import com.academymanager.core.ui.components.StatusBadge
+import com.academymanager.core.ui.theme.AcademyGreen
+import com.academymanager.core.ui.theme.AcademyOrange
+import com.academymanager.core.ui.theme.AcademyRed
 import com.academymanager.app.core.util.toColor
-import com.academymanager.app.core.util.toFormattedDate
+import com.academymanager.core.common.toFormattedDate
 import com.academymanager.app.core.util.toLabel
-import com.academymanager.app.domain.model.AttendanceSession
-import com.academymanager.app.domain.model.AttendanceStatus
+import com.academymanager.domain.model.AttendanceSession
+import com.academymanager.domain.model.AttendanceStatus
 
 @Composable
 fun AttendanceHistoryScreen(
@@ -146,7 +146,7 @@ fun AttendanceHistoryScreen(
                         } else {
                             items(
                                 items = filtered,
-                                key = { it.id.ifBlank { it.date.seconds.toString() } }
+                                key = { it.id.ifBlank { it.date.toString() } }
                             ) { session ->
                                 SessionHistoryCard(
                                     session = session,

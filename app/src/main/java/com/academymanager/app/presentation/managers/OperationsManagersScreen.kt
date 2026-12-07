@@ -77,11 +77,11 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.academymanager.app.core.ui.components.EmptyState
-import com.academymanager.app.core.ui.components.GlassCard
-import com.academymanager.app.core.ui.components.GlassPalette
-import com.academymanager.app.core.ui.components.LightGlassBackdrop
-import com.academymanager.app.core.ui.components.glassTextFieldColors
+import com.academymanager.core.ui.components.EmptyState
+import com.academymanager.core.ui.components.GlassCard
+import com.academymanager.core.ui.components.GlassPalette
+import com.academymanager.core.ui.components.LightGlassBackdrop
+import com.academymanager.core.ui.components.glassTextFieldColors
 import com.google.firebase.firestore.FirebaseFirestore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -284,7 +284,7 @@ fun OperationsManagersScreen(
     managerToRemove?.let { target ->
         AlertDialog(
             onDismissRequest = { managerToRemove = null },
-            containerColor = Color.White,
+            containerColor = GlassPalette.PureWhite,
             title = { Text("Remove Operations Manager", fontWeight = FontWeight.Bold, color = GlassPalette.ObsidianBlack) },
             text = { Text("Remove ${target.name} from your academy?", color = GlassPalette.DarkMuted) },
             confirmButton = {
@@ -420,7 +420,7 @@ fun OperationsManagersScreen(
         ModalBottomSheet(
             onDismissRequest = { showAddSheet = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = Color.White
+            containerColor = GlassPalette.PureWhite
         ) {
             AddEditOperationsManagerSheet(
                 initialManager = null,
@@ -444,7 +444,7 @@ fun OperationsManagersScreen(
         ModalBottomSheet(
             onDismissRequest = { editingManager = null },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = Color.White
+            containerColor = GlassPalette.PureWhite
         ) {
             AddEditOperationsManagerSheet(
                 initialManager = mgr,
@@ -516,7 +516,7 @@ private fun OperationsManagerCard(
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(Color(0xFFECFDF5))
+                                .background(GlassPalette.SuccessTint)
                                 .padding(horizontal = 8.dp, vertical = 3.dp)
                         ) {
                             Text(
@@ -545,7 +545,7 @@ private fun OperationsManagerCard(
                     icon = Icons.Default.Edit,
                     label = "Edit",
                     tint = Color(0xFFD97706),
-                    bg = Color(0xFFFFFBEB),
+                    bg = GlassPalette.WarningTintSoft,
                     onClick = onEdit,
                     modifier = Modifier.weight(1f)
                 )
@@ -553,7 +553,7 @@ private fun OperationsManagerCard(
                     icon = Icons.Default.Delete,
                     label = "Remove",
                     tint = CrimsonError,
-                    bg = Color(0xFFFEF2F2),
+                    bg = GlassPalette.DangerTint,
                     onClick = onRemove,
                     modifier = Modifier.weight(1f)
                 )
@@ -644,7 +644,7 @@ private fun AddEditOperationsManagerSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
-                    .background(Color(0xFFF1F5F9))
+                    .background(GlassPalette.SubtleFill)
                     .padding(4.dp)
             ) {
                 listOf("Create New", "Invite Existing").forEachIndexed { idx, label ->
@@ -728,7 +728,7 @@ private fun AddEditOperationsManagerSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
-                    .background(Color(0xFFF8FAFC))
+                    .background(GlassPalette.CoolWhite)
                     .border(1.dp, GlassPalette.Hairline, RoundedCornerShape(14.dp))
                     .padding(horizontal = 14.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -805,7 +805,7 @@ private fun AddEditOperationsManagerSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
-                .background(Color(0xFFF8FAFC))
+                .background(GlassPalette.CoolWhite)
                 .border(1.dp, GlassPalette.Hairline, RoundedCornerShape(14.dp))
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -832,7 +832,7 @@ private fun AddEditOperationsManagerSheet(
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
-                            .background(if (checked) GlassPalette.ElectricBlue else Color(0xFFF1F5F9))
+                            .background(if (checked) GlassPalette.ElectricBlue else GlassPalette.SubtleFill)
                             .clickable {
                                 if (checked) selectedLocations.remove(loc) else selectedLocations.add(loc)
                             }
@@ -968,7 +968,7 @@ private fun ManagerPermissionsScreen(
                                     modifier = Modifier
                                         .size(34.dp)
                                         .clip(RoundedCornerShape(10.dp))
-                                        .background(if (enabled) Color(0xFFECFDF5) else Color(0xFFF1F5F9)),
+                                        .background(if (enabled) GlassPalette.SuccessTint else GlassPalette.SubtleFill),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
@@ -1007,7 +1007,7 @@ private fun ManagerPermissionsScreen(
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(12.dp))
-                            .background(Color(0xFFECFDF5))
+                            .background(GlassPalette.SuccessTint)
                             .clickable {
                                 selected.clear()
                                 selected.addAll(ALL_PERMISSION_SECTIONS.map { it.first })
@@ -1021,7 +1021,7 @@ private fun ManagerPermissionsScreen(
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(12.dp))
-                            .background(Color(0xFFFEF2F2))
+                            .background(GlassPalette.DangerTint)
                             .clickable { selected.clear() }
                             .padding(vertical = 11.dp),
                         contentAlignment = Alignment.Center

@@ -74,11 +74,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
-import com.academymanager.app.core.ui.components.GlassCard
-import com.academymanager.app.core.ui.components.GlassPalette
-import com.academymanager.app.core.ui.components.LightGlassBackdrop
-import com.academymanager.app.core.ui.components.WalletPaymentIcon
-import com.academymanager.app.core.ui.components.glassTextFieldColors
+import com.academymanager.core.ui.components.GlassCard
+import com.academymanager.core.ui.components.GlassPalette
+import com.academymanager.core.ui.components.LightGlassBackdrop
+import com.academymanager.core.ui.components.WalletPaymentIcon
+import com.academymanager.core.ui.components.glassTextFieldColors
 import com.academymanager.app.presentation.batches.BatchViewModel
 import com.academymanager.app.presentation.dashboard.DashboardViewModel
 import com.academymanager.app.presentation.locations.LocationViewModel
@@ -116,7 +116,7 @@ fun OwnerPanelScreen(
     dialogInfo?.let { (title, body) ->
         AlertDialog(
             onDismissRequest = { dialogInfo = null },
-            containerColor = Color.White,
+            containerColor = GlassPalette.PureWhite,
             title = { Text(title, fontWeight = FontWeight.Bold, color = GlassPalette.ObsidianBlack) },
             text = { Text(body, color = GlassPalette.DarkMuted) },
             confirmButton = {
@@ -217,8 +217,8 @@ fun OwnerPanelScreen(
                         count = "${locations.size}",
                         label = "LOCATIONS",
                         icon = Icons.Default.LocationOn,
-                        tint = Color(0xFF7C3AED),
-                        bg = Color(0xFFF3E8FF),
+                        tint = GlassPalette.PurpleAccent,
+                        bg = GlassPalette.PurpleTint,
                         onClick = onNavigateToLocations,
                         modifier = Modifier.weight(1f)
                     )
@@ -227,7 +227,7 @@ fun OwnerPanelScreen(
                         label = "STUDENTS",
                         icon = Icons.Default.Face,
                         tint = EmeraldSuccess,
-                        bg = Color(0xFFECFDF5),
+                        bg = GlassPalette.SuccessTint,
                         onClick = onNavigateToAllStudents,
                         modifier = Modifier.weight(1f)
                     )
@@ -244,7 +244,7 @@ fun OwnerPanelScreen(
                     GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp, alpha = 0.90f) {
                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Notifications, null, tint = Color(0xFF7C3AED), modifier = Modifier.size(16.dp))
+                                Icon(Icons.Default.Notifications, null, tint = GlassPalette.PurpleAccent, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text("Latest Academy Updates", fontWeight = FontWeight.Bold, color = GlassPalette.ObsidianBlack, fontSize = 14.sp)
                             }
@@ -287,18 +287,18 @@ fun OwnerPanelScreen(
 
                     val tiles = listOf(
                         OwnerGridItem("Coaches", "Manage staff", Icons.Default.Person, GlassPalette.ElectricBlue, GlassPalette.IceBlue, onNavigateToCoaches),
-                        OwnerGridItem("Managers", "Permissions", Icons.Default.Lock, Color(0xFF0D9488), Color(0xFFCCFBF1), onNavigateToManagers),
-                        OwnerGridItem("Locations", "Courts & centers", Icons.Default.LocationOn, Color(0xFF7C3AED), Color(0xFFF3E8FF), onNavigateToLocations),
-                        OwnerGridItem("All Students", "Full roster", Icons.Default.Face, EmeraldSuccess, Color(0xFFECFDF5), onNavigateToAllStudents),
-                        OwnerGridItem("All Batches", "Schedules & groups", Icons.Default.DateRange, Color(0xFFD97706), Color(0xFFFEF3C7), onNavigateToAllBatches),
-                        OwnerGridItem("Batch Signups", "Approve student requests", Icons.Default.CheckCircle, Color(0xFFB45309), Color(0xFFFEF3C7), onNavigateToBatchSignups),
-                        OwnerGridItem("Academy Updates", "News · achievements · posters", Icons.Default.Notifications, Color(0xFF7C3AED), Color(0xFFF3E8FF), onNavigateToAcademyUpdates),
-                        OwnerGridItem("Fee Payments", "Collect & track student fees", WalletPaymentIcon, EmeraldSuccess, Color(0xFFECFDF5), onNavigateToFeePayments),
-                        OwnerGridItem("QR Attendance", "Physical QR attendance", Icons.Default.Info, GlassPalette.ObsidianBlack, Color(0xFFF1F5F9), onNavigateToQrAttendance),
-                        OwnerGridItem("Attendance Settings", "GPS radius · time rules", Icons.Default.Settings, Color(0xFFD97706), Color(0xFFFEF3C7), onNavigateToSettings),
-                        OwnerGridItem("Billing", "Plans & invoices", WalletPaymentIcon, Color(0xFFDC2626), Color(0xFFFEE2E2), onNavigateToBilling),
-                        OwnerGridItem("Holidays", "Off-days & vacations", Icons.Default.DateRange, Color(0xFF0284C7), Color(0xFFE0F2FE), onNavigateToHolidays),
-                        OwnerGridItem("Staff Attendance", "Mark & check-in/out coaches", Icons.Default.Star, Color(0xFF0891B2), Color(0xFFCFFAFE), onNavigateToStaffAttendance)
+                        OwnerGridItem("Managers", "Permissions", Icons.Default.Lock, Color(0xFF0D9488), GlassPalette.TealTint, onNavigateToManagers),
+                        OwnerGridItem("Locations", "Courts & centers", Icons.Default.LocationOn, GlassPalette.PurpleAccent, GlassPalette.PurpleTint, onNavigateToLocations),
+                        OwnerGridItem("All Students", "Full roster", Icons.Default.Face, EmeraldSuccess, GlassPalette.SuccessTint, onNavigateToAllStudents),
+                        OwnerGridItem("All Batches", "Schedules & groups", Icons.Default.DateRange, Color(0xFFD97706), GlassPalette.WarningTint, onNavigateToAllBatches),
+                        OwnerGridItem("Batch Signups", "Approve student requests", Icons.Default.CheckCircle, GlassPalette.WarningText, GlassPalette.WarningTint, onNavigateToBatchSignups),
+                        OwnerGridItem("Academy Updates", "News · achievements · posters", Icons.Default.Notifications, GlassPalette.PurpleAccent, GlassPalette.PurpleTint, onNavigateToAcademyUpdates),
+                        OwnerGridItem("Fee Payments", "Collect & track student fees", WalletPaymentIcon, EmeraldSuccess, GlassPalette.SuccessTint, onNavigateToFeePayments),
+                        OwnerGridItem("QR Attendance", "Physical QR attendance", Icons.Default.Info, GlassPalette.ObsidianBlack, GlassPalette.SubtleFill, onNavigateToQrAttendance),
+                        OwnerGridItem("Attendance Settings", "GPS radius · time rules", Icons.Default.Settings, Color(0xFFD97706), GlassPalette.WarningTint, onNavigateToSettings),
+                        OwnerGridItem("Billing", "Plans & invoices", WalletPaymentIcon, Color(0xFFDC2626), GlassPalette.DangerTintStrong, onNavigateToBilling),
+                        OwnerGridItem("Holidays", "Off-days & vacations", Icons.Default.DateRange, Color(0xFF0284C7), GlassPalette.SkyTint, onNavigateToHolidays),
+                        OwnerGridItem("Staff Attendance", "Mark & check-in/out coaches", Icons.Default.Star, Color(0xFF0891B2), GlassPalette.CyanTint, onNavigateToStaffAttendance)
                     )
 
                     tiles.chunked(2).forEach { rowItems ->
@@ -353,7 +353,7 @@ fun OwnerPanelScreen(
                                     Box(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(50))
-                                            .background(Color(0xFFECFDF5))
+                                            .background(GlassPalette.SuccessTint)
                                             .padding(horizontal = 8.dp, vertical = 3.dp)
                                     ) {
                                         Text("• Active", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = EmeraldSuccess)
@@ -400,10 +400,10 @@ fun OwnerPanelScreen(
                                         modifier = Modifier
                                             .size(34.dp)
                                             .clip(RoundedCornerShape(10.dp))
-                                            .background(Color(0xFFF3E8FF)),
+                                            .background(GlassPalette.PurpleTint),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Icon(Icons.Default.LocationOn, null, tint = Color(0xFF7C3AED), modifier = Modifier.size(16.dp))
+                                        Icon(Icons.Default.LocationOn, null, tint = GlassPalette.PurpleAccent, modifier = Modifier.size(16.dp))
                                     }
                                     Spacer(modifier = Modifier.width(10.dp))
                                     Column(modifier = Modifier.weight(1f)) {
@@ -413,10 +413,10 @@ fun OwnerPanelScreen(
                                     Box(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(8.dp))
-                                            .background(Color(0xFFF3E8FF))
+                                            .background(GlassPalette.PurpleTint)
                                             .padding(horizontal = 8.dp, vertical = 4.dp)
                                     ) {
-                                        Text("${loc.batchCount} batches", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF7C3AED))
+                                        Text("${loc.batchCount} batches", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = GlassPalette.PurpleAccent)
                                     }
                                 }
                             }
@@ -541,7 +541,7 @@ fun QrAttendanceScreen(onBack: () -> Unit) {
                                 modifier = Modifier
                                     .size(64.dp)
                                     .clip(CircleShape)
-                                    .background(Color(0xFFFEF3C7)),
+                                    .background(GlassPalette.WarningTint),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(Icons.Default.Warning, null, tint = Color(0xFFD97706), modifier = Modifier.size(34.dp))
@@ -670,7 +670,7 @@ fun OwnerAllBatchesScreen(
                                                 modifier = Modifier
                                                     .size(20.dp)
                                                     .clip(CircleShape)
-                                                    .background(if (active) GlassPalette.IceBlue else Color(0xFFF1F5F9)),
+                                                    .background(if (active) GlassPalette.IceBlue else GlassPalette.SubtleFill),
                                                 contentAlignment = Alignment.Center
                                             ) {
                                                 Text(

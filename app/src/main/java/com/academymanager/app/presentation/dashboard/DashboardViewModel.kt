@@ -2,22 +2,22 @@ package com.academymanager.app.presentation.dashboard
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.academymanager.app.core.util.toFormattedDate
-import com.academymanager.app.domain.model.AppNotification
-import com.academymanager.app.domain.model.Batch
-import com.academymanager.app.domain.model.Coach
-import com.academymanager.app.domain.model.FeeInvoice
-import com.academymanager.app.domain.model.FeeStatus
-import com.academymanager.app.domain.model.UserProfile
-import com.academymanager.app.domain.model.UserRole
-import com.academymanager.app.domain.repository.AuthRepository
-import com.academymanager.app.domain.repository.BatchRepository
-import com.academymanager.app.domain.repository.CoachRepository
-import com.academymanager.app.domain.repository.FeeRepository
-import com.academymanager.app.domain.repository.NotificationRepository
-import com.academymanager.app.domain.usecase.DashboardStats
-import com.academymanager.app.domain.usecase.GetCurrentUserProfileUseCase
-import com.academymanager.app.domain.usecase.GetDashboardStatsUseCase
+import com.academymanager.core.common.toFormattedDate
+import com.academymanager.domain.model.AppNotification
+import com.academymanager.domain.model.Batch
+import com.academymanager.domain.model.Coach
+import com.academymanager.domain.model.FeeInvoice
+import com.academymanager.domain.model.FeeStatus
+import com.academymanager.domain.model.UserProfile
+import com.academymanager.domain.model.UserRole
+import com.academymanager.domain.repository.AuthRepository
+import com.academymanager.domain.repository.BatchRepository
+import com.academymanager.domain.repository.CoachRepository
+import com.academymanager.domain.repository.FeeRepository
+import com.academymanager.domain.repository.NotificationRepository
+import com.academymanager.domain.usecase.DashboardStats
+import com.academymanager.domain.usecase.GetCurrentUserProfileUseCase
+import com.academymanager.domain.usecase.GetDashboardStatsUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -275,7 +275,7 @@ class DashboardViewModel @Inject constructor(
         invoices: List<FeeInvoice>
     ): List<DashboardActivity> {
         val notificationActivities = notifications.map { notif ->
-            val millis = notif.timestamp.toDate().time
+            val millis = notif.timestamp
             DashboardActivity(
                 id = "notif_${notif.id}",
                 title = notif.title.ifBlank { "Announcement" },
@@ -290,7 +290,7 @@ class DashboardViewModel @Inject constructor(
             .filter { it.status == FeeStatus.PAID || it.status == FeeStatus.OVERDUE }
             .map { invoice ->
                 val activeTimestamp = invoice.paidAt ?: invoice.dueDate
-                val millis = activeTimestamp.toDate().time
+                val millis = activeTimestamp
                 val isPaid = invoice.status == FeeStatus.PAID
                 DashboardActivity(
                     id = "fee_${invoice.id}",

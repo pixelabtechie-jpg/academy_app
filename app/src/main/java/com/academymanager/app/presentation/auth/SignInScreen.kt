@@ -83,10 +83,10 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
-import com.academymanager.app.core.ui.components.GlassCard
-import com.academymanager.app.core.ui.components.GlassPalette
-import com.academymanager.app.core.ui.components.LightGlassBackdrop
-import com.academymanager.app.domain.model.UserRole
+import com.academymanager.core.ui.components.GlassCard
+import com.academymanager.core.ui.components.GlassPalette
+import com.academymanager.core.ui.components.LightGlassBackdrop
+import com.academymanager.domain.model.UserRole
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -212,7 +212,7 @@ fun SignInScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(16.dp))
-                    .background(Color.White.copy(alpha = 0.78f))
+                    .background(GlassPalette.PureWhite.copy(alpha = 0.78f))
                     .border(1.dp, GlassPalette.Hairline, RoundedCornerShape(16.dp))
                     .padding(4.dp)
             ) {
@@ -270,8 +270,7 @@ fun SignInScreen(
             GlassCard(
                 modifier = Modifier.fillMaxWidth(),
                 cornerRadius = 24.dp,
-                alpha = 0.78f,
-                isDark = false
+                alpha = 0.78f
             ) {
                 AnimatedContent(
                     targetState = selectedTab,
@@ -380,8 +379,8 @@ fun SignInScreen(
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = GlassPalette.ElectricBlue,
                             unfocusedBorderColor = GlassPalette.Hairline,
-                            focusedContainerColor = Color.White.copy(alpha = 0.90f),
-                            unfocusedContainerColor = Color.White.copy(alpha = 0.65f),
+                            focusedContainerColor = GlassPalette.PureWhite.copy(alpha = 0.90f),
+                            unfocusedContainerColor = GlassPalette.PureWhite.copy(alpha = 0.65f),
                             focusedTextColor = GlassPalette.ObsidianBlack,
                             unfocusedTextColor = GlassPalette.ObsidianBlack,
                             cursorColor = GlassPalette.ElectricBlue
@@ -458,7 +457,7 @@ fun SignInScreen(
                         shape = RoundedCornerShape(14.dp),
                         border = BorderStroke(1.2.dp, GlassPalette.ElectricBlue.copy(alpha = 0.45f)),
                         colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = Color.White,
+                            containerColor = GlassPalette.PureWhite,
                             contentColor = GlassPalette.ElectricBlue
                         ),
                         modifier = Modifier
@@ -519,7 +518,7 @@ fun SignInScreen(
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
-                            .background(Color.White.copy(alpha = 0.85f))
+                            .background(GlassPalette.PureWhite.copy(alpha = 0.85f))
                             .border(1.dp, GlassPalette.Hairline, RoundedCornerShape(50))
                             .clickable { onGetStartedClick() }
                             .padding(horizontal = 18.dp, vertical = 10.dp),
@@ -554,7 +553,7 @@ fun SignInScreen(
         ModalBottomSheet(
             onDismissRequest = { showOtpSheet = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = Color.White,
+            containerColor = GlassPalette.PureWhite,
             contentColor = GlassPalette.ObsidianBlack
         ) {
             Column(
@@ -677,8 +676,8 @@ private fun LightGlassTextField(
         colors = OutlinedTextFieldDefaults.colors(
             focusedBorderColor = GlassPalette.ElectricBlue,
             unfocusedBorderColor = GlassPalette.Hairline,
-            focusedContainerColor = Color.White.copy(alpha = 0.90f),
-            unfocusedContainerColor = Color.White.copy(alpha = 0.65f),
+            focusedContainerColor = GlassPalette.PureWhite.copy(alpha = 0.90f),
+            unfocusedContainerColor = GlassPalette.PureWhite.copy(alpha = 0.65f),
             focusedTextColor = GlassPalette.ObsidianBlack,
             unfocusedTextColor = GlassPalette.ObsidianBlack,
             cursorColor = GlassPalette.ElectricBlue

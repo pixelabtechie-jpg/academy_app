@@ -16,7 +16,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import androidx.navigation.navigation
-import com.academymanager.app.domain.model.UserRole
+import com.academymanager.domain.model.UserRole
 import com.academymanager.app.presentation.attendance.AttendanceHistoryScreen
 import com.academymanager.app.presentation.attendance.AttendanceMarkingScreen
 import com.academymanager.app.presentation.attendance.MyAttendanceScreen

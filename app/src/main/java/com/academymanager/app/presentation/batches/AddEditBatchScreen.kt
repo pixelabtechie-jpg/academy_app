@@ -66,11 +66,11 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
-import com.academymanager.app.core.ui.components.GlassCard
-import com.academymanager.app.core.ui.components.GlassPalette
-import com.academymanager.app.core.ui.components.LightGlassBackdrop
-import com.academymanager.app.core.ui.components.LoadingScreen
-import com.academymanager.app.domain.model.Sport
+import com.academymanager.core.ui.components.GlassCard
+import com.academymanager.core.ui.components.GlassPalette
+import com.academymanager.core.ui.components.LightGlassBackdrop
+import com.academymanager.core.ui.components.LoadingScreen
+import com.academymanager.domain.model.Sport
 import java.time.DayOfWeek
 import java.util.Locale
 
@@ -122,7 +122,7 @@ fun AddEditBatchScreen(
                         modifier = Modifier
                             .size(40.dp)
                             .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.85f))
+                            .background(GlassPalette.PureWhite.copy(alpha = 0.85f))
                             .border(1.dp, GlassPalette.Hairline, CircleShape)
                     ) {
                         Icon(
@@ -200,7 +200,7 @@ fun AddEditBatchScreen(
                                         .clip(RoundedCornerShape(50))
                                         .background(
                                             if (selected) GlassPalette.ElectricBlue
-                                            else Color.White.copy(alpha = 0.85f)
+                                            else GlassPalette.PureWhite.copy(alpha = 0.85f)
                                         )
                                         .border(
                                             1.dp,
@@ -245,7 +245,7 @@ fun AddEditBatchScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(Color(0xFFF1F5F9))
+                                    .background(GlassPalette.SubtleFill)
                                     .padding(horizontal = 14.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -484,7 +484,7 @@ fun AddEditBatchScreen(
                                                 .clip(RoundedCornerShape(7.dp))
                                                 .background(
                                                     if (isSelected) GlassPalette.ElectricBlue
-                                                    else Color(0xFFF1F5F9)
+                                                    else GlassPalette.SubtleFill
                                                 )
                                                 .border(
                                                     1.dp,
@@ -624,7 +624,7 @@ fun AddEditBatchScreen(
         ModalBottomSheet(
             onDismissRequest = { showAddCoachSheet = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = Color.White
+            containerColor = GlassPalette.PureWhite
         ) {
             Column(
                 modifier = Modifier
@@ -662,7 +662,7 @@ fun AddEditBatchScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(14.dp))
-                                .background(Color(0xFFF8FAFC))
+                                .background(GlassPalette.CoolWhite)
                                 .border(1.dp, GlassPalette.Hairline, RoundedCornerShape(14.dp))
                                 .clickable {
                                     viewModel.onCoachChange(coach.id)
@@ -734,8 +734,8 @@ private fun SectionLabel(text: String) {
 private fun glassFieldColors() = OutlinedTextFieldDefaults.colors(
     focusedBorderColor = GlassPalette.ElectricBlue,
     unfocusedBorderColor = GlassPalette.Hairline,
-    focusedContainerColor = Color.White.copy(alpha = 0.92f),
-    unfocusedContainerColor = Color.White.copy(alpha = 0.70f),
+    focusedContainerColor = GlassPalette.PureWhite.copy(alpha = 0.92f),
+    unfocusedContainerColor = GlassPalette.PureWhite.copy(alpha = 0.70f),
     focusedTextColor = GlassPalette.ObsidianBlack,
     unfocusedTextColor = GlassPalette.ObsidianBlack
 )
