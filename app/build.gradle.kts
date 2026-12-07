@@ -7,11 +7,11 @@ plugins {
 }
 
 android {
-    namespace = "com.arenaflow.academy"
+    namespace = "com.academymanager.app"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.arenaflow.academy"
+        applicationId = "com.academymanager.app"
         minSdk = 24
         targetSdk = 35
         versionCode = 1

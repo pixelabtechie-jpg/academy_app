@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Firestore Seed Script for Academy Manager (ArenaFlow Clone).
+Firestore Seed Script for Academy Manager.
 
 Seeds:
   - 1 Academy (default_academy)

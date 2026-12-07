@@ -34,7 +34,7 @@ A sports academy management Android application built with **Kotlin**, **Jetpack
 ## Firebase Configuration
 
 1. Create a Firebase project in the [Firebase Console](https://console.firebase.google.com/).
-2. Register an Android app with package name `com.arenaflow.academy`.
+2. Register an Android app with package name `com.academymanager.app`.
 3. Download `google-services.json` and place it at:
    ```text
    app/google-services.json

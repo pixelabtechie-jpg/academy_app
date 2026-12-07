@@ -8,7 +8,7 @@
             <InsightsFilterSettings>
               <option name="connection">
                 <ConnectionSetting>
-                  <option name="appId" value="com.arenaflow.academy" />
+                  <option name="appId" value="com.academymanager.app" />
                   <option name="mobileSdkAppId" value="1:247211462369:android:747bde052b52ababe431a0" />
                   <option name="projectId" value="academy-6f623" />
                   <option name="projectNumber" value="247211462369" />
