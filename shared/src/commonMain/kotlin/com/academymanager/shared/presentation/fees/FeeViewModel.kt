@@ -1,0 +1,273 @@
+package com.academymanager.shared.presentation.fees
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.academymanager.domain.model.FeeInvoice
+import com.academymanager.domain.model.FeeStatus
+import com.academymanager.domain.model.Student
+import com.academymanager.domain.model.UserRole
+import com.academymanager.domain.repository.FeeRepository
+import com.academymanager.domain.repository.StudentRepository
+import com.academymanager.domain.usecase.GetCurrentUserProfileUseCase
+import com.academymanager.domain.usecase.RecordFeePaymentUseCase
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.launch
+import com.academymanager.core.common.currentTimeMillis
+import com.academymanager.core.common.randomUuid
+
+enum class PaymentMethod(val label: String, val icon: String, val subtitle: String) {
+    UPI("UPI", "📱", "GPay, PhonePe, Paytm or any UPI app"),
+    CARD("Card", "💳", "Credit or Debit Card"),
+    CASH("Cash", "💵", "Cash collected at academy desk"),
+    CHEQUE("Cheque", "🏦", "Bank cheque payment")
+}
+
+sealed interface PaymentState {
+    data object Idle : PaymentState
+    data class Processing(val method: PaymentMethod) : PaymentState
+    data class Success(val method: PaymentMethod, val transactionRef: String) : PaymentState
+    data class Error(val message: String) : PaymentState
+}
+
+sealed interface FeeListUiState {
+    data object Loading : FeeListUiState
+    data class Success(
+        val allInvoices: List<FeeInvoice>,
+        val filteredInvoices: List<FeeInvoice>,
+        val studentsMap: Map<String, Student>,
+        val selectedFilter: FeeStatus? = null,
+        val searchQuery: String = "",
+        val totalCollected: Double = 0.0,
+        val totalPending: Double = 0.0,
+        val totalOverdue: Double = 0.0,
+        val isOwner: Boolean = true
+    ) : FeeListUiState
+
+    data class Error(val message: String) : FeeListUiState
+}
+
+sealed interface FeeDetailUiState {
+    data object Loading : FeeDetailUiState
+    data class Loaded(
+        val invoice: FeeInvoice,
+        val student: Student?,
+        val paymentState: PaymentState = PaymentState.Idle
+    ) : FeeDetailUiState
+
+    data class Error(val message: String) : FeeDetailUiState
+}
+
+class FeeViewModel constructor(
+    private val feeRepository: FeeRepository,
+    private val studentRepository: StudentRepository,
+    private val recordFeePaymentUseCase: RecordFeePaymentUseCase,
+    private val getCurrentUserProfileUseCase: GetCurrentUserProfileUseCase
+) : ViewModel() {
+
+    private val _listUiState = MutableStateFlow<FeeListUiState>(FeeListUiState.Loading)
+    val listUiState: StateFlow<FeeListUiState> = _listUiState.asStateFlow()
+
+    private val _detailUiState = MutableStateFlow<FeeDetailUiState>(FeeDetailUiState.Loading)
+    val detailUiState: StateFlow<FeeDetailUiState> = _detailUiState.asStateFlow()
+
+    private val _selectedFilter = MutableStateFlow<FeeStatus?>(null)
+    private val _searchQuery = MutableStateFlow("")
+
+    private var cachedAcademyId: String? = null
+    private var cachedRole: UserRole = UserRole.OWNER
+    private var cachedStudentId: String? = null
+    private var allInvoicesCache: List<FeeInvoice> = emptyList()
+    private var studentsMapCache: Map<String, Student> = emptyMap()
+
+    init {
+        loadFees()
+    }
+
+    fun loadFees() {
+        viewModelScope.launch {
+            _listUiState.value = FeeListUiState.Loading
+            try {
+                val profile = getCurrentUserProfileUseCase().firstOrNull()
+                val resolvedAcademyId = profile?.academyId?.takeIf { it.isNotBlank() } ?: "default_academy"
+                val resolvedRole = profile?.role ?: UserRole.OWNER
+                val resolvedStudentId = profile?.studentId
+
+                cachedAcademyId = resolvedAcademyId
+                cachedRole = resolvedRole
+                cachedStudentId = resolvedStudentId
+
+                val invoicesFlow = if (resolvedRole == UserRole.PARENT && !resolvedStudentId.isNullOrBlank()) {
+                    feeRepository.getFeeInvoicesByStudent(resolvedAcademyId, resolvedStudentId)
+                } else {
+                    feeRepository.getFeeInvoices(resolvedAcademyId)
+                }
+
+                val studentsFlow = studentRepository.getStudents(resolvedAcademyId)
+
+                combine(
+                    invoicesFlow,
+                    studentsFlow,
+                    _selectedFilter,
+                    _searchQuery
+                ) { invoices, students, filter, query ->
+                    allInvoicesCache = invoices.sortedByDescending { it.dueDate }
+                    studentsMapCache = students.associateBy { it.id }
+
+                    val filtered = applyFilters(allInvoicesCache, studentsMapCache, filter, query)
+                    FeeListUiState.Success(
+                        allInvoices = allInvoicesCache,
+                        filteredInvoices = filtered,
+                        studentsMap = studentsMapCache,
+                        selectedFilter = filter,
+                        searchQuery = query,
+                        totalCollected = allInvoicesCache
+                            .filter { it.status == FeeStatus.PAID }
+                            .sumOf { it.amount },
+                        totalPending = allInvoicesCache
+                            .filter { it.status == FeeStatus.PENDING }
+                            .sumOf { it.amount },
+                        totalOverdue = allInvoicesCache
+                            .filter { it.status == FeeStatus.OVERDUE }
+                            .sumOf { it.amount },
+                        isOwner = resolvedRole == UserRole.OWNER
+                    )
+                }.catch { e ->
+                    _listUiState.value = FeeListUiState.Error(e.message ?: "Failed to load fee invoices")
+                }.collect { state ->
+                    _listUiState.value = state
+                }
+            } catch (e: Exception) {
+                _listUiState.value = FeeListUiState.Error(e.message ?: "Failed to load fee invoices")
+            }
+        }
+    }
+
+    fun onFilterSelected(status: FeeStatus?) {
+        _selectedFilter.value = status
+    }
+
+    fun onSearchQueryChanged(query: String) {
+        _searchQuery.value = query
+    }
+
+    fun createFeeInvoice(studentId: String, amount: Double, dueInDays: Int) {
+        viewModelScope.launch {
+            val academyId = cachedAcademyId
+                ?: getCurrentUserProfileUseCase().firstOrNull()?.academyId
+                ?: return@launch
+
+            val dueMillis = currentTimeMillis() + dueInDays * 24L * 60L * 60L * 1000L
+            val invoice = FeeInvoice(
+                academyId = academyId,
+                studentId = studentId,
+                amount = amount,
+                dueDate = dueMillis,
+                status = FeeStatus.PENDING,
+                paidAt = null
+            )
+            feeRepository.createFeeInvoice(invoice).onSuccess {
+                loadFees()
+            }
+        }
+    }
+
+    fun loadFeeDetail(feeId: String) {
+        viewModelScope.launch {
+            _detailUiState.value = FeeDetailUiState.Loading
+            try {
+                val academyId = cachedAcademyId ?: run {
+                    val profile = getCurrentUserProfileUseCase().firstOrNull()
+                    if (profile == null || profile.academyId.isBlank()) {
+                        _detailUiState.value = FeeDetailUiState.Error("No academy profile found.")
+                        return@launch
+                    }
+                    cachedAcademyId = profile.academyId
+                    profile.academyId
+                }
+
+                val invoiceResult = feeRepository.getFeeInvoice(academyId, feeId)
+                invoiceResult.onSuccess { invoice ->
+                    val student = studentsMapCache[invoice.studentId]
+                        ?: studentRepository.getStudent(academyId, invoice.studentId).getOrNull()
+                    _detailUiState.value = FeeDetailUiState.Loaded(
+                        invoice = invoice,
+                        student = student,
+                        paymentState = PaymentState.Idle
+                    )
+                }.onFailure { e ->
+                    _detailUiState.value = FeeDetailUiState.Error(
+                        e.message ?: "Unable to load invoice details"
+                    )
+                }
+            } catch (e: Exception) {
+                _detailUiState.value = FeeDetailUiState.Error(
+                    e.message ?: "Unable to load invoice details"
+                )
+            }
+        }
+    }
+
+    fun processMockPayment(feeId: String, method: PaymentMethod) {
+        val currentState = _detailUiState.value as? FeeDetailUiState.Loaded ?: return
+        if (currentState.paymentState is PaymentState.Processing) return
+
+        viewModelScope.launch {
+            _detailUiState.value = currentState.copy(
+                paymentState = PaymentState.Processing(method)
+            )
+
+            // 2-second mock payment processing animation
+            delay(2000L)
+
+            val academyId = cachedAcademyId ?: currentState.invoice.academyId
+            val result = recordFeePaymentUseCase(academyId, feeId)
+            result.onSuccess {
+                val updatedInvoice = feeRepository.getFeeInvoice(academyId, feeId)
+                    .getOrElse {
+                        currentState.invoice.copy(
+                            status = FeeStatus.PAID,
+                            paidAt = currentTimeMillis()
+                        )
+                    }
+                val ref = "TXN-${method.name.take(3)}-${randomUuid().take(6).uppercase()}"
+                _detailUiState.value = currentState.copy(
+                    invoice = updatedInvoice,
+                    paymentState = PaymentState.Success(method = method, transactionRef = ref)
+                )
+                loadFees()
+            }.onFailure { e ->
+                _detailUiState.value = currentState.copy(
+                    paymentState = PaymentState.Error(
+                        e.message ?: "Payment failed. Please try again."
+                    )
+                )
+            }
+        }
+    }
+
+    fun resetPaymentState() {
+        val currentState = _detailUiState.value as? FeeDetailUiState.Loaded ?: return
+        _detailUiState.value = currentState.copy(paymentState = PaymentState.Idle)
+    }
+
+    private fun applyFilters(
+        invoices: List<FeeInvoice>,
+        studentsMap: Map<String, Student>,
+        filter: FeeStatus?,
+        query: String
+    ): List<FeeInvoice> {
+        val byStatus = if (filter == null) invoices else invoices.filter { it.status == filter }
+        if (query.isBlank()) return byStatus
+        val q = query.trim().lowercase()
+        return byStatus.filter { invoice ->
+            val studentName = studentsMap[invoice.studentId]?.name?.lowercase().orEmpty()
+            studentName.contains(q) || invoice.id.lowercase().contains(q)
+        }
+    }
+}

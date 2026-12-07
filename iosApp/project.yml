@@ -1,0 +1,23 @@
+name: AcademyManager
+options:
+  bundleIdPrefix: com.academymanager
+targets:
+  AcademyManager:
+    type: application
+    platform: iOS
+    deploymentTarget: "15.0"
+    sources:
+      - path: iosApp
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.academymanager.app
+        INFOPLIST_FILE: iosApp/Info.plist
+        FRAMEWORK_SEARCH_PATHS:
+          - "$(SRCROOT)/../shared/build/bin/iosSimulatorArm64/debugFramework"
+        OTHER_LDFLAGS:
+          - "-framework Shared"
+    preBuildScripts:
+      - name: Compile Kotlin Multiplatform Shared Framework
+        script: |
+          cd "$SRCROOT/.."
+          ./gradlew :shared:embedAndSignAppleFrameworkForXcode
