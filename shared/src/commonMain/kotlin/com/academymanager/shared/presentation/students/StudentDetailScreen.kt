@@ -18,14 +18,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
@@ -41,13 +45,16 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -66,7 +73,9 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import com.academymanager.core.common.randomUuid
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.koin.compose.viewmodel.koinViewModel
@@ -208,17 +217,32 @@ private fun StudentDetailContent(
     var showNoteDialog by remember { mutableStateOf(false) }
     val coachNotes = remember(student.id) { mutableStateListOf<String>() }
     var infoDialogMessage by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var showAdjustDuesSheet by remember { mutableStateOf(false) }
+    var showPausedMonthsSheet by remember { mutableStateOf(false) }
+    val feeAdjustments = remember(student.id) { mutableStateListOf<FeeAdjustmentItem>() }
+    val pausedRanges = remember(student.id) { mutableStateListOf<PausedMonthsItem>() }
+
+    val pausedMonthsSet = remember(pausedRanges.toList()) {
+        pausedRanges.flatMap { it.pausedMonths }.toSet()
+    }
 
     val months = remember { listOf("Oct 2026", "Nov 2026", "Dec 2026") }
     var selectedMonthIndex by remember { mutableIntStateOf(2) }
 
-    val amountDue = remember(feeInvoices) {
-        feeInvoices.filter { it.status != FeeStatus.PAID }.sumOf { it.amount }
+    val rawTotalCharged = remember(feeInvoices, pausedMonthsSet) {
+        feeInvoices.sumOf { invoice ->
+            val monthKey = invoice.dueDate.toFormattedDate("MMM yyyy")
+            if (monthKey in pausedMonthsSet) 0.0 else invoice.amount
+        }
+    }
+    val adjustmentDelta = remember(feeAdjustments.toList()) {
+        feeAdjustments.sumOf { if (it.isWaive) -it.amount else it.amount }.toDouble()
     }
     val totalPaid = remember(feeInvoices) {
         feeInvoices.filter { it.status == FeeStatus.PAID }.sumOf { it.amount }
     }
-    val totalCharged = amountDue + totalPaid
+    val totalCharged = (rawTotalCharged + adjustmentDelta).coerceAtLeast(0.0)
+    val amountDue = (totalCharged - totalPaid).coerceAtLeast(0.0)
     val nextDueDate = remember(feeInvoices) {
         feeInvoices.firstOrNull { it.status != FeeStatus.PAID }?.dueDate?.toFormattedDate() ?: "No dues"
     }
@@ -908,18 +932,30 @@ private fun StudentDetailContent(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         SectionHeader(icon = Icons.Default.DateRange, title = "FEE BREAKDOWN", tint = GlassPalette.ElectricBlue)
-                        Text(
-                            text = "Adjust Dues",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = GlassPalette.ElectricBlue,
-                            modifier = Modifier.clickable {
-                                infoDialogMessage = "Adjust Dues" to "Fee adjustments are managed in the Fees tab."
-                            }
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { showAdjustDuesSheet = true }
+                                .padding(horizontal = 4.dp, vertical = 2.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Edit,
+                                contentDescription = null,
+                                tint = GlassPalette.ElectricBlue,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = "Adjust Dues",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = GlassPalette.ElectricBlue
+                            )
+                        }
                     }
 
-                    if (feeInvoices.isEmpty()) {
+                    if (feeInvoices.isEmpty() && feeAdjustments.isEmpty()) {
                         Text(
                             text = "No fee invoices generated yet.",
                             style = MaterialTheme.typography.bodySmall,
@@ -927,20 +963,66 @@ private fun StudentDetailContent(
                         )
                     } else {
                         feeInvoices.forEach { invoice ->
+                            val monthKey = invoice.dueDate.toFormattedDate("MMM yyyy")
+                            val isPaused = monthKey in pausedMonthsSet
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = monthKey,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = GlassPalette.ObsidianBlack
+                                    )
+                                    if (isPaused) {
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(50))
+                                                .background(GlassPalette.IceBlue)
+                                                .padding(horizontal = 7.dp, vertical = 2.dp)
+                                        ) {
+                                            Text(
+                                                text = "Paused",
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = GlassPalette.ElectricBlue
+                                            )
+                                        }
+                                    }
+                                }
                                 Text(
-                                    text = invoice.dueDate.toFormattedDate(),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = GlassPalette.ObsidianBlack
-                                )
-                                Text(
-                                    text = "₹${invoice.amount.toInt()}",
+                                    text = if (isPaused) "₹0" else "₹${invoice.amount.toInt()}",
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = GlassPalette.ObsidianBlack
+                                    color = if (isPaused) GlassPalette.MutedSlate else GlassPalette.ObsidianBlack
+                                )
+                            }
+                        }
+
+                        feeAdjustments.forEach { adj ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = adj.reason.ifBlank { if (adj.isWaive) "Fee waiver" else "Additional charge" },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = GlassPalette.DarkMuted,
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = if (adj.isWaive) "- ₹${adj.amount}" else "+ ₹${adj.amount}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (adj.isWaive) EmeraldSuccess else Color(0xFFEA580C)
                                 )
                             }
                         }
@@ -959,6 +1041,95 @@ private fun StudentDetailContent(
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("Balance Due", style = MaterialTheme.typography.bodyMedium, color = Color(0xFFEA580C), fontWeight = FontWeight.ExtraBold)
                         Text("₹${amountDue.toInt()}", style = MaterialTheme.typography.bodyMedium, color = Color(0xFFEA580C), fontWeight = FontWeight.ExtraBold)
+                    }
+                }
+            }
+
+            // 9b. BILLING PAUSES
+            GlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                cornerRadius = 20.dp,
+                alpha = 0.88f
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        SectionHeader(icon = Icons.Default.DateRange, title = "BILLING PAUSES", tint = GlassPalette.DarkMuted)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { showPausedMonthsSheet = true }
+                                .padding(horizontal = 4.dp, vertical = 2.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Add,
+                                contentDescription = null,
+                                tint = GlassPalette.ElectricBlue,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = "Add paused months",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = GlassPalette.ElectricBlue
+                            )
+                        }
+                    }
+
+                    if (pausedRanges.isEmpty()) {
+                        Text(
+                            text = "No paused months. Deactivating a student pauses fees automatically; reactivating resumes them.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = GlassPalette.DarkMuted
+                        )
+                    } else {
+                        pausedRanges.forEach { pause ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(GlassPalette.IceBlue)
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "${pause.fromMonth} → ${pause.resumeMonth} (${pause.pausedMonths.size} mo)",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = GlassPalette.ObsidianBlack
+                                    )
+                                    if (pause.reason.isNotBlank()) {
+                                        Text(
+                                            text = pause.reason,
+                                            fontSize = 11.sp,
+                                            color = GlassPalette.DarkMuted
+                                        )
+                                    }
+                                }
+                                IconButton(
+                                    onClick = { pausedRanges.remove(pause) },
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "Remove paused months",
+                                        tint = GlassPalette.MutedSlate,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -1226,6 +1397,42 @@ private fun StudentDetailContent(
             }
         }
     }
+
+    if (showAdjustDuesSheet) {
+        AdjustDuesBottomSheet(
+            currentDues = amountDue.toInt(),
+            onDismiss = { showAdjustDuesSheet = false },
+            onSave = { isWaive, amount, reason ->
+                feeAdjustments.add(
+                    FeeAdjustmentItem(
+                        id = randomUuid(),
+                        isWaive = isWaive,
+                        amount = amount,
+                        reason = reason
+                    )
+                )
+                showAdjustDuesSheet = false
+            }
+        )
+    }
+
+    if (showPausedMonthsSheet) {
+        AddPausedMonthsBottomSheet(
+            onDismiss = { showPausedMonthsSheet = false },
+            onSave = { fromMonth, resumeMonth, pausedMonths, reason ->
+                pausedRanges.add(
+                    PausedMonthsItem(
+                        id = randomUuid(),
+                        fromMonth = fromMonth,
+                        resumeMonth = resumeMonth,
+                        pausedMonths = pausedMonths,
+                        reason = reason
+                    )
+                )
+                showPausedMonthsSheet = false
+            }
+        )
+    }
 }
 
 @Composable
@@ -1433,5 +1640,310 @@ private fun SmallActionPill(label: String, onClick: () -> Unit) {
             .padding(horizontal = 10.dp, vertical = 5.dp)
     ) {
         Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = GlassPalette.ElectricBlue)
+    }
+}
+
+private data class FeeAdjustmentItem(
+    val id: String,
+    val isWaive: Boolean,
+    val amount: Int,
+    val reason: String
+)
+
+private data class PausedMonthsItem(
+    val id: String,
+    val fromMonth: String,
+    val resumeMonth: String,
+    val pausedMonths: List<String>,
+    val reason: String
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AdjustDuesBottomSheet(
+    currentDues: Int,
+    onDismiss: () -> Unit,
+    onSave: (isWaive: Boolean, amount: Int, reason: String) -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var isWaive by remember { mutableStateOf(true) }
+    var amountText by remember { mutableStateOf("") }
+    var reason by remember { mutableStateOf("") }
+    val parsedAmount = amountText.filter { it.isDigit() }.toIntOrNull() ?: 0
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = GlassPalette.PureWhite,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Adjust Dues",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = GlassPalette.ObsidianBlack
+                )
+                IconButton(onClick = onDismiss) {
+                    Icon(Icons.Default.Close, contentDescription = "Close", tint = GlassPalette.DarkMuted)
+                }
+            }
+
+            Text(
+                text = "Current dues: ₹$currentDues. Each adjustment is saved with its reason and shown in the fee breakdown.",
+                style = MaterialTheme.typography.bodySmall,
+                color = GlassPalette.DarkMuted
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                listOf(true to "Waive (reduce)", false to "Add charge").forEach { (waiveOption, label) ->
+                    val selected = isWaive == waiveOption
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (selected) GlassPalette.IceBlue else Color.Transparent)
+                            .border(
+                                width = if (selected) 1.5.dp else 1.dp,
+                                color = if (selected) GlassPalette.ElectricBlue else GlassPalette.Hairline,
+                                shape = RoundedCornerShape(14.dp)
+                            )
+                            .clickable { isWaive = waiveOption }
+                            .padding(vertical = 12.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (selected) GlassPalette.ElectricBlue else GlassPalette.DarkMuted
+                        )
+                    }
+                }
+            }
+
+            OutlinedTextField(
+                value = amountText,
+                onValueChange = { input -> amountText = input.filter { it.isDigit() } },
+                placeholder = { Text("Amount (₹)", color = GlassPalette.MutedSlate) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                shape = RoundedCornerShape(14.dp),
+                colors = glassTextFieldColors(),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            OutlinedTextField(
+                value = reason,
+                onValueChange = { reason = it },
+                placeholder = { Text("Reason, e.g. Inactive in September", color = GlassPalette.MutedSlate) },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                colors = glassTextFieldColors(),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Button(
+                onClick = { onSave(isWaive, parsedAmount, reason.trim()) },
+                enabled = parsedAmount > 0,
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = GlassPalette.ElectricBlue,
+                    contentColor = Color.White,
+                    disabledContainerColor = GlassPalette.ElectricBlue.copy(alpha = 0.4f),
+                    disabledContentColor = Color.White.copy(alpha = 0.8f)
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp)
+            ) {
+                Text(
+                    text = if (isWaive) "Waive ₹$parsedAmount" else "Add charge ₹$parsedAmount",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AddPausedMonthsBottomSheet(
+    onDismiss: () -> Unit,
+    onSave: (fromMonth: String, resumeMonth: String, pausedMonths: List<String>, reason: String) -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val orderedMonths = remember {
+        listOf("Aug 2026", "Sep 2026", "Oct 2026", "Nov 2026", "Dec 2026", "Jan 2027", "Feb 2027")
+    }
+    val firstMonthOptions = remember {
+        listOf("Dec 2026", "Nov 2026", "Oct 2026", "Sep 2026", "Aug 2026")
+    }
+    val resumeMonthOptions = remember {
+        listOf("Jan 2027", "Dec 2026", "Nov 2026", "Oct 2026", "Sep 2026")
+    }
+
+    var selectedFirstMonth by remember { mutableStateOf<String?>(null) }
+    var selectedResumeMonth by remember { mutableStateOf<String?>(null) }
+    var reason by remember { mutableStateOf("") }
+
+    val firstIndex = selectedFirstMonth?.let { orderedMonths.indexOf(it) } ?: -1
+    val resumeIndex = selectedResumeMonth?.let { orderedMonths.indexOf(it) } ?: -1
+    val canSave = firstIndex >= 0 && resumeIndex > firstIndex
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = GlassPalette.PureWhite,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Add paused months",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = GlassPalette.ObsidianBlack
+                )
+                IconButton(onClick = onDismiss) {
+                    Icon(Icons.Default.Close, contentDescription = "Close", tint = GlassPalette.DarkMuted)
+                }
+            }
+
+            Text(
+                text = "For a break that wasn't recorded at the time. The paused months are charged ₹0; earlier payments stay with the months they paid for.",
+                style = MaterialTheme.typography.bodySmall,
+                color = GlassPalette.DarkMuted
+            )
+
+            Text(
+                text = "First month NOT billed",
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Bold,
+                color = GlassPalette.ObsidianBlack
+            )
+
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(firstMonthOptions) { month ->
+                    val selected = selectedFirstMonth == month
+                    MonthChip(
+                        label = month,
+                        selected = selected,
+                        onClick = { selectedFirstMonth = month }
+                    )
+                }
+            }
+
+            Text(
+                text = "Billing resumed from",
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Bold,
+                color = GlassPalette.ObsidianBlack
+            )
+
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(resumeMonthOptions) { month ->
+                    val selected = selectedResumeMonth == month
+                    MonthChip(
+                        label = month,
+                        selected = selected,
+                        onClick = { selectedResumeMonth = month }
+                    )
+                }
+            }
+
+            OutlinedTextField(
+                value = reason,
+                onValueChange = { reason = it },
+                placeholder = { Text("Reason (optional), e.g. Family trip", color = GlassPalette.MutedSlate) },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                colors = glassTextFieldColors(),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Button(
+                onClick = {
+                    val pausedSlice = orderedMonths.subList(firstIndex, resumeIndex)
+                    onSave(
+                        selectedFirstMonth!!,
+                        selectedResumeMonth!!,
+                        pausedSlice,
+                        reason.trim()
+                    )
+                },
+                enabled = canSave,
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = GlassPalette.ElectricBlue,
+                    contentColor = Color.White,
+                    disabledContainerColor = GlassPalette.ElectricBlue.copy(alpha = 0.4f),
+                    disabledContentColor = Color.White.copy(alpha = 0.8f)
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp)
+            ) {
+                Text(
+                    text = "Save paused months",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MonthChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(if (selected) GlassPalette.IceBlue else Color.Transparent)
+            .border(
+                width = if (selected) 1.5.dp else 1.dp,
+                color = if (selected) GlassPalette.ElectricBlue else GlassPalette.Hairline,
+                shape = RoundedCornerShape(50)
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 8.dp)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = if (selected) GlassPalette.ElectricBlue else GlassPalette.ObsidianBlack
+        )
     }
 }
