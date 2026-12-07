@@ -1,6 +1,32 @@
 package com.academymanager.app.core.ui.components
 
 import android.os.Build
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathOperation
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -31,20 +57,51 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.academymanager.app.core.ui.theme.ThemeController
 
+/**
+ * Brand glass palette. Names describe the light-mode role; each color is theme-aware and
+ * switches with [ThemeController.isDarkMode], so screens that read these values get the
+ * dark variant with no per-screen changes.
+ *
+ * Dark mode keeps the brand electric blue and builds its canvas from the existing
+ * obsidian/slate/navy tones.
+ */
 object GlassPalette {
-    val ObsidianBlack = Color(0xFF05070E)
+    val isDark: Boolean get() = ThemeController.isDarkMode
+
+    private fun pick(light: Color, dark: Color): Color = if (isDark) dark else light
+
+    // Fixed brand tones (used for hero gradients that look the same in both modes).
     val SlateBlack = Color(0xFF0B1324)
     val DeepNavy = Color(0xFF111C38)
-    val ElectricBlue = Color(0xFF2563EB)
     val DeepBlue = Color(0xFF1D4ED8)
     val SkyGlow = Color(0xFF60A5FA)
-    val IceBlue = Color(0xFFEFF6FF)
-    val PureWhite = Color(0xFFFFFFFF)
-    val CoolWhite = Color(0xFFF8FAFC)
-    val MutedSlate = Color(0xFF94A3B8)
-    val DarkMuted = Color(0xFF64748B)
-    val Hairline = Color(0xFFE2E8F0)
+
+    /** Primary text / icons. Near-black on light, near-white on dark. */
+    val ObsidianBlack: Color get() = pick(Color(0xFF05070E), Color(0xFFF1F5F9))
+    /** Brand accent: buttons, links, selected state. Slightly lifted on dark for contrast. */
+    val ElectricBlue: Color get() = pick(Color(0xFF2563EB), Color(0xFF3B82F6))
+    /** Soft blue tint behind chips, pills and icon tiles. */
+    val IceBlue: Color get() = pick(Color(0xFFEFF6FF), Color(0xFF162447))
+    /** Raised surface (cards, buttons that were white). */
+    val PureWhite: Color get() = pick(Color(0xFFFFFFFF), Color(0xFF131D33))
+    /** Page / drawer canvas. */
+    val CoolWhite: Color get() = pick(Color(0xFFF8FAFC), Color(0xFF0B1324))
+    /** Tertiary text, placeholders, chevrons. */
+    val MutedSlate: Color get() = pick(Color(0xFF94A3B8), Color(0xFF7C8BA1))
+    /** Secondary text. */
+    val DarkMuted: Color get() = pick(Color(0xFF64748B), Color(0xFF94A3B8))
+    /** Dividers and 1dp borders. */
+    val Hairline: Color get() = pick(Color(0xFFE2E8F0), Color(0xFF26324A))
+
+    /** Canvas gradient stops for [LightGlassBackdrop]. */
+    internal val canvasStops: List<Color>
+        get() = if (isDark) {
+            listOf(Color(0xFF05070E), SlateBlack, DeepNavy)
+        } else {
+            listOf(Color(0xFFFFFFFF), Color(0xFFF8FAFC), Color(0xFFF1F5F9))
+        }
 }
 
 /**
@@ -90,18 +147,14 @@ fun LightGlassBackdrop(
     } else {
         Modifier
     }
+    // Orbs glow a little brighter against the dark canvas.
+    val orbBoost = if (GlassPalette.isDark) 1.5f else 1f
 
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        Color(0xFFFFFFFF),
-                        Color(0xFFF8FAFC),
-                        Color(0xFFF1F5F9)
-                    )
-                )
+                Brush.verticalGradient(colors = GlassPalette.canvasStops)
             )
     ) {
         // Blurred ambient color bubbles layer
@@ -119,8 +172,8 @@ fun LightGlassBackdrop(
                     .background(
                         Brush.radialGradient(
                             colors = listOf(
-                                GlassPalette.ElectricBlue.copy(alpha = 0.28f),
-                                GlassPalette.SkyGlow.copy(alpha = 0.12f),
+                                GlassPalette.ElectricBlue.copy(alpha = 0.28f * orbBoost),
+                                GlassPalette.SkyGlow.copy(alpha = 0.12f * orbBoost),
                                 Color.Transparent
                             )
                         )
@@ -135,8 +188,8 @@ fun LightGlassBackdrop(
                     .background(
                         Brush.radialGradient(
                             colors = listOf(
-                                GlassPalette.SkyGlow.copy(alpha = 0.30f),
-                                GlassPalette.ElectricBlue.copy(alpha = 0.08f),
+                                GlassPalette.SkyGlow.copy(alpha = 0.30f * orbBoost),
+                                GlassPalette.ElectricBlue.copy(alpha = 0.08f * orbBoost),
                                 Color.Transparent
                             )
                         )
@@ -151,7 +204,7 @@ fun LightGlassBackdrop(
                     .background(
                         Brush.radialGradient(
                             colors = listOf(
-                                GlassPalette.ElectricBlue.copy(alpha = 0.20f),
+                                GlassPalette.ElectricBlue.copy(alpha = 0.20f * orbBoost),
                                 Color.Transparent
                             )
                         )
@@ -182,6 +235,8 @@ private fun GlossyBubble(
     size: Dp,
     modifier: Modifier = Modifier
 ) {
+    // On dark the specular highlights are dimmed so the bubbles read as glass, not white discs.
+    val k = if (GlassPalette.isDark) 0.28f else 1f
     Box(
         modifier = modifier
             .size(size)
@@ -189,9 +244,9 @@ private fun GlossyBubble(
             .background(
                 Brush.linearGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = 0.65f),
+                        Color.White.copy(alpha = 0.65f * k),
                         GlassPalette.SkyGlow.copy(alpha = 0.14f),
-                        Color.White.copy(alpha = 0.10f)
+                        Color.White.copy(alpha = 0.10f * k)
                     )
                 )
             )
@@ -199,9 +254,9 @@ private fun GlossyBubble(
                 width = 1.dp,
                 brush = Brush.linearGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = 0.90f),
+                        Color.White.copy(alpha = 0.90f * k),
                         GlassPalette.SkyGlow.copy(alpha = 0.45f),
-                        Color.White.copy(alpha = 0.25f)
+                        Color.White.copy(alpha = 0.25f * k)
                     )
                 ),
                 shape = CircleShape
@@ -229,7 +284,7 @@ fun DarkGlassBackdrop(
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
-                        GlassPalette.ObsidianBlack,
+                        Color(0xFF05070E),
                         GlassPalette.SlateBlack,
                         GlassPalette.DeepNavy
                     )
@@ -283,7 +338,7 @@ fun GlassCard(
     modifier: Modifier = Modifier,
     cornerRadius: Dp = 24.dp,
     alpha: Float = 0.72f,
-    isDark: Boolean = false,
+    isDark: Boolean = GlassPalette.isDark,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val shape = RoundedCornerShape(cornerRadius)
@@ -371,8 +426,9 @@ fun glassTextFieldColors() = OutlinedTextFieldDefaults.colors(
     unfocusedLabelColor = GlassPalette.DarkMuted,
     focusedPlaceholderColor = GlassPalette.MutedSlate,
     unfocusedPlaceholderColor = GlassPalette.MutedSlate,
-    focusedContainerColor = Color.White.copy(alpha = 0.94f),
-    unfocusedContainerColor = Color.White.copy(alpha = 0.78f)
+    focusedContainerColor = if (GlassPalette.isDark) GlassPalette.PureWhite else Color.White.copy(alpha = 0.94f),
+    unfocusedContainerColor = if (GlassPalette.isDark) GlassPalette.PureWhite.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.78f),
+    disabledContainerColor = if (GlassPalette.isDark) GlassPalette.PureWhite.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.6f)
 )
 
 /**
@@ -417,4 +473,130 @@ val WalletPaymentIcon: ImageVector by lazy {
             close()
         }
     }.build()
+}
+
+/**
+ * Pill-shaped Light / Dark segmented toggle with a sliding electric-blue thumb.
+ * Reads and writes [ThemeController], so the choice is applied app-wide and persisted.
+ */
+@Composable
+fun ThemeModePillToggle(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val isDark = ThemeController.isDarkMode
+    val thumbFraction by animateFloatAsState(
+        targetValue = if (isDark) 1f else 0f,
+        animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+        label = "themeThumb"
+    )
+    val pill = RoundedCornerShape(50)
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(46.dp)
+            .clip(pill)
+            .background(GlassPalette.IceBlue)
+            .border(1.dp, GlassPalette.ElectricBlue.copy(alpha = 0.22f), pill)
+            .padding(4.dp)
+            .selectableGroup()
+    ) {
+        val segmentWidth = maxWidth / 2
+
+        // Sliding thumb
+        Box(
+            modifier = Modifier
+                .offset(x = segmentWidth * thumbFraction)
+                .width(segmentWidth)
+                .fillMaxHeight()
+                .clip(pill)
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(GlassPalette.ElectricBlue, GlassPalette.DeepBlue)
+                    )
+                )
+        )
+
+        Row(modifier = Modifier.fillMaxSize()) {
+            ThemeSegment(
+                label = "Light",
+                selected = !isDark,
+                isSun = true,
+                modifier = Modifier.weight(1f),
+                onClick = { ThemeController.setDarkMode(context, false) }
+            )
+            ThemeSegment(
+                label = "Dark",
+                selected = isDark,
+                isSun = false,
+                modifier = Modifier.weight(1f),
+                onClick = { ThemeController.setDarkMode(context, true) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun ThemeSegment(
+    label: String,
+    selected: Boolean,
+    isSun: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val contentColor by animateColorAsState(
+        targetValue = if (selected) Color.White else GlassPalette.DarkMuted,
+        animationSpec = tween(durationMillis = 220),
+        label = "themeSegmentColor"
+    )
+    Row(
+        modifier = modifier
+            .fillMaxHeight()
+            .clip(RoundedCornerShape(50))
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Canvas(modifier = Modifier.size(16.dp)) {
+            if (isSun) drawSunGlyph(contentColor) else drawMoonGlyph(contentColor)
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            color = contentColor
+        )
+    }
+}
+
+private fun DrawScope.drawSunGlyph(color: Color) {
+    val c = center
+    val r = size.minDimension * 0.22f
+    drawCircle(color = color, radius = r, center = c)
+    val inner = size.minDimension * 0.34f
+    val outer = size.minDimension * 0.48f
+    val stroke = size.minDimension * 0.09f
+    for (i in 0 until 8) {
+        val a = Math.toRadians(i * 45.0)
+        val cos = kotlin.math.cos(a).toFloat()
+        val sin = kotlin.math.sin(a).toFloat()
+        drawLine(
+            color = color,
+            start = Offset(c.x + cos * inner, c.y + sin * inner),
+            end = Offset(c.x + cos * outer, c.y + sin * outer),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round
+        )
+    }
+}
+
+private fun DrawScope.drawMoonGlyph(color: Color) {
+    val r = size.minDimension * 0.44f
+    val moon = Path().apply {
+        addOval(Rect(center = center, radius = r))
+    }
+    val cutout = Path().apply {
+        addOval(Rect(center = Offset(center.x + r * 0.55f, center.y - r * 0.45f), radius = r * 0.85f))
+    }
+    drawPath(path = Path.combine(PathOperation.Difference, moon, cutout), color = color)
 }

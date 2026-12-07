@@ -33,20 +33,29 @@ private val LightColorScheme = lightColorScheme(
 private val DarkColorScheme = darkColorScheme(
     primary = AcademyBlueDarkTheme,
     onPrimary = AcademyBlueDark,
-    primaryContainer = AcademyBlue,
-    onPrimaryContainer = AcademyBlueLight,
+    primaryContainer = AcademyBlueContainerDark,
+    onPrimaryContainer = AcademyOnBlueContainerDark,
     secondary = AcademyGreenDarkTheme,
-    onSecondary = AcademyGreenDark,
-    secondaryContainer = AcademyGreenDark,
+    onSecondary = AcademyGreenContainerDark,
+    secondaryContainer = AcademyGreenContainerDark,
     onSecondaryContainer = AcademyGreenDarkTheme,
-    tertiary = AcademyOrange,
-    onTertiary = AcademyOnPrimary,
-    error = AcademyRed,
-    onError = AcademyOnPrimary,
-    background = AcademySurfaceDark,
+    tertiary = AcademyOrangeDarkTheme,
+    onTertiary = AcademyOnSurface,
+    error = AcademyRedDarkTheme,
+    onError = AcademyOnSurface,
+    background = AcademyBackgroundDark,
     onBackground = AcademyOnSurfaceDark,
     surface = AcademySurfaceDark,
-    onSurface = AcademyOnSurfaceDark
+    onSurface = AcademyOnSurfaceDark,
+    surfaceVariant = AcademySurfaceVariantDark,
+    onSurfaceVariant = AcademyOnSurfaceVariantDark,
+    surfaceContainerLowest = AcademyBackgroundDark,
+    surfaceContainerLow = AcademySurfaceContainerLowDark,
+    surfaceContainer = AcademySurfaceContainerDark,
+    surfaceContainerHigh = AcademySurfaceContainerHighDark,
+    surfaceContainerHighest = AcademySurfaceContainerHighestDark,
+    outline = AcademyOutlineDark,
+    outlineVariant = AcademyOutlineVariantDark
 )
 
 @Composable
@@ -60,7 +69,10 @@ fun AcademyTheme(
     if (!view.isInEditMode) {
         SideEffect {
             val window = (view.context as Activity).window
-            window.statusBarColor = colorScheme.primary.toArgb()
+            window.statusBarColor =
+                (if (darkTheme) colorScheme.background else colorScheme.primary).toArgb()
+            // Keeps the window behind Compose in step with the theme (no white flash on dark).
+            window.decorView.setBackgroundColor(colorScheme.background.toArgb())
             WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !darkTheme
         }
     }

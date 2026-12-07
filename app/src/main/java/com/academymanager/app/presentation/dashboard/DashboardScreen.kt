@@ -109,6 +109,7 @@ import com.academymanager.app.core.ui.components.GlassCard
 import com.academymanager.app.core.ui.components.GlassPalette
 import com.academymanager.app.core.ui.components.LightGlassBackdrop
 import com.academymanager.app.core.ui.components.LoadingScreen
+import com.academymanager.app.core.ui.components.ThemeModePillToggle
 import com.academymanager.app.core.ui.components.WalletPaymentIcon
 import com.academymanager.app.domain.model.Batch
 import com.academymanager.app.domain.model.UserRole
@@ -1997,7 +1998,7 @@ private fun AcademyDrawerContent(
     }
 
     ModalDrawerSheet(
-        drawerContainerColor = Color(0xFFF8FAFC),
+        drawerContainerColor = GlassPalette.CoolWhite,
         drawerShape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp),
         modifier = Modifier.width(316.dp)
     ) {
@@ -2049,7 +2050,7 @@ private fun AcademyDrawerContent(
                     modifier = Modifier
                         .size(36.dp)
                         .clip(CircleShape)
-                        .background(Color.White)
+                        .background(GlassPalette.PureWhite)
                         .border(1.dp, GlassPalette.Hairline, CircleShape)
                 ) {
                     Icon(
@@ -2155,6 +2156,10 @@ private fun AcademyDrawerContent(
                     }
                 }
             }
+
+            // Appearance: light / dark pill toggle
+            DrawerSectionLabel("APPEARANCE")
+            ThemeModePillToggle()
 
             // Section 1: Management (Owner)
             if (uiState.userRole == UserRole.OWNER) {
@@ -2278,8 +2283,12 @@ private fun AcademyDrawerContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(16.dp))
-                    .background(Color(0xFFFEF2F2))
-                    .border(1.dp, Color(0xFFFECACA), RoundedCornerShape(16.dp))
+                    .background(if (GlassPalette.isDark) Color(0xFF2A1218) else Color(0xFFFEF2F2))
+                    .border(
+                        1.dp,
+                        if (GlassPalette.isDark) Color(0xFF5B1F27) else Color(0xFFFECACA),
+                        RoundedCornerShape(16.dp)
+                    )
                     .clickable { onMenuAction("Logout") }
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 horizontalArrangement = Arrangement.Center,

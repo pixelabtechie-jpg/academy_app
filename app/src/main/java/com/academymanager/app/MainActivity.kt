@@ -10,6 +10,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import com.academymanager.app.core.navigation.AcademyNavHost
 import com.academymanager.app.core.ui.theme.AcademyTheme
+import com.academymanager.app.core.ui.theme.ThemeController
 import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
@@ -17,8 +18,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        ThemeController.init(this)
         setContent {
-            AcademyTheme(darkTheme = false) {
+            AcademyTheme(darkTheme = ThemeController.isDarkMode) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
