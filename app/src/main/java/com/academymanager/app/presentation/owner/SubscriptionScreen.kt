@@ -1,0 +1,246 @@
+package com.academymanager.app.presentation.owner
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.academymanager.app.core.ui.components.GlassCard
+import com.academymanager.app.core.ui.components.GlassPalette
+import com.academymanager.app.core.ui.components.LightGlassBackdrop
+
+private val CrimsonError = Color(0xFFDC2626)
+
+private data class SubscriptionAddOn(
+    val id: String,
+    val name: String,
+    val description: String,
+    val pricePerMonth: Int,
+    val proratedPrice: Int,
+    val note: String? = null
+)
+
+@Composable
+fun SubscriptionScreen(onBack: () -> Unit) {
+    val addOns = remember {
+        listOf(
+            SubscriptionAddOn("rfid", "RFID Attendance", "Tap-card auto-attendance, device management", 0, 0),
+            SubscriptionAddOn("wa", "WhatsApp Pro", "Template messaging, auto-reminders, 500 msgs included", 399, 399, "Includes 500 messages/mo · ₹0.50/extra"),
+            SubscriptionAddOn("tourn", "Tournaments", "Draws, live scoring, certificates, fixtures", 499, 451),
+            SubscriptionAddOn("assess", "Coach Assessments", "Performance reviews, goal tracking, ratings", 299, 270),
+            SubscriptionAddOn("open_tourn", "Open Tournaments", "Public registration, online entry fees", 999, 902),
+            SubscriptionAddOn("api", "API Access", "REST API, webhooks, third-party integrations", 999, 902),
+            SubscriptionAddOn("payroll", "Coach Payroll", "Salary policies, monthly payroll runs, payslips, accounts integration", 599, 541),
+            SubscriptionAddOn("qr", "QR Attendance", "Contactless attendance via a rotating QR code. Auto-marks Present / Late / Absent.", 179, 162)
+        )
+    }
+
+    val enabledIds = remember { mutableStateMapOf("wa" to true) }
+    val activeAddOnCount = enabledIds.values.count { it }
+    val addOnsTotal = addOns.filter { enabledIds[it.id] == true }.sumOf { it.pricePerMonth }
+    val estimatedTotal = ((449 + addOnsTotal) * 1.18).toInt()
+
+    LightGlassBackdrop {
+        Scaffold(
+            containerColor = Color.Transparent,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0)
+        ) { innerPadding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .navigationBarsPadding()
+                    .padding(innerPadding)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp))
+                        .background(
+                            Brush.horizontalGradient(listOf(GlassPalette.DeepNavy, GlassPalette.ElectricBlue))
+                        )
+                        .statusBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = onBack,
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.16f))
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White)
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text("Subscription", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = Color.White)
+                    }
+                }
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp, alpha = 0.90f) {
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(GlassPalette.IceBlue),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Default.Star, null, tint = GlassPalette.ElectricBlue, modifier = Modifier.size(18.dp))
+                                }
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Text("CURRENT PLAN", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = GlassPalette.ObsidianBlack, letterSpacing = 0.6.sp)
+                            }
+
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Column {
+                                    Text("Active Students", fontSize = 11.sp, color = GlassPalette.DarkMuted)
+                                    Text("21", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = GlassPalette.ObsidianBlack)
+                                }
+                                Column {
+                                    Text("Base Price", fontSize = 11.sp, color = GlassPalette.DarkMuted)
+                                    Text("₹449/mo", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = GlassPalette.ObsidianBlack)
+                                }
+                                Column {
+                                    Text("Active Add-ons", fontSize = 11.sp, color = GlassPalette.DarkMuted)
+                                    Text("$activeAddOnCount", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = GlassPalette.ObsidianBlack)
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Estimated this month", fontWeight = FontWeight.SemiBold, color = GlassPalette.ObsidianBlack)
+                                Text("₹$estimatedTotal", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = GlassPalette.ElectricBlue)
+                            }
+
+                            Text(
+                                text = "Billed on 1st of next month (prorated for partial usage)",
+                                fontSize = 11.sp,
+                                color = GlassPalette.DarkMuted
+                            )
+                        }
+                    }
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color(0xFFFEF3C7)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Default.Star, null, tint = Color(0xFFD97706), modifier = Modifier.size(18.dp))
+                        }
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column {
+                            Text("Premium Add-ons", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = GlassPalette.ObsidianBlack)
+                            Text("Enable extras to unlock premium features. Cancel anytime — stays active until end of cycle.", fontSize = 11.sp, color = GlassPalette.DarkMuted)
+                        }
+                    }
+
+                    addOns.forEach { addon ->
+                        val isEnabled = enabledIds[addon.id] == true
+                        GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp, alpha = 0.88f) {
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.Top
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(addon.name, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = GlassPalette.ObsidianBlack)
+                                        Text(addon.description, fontSize = 11.sp, color = GlassPalette.DarkMuted)
+                                    }
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Column(horizontalAlignment = Alignment.End) {
+                                        Text("₹${addon.pricePerMonth}", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, color = GlassPalette.ObsidianBlack)
+                                        Text("/month", fontSize = 10.sp, color = GlassPalette.DarkMuted)
+                                    }
+                                }
+
+                                addon.note?.let {
+                                    Text(it, fontSize = 11.sp, color = GlassPalette.ElectricBlue, fontWeight = FontWeight.SemiBold)
+                                }
+
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(if (isEnabled) Color(0xFFFEF2F2) else GlassPalette.ElectricBlue)
+                                        .border(
+                                            1.dp,
+                                            if (isEnabled) CrimsonError.copy(alpha = 0.25f) else GlassPalette.ElectricBlue,
+                                            RoundedCornerShape(12.dp)
+                                        )
+                                        .clickable { enabledIds[addon.id] = !isEnabled }
+                                        .padding(vertical = 11.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = if (isEnabled) "✕  Cancel Add-on" else "+  Enable · ₹${addon.proratedPrice} prorated",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp,
+                                        color = if (isEnabled) CrimsonError else Color.White
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp, alpha = 0.85f) {
+                        Text(
+                            text = "No payment required upfront. You'll be invoiced on the 1st of next month for this month's usage.",
+                            fontSize = 11.sp,
+                            color = GlassPalette.DarkMuted,
+                            modifier = Modifier.padding(14.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
