@@ -56,6 +56,10 @@ import com.academymanager.shared.presentation.owner.TournamentsScreen
 import com.academymanager.shared.presentation.settings.AcademySettingsScreen
 import com.academymanager.shared.presentation.settings.EditProfileScreen
 import com.academymanager.shared.presentation.settings.FeedbackScreen
+import com.academymanager.shared.presentation.settings.HelpFaqScreen
+import com.academymanager.shared.presentation.studentportal.StudentCertificatesScreen
+import com.academymanager.shared.presentation.studentportal.StudentPortalScreen
+import com.academymanager.shared.presentation.studentportal.StudentProgressScreen
 import com.academymanager.shared.presentation.settings.SkillManagementScreen
 import com.academymanager.shared.presentation.students.AddEditStudentScreen
 import com.academymanager.shared.presentation.students.StudentDetailScreen
@@ -125,6 +129,9 @@ sealed class Screen(val route: String) {
     object SkillManagement : Screen("skill_management")
     object DropoutPool : Screen("dropout_pool")
     object Feedback : Screen("feedback")
+    object HelpFaq : Screen("help_faq")
+    object StudentProgress : Screen("student_progress")
+    object StudentCertificates : Screen("student_certificates")
     object EditProfile : Screen("edit_profile")
     object Communicator : Screen("communicator")
     object CreateUpdate : Screen("create_update?updateId={updateId}") {
@@ -294,6 +301,7 @@ fun AcademyNavHost(
                     onNavigateToTournaments = { navController.navigate(Screen.Tournaments.route) },
                     onNavigateToDropoutPool = { navController.navigate(Screen.DropoutPool.route) },
                     onNavigateToFeedback = { navController.navigate(Screen.Feedback.route) },
+                    onNavigateToHelpFaq = { navController.navigate(Screen.HelpFaq.route) },
                     onNavigateToEditProfile = { navController.navigate(Screen.EditProfile.route) },
                     onStudentClick = { studentId ->
                         navController.navigate(Screen.StudentDetail.createRoute(studentId))
@@ -544,6 +552,9 @@ fun AcademyNavHost(
             composable(Screen.Feedback.route) {
                 FeedbackScreen(onBack = { navController.popBackStack() })
             }
+            composable(Screen.HelpFaq.route) {
+                HelpFaqScreen(onBack = { navController.popBackStack() })
+            }
             composable(Screen.EditProfile.route) {
                 EditProfileScreen(onBack = { navController.popBackStack() })
             }
@@ -734,6 +745,9 @@ fun AcademyNavHost(
             composable(Screen.Feedback.route) {
                 FeedbackScreen(onBack = { navController.popBackStack() })
             }
+            composable(Screen.HelpFaq.route) {
+                HelpFaqScreen(onBack = { navController.popBackStack() })
+            }
             composable(Screen.EditProfile.route) {
                 EditProfileScreen(onBack = { navController.popBackStack() })
             }
@@ -823,18 +837,31 @@ fun AcademyNavHost(
         // Parent Graph
         navigation(startDestination = Screen.ParentDashboard.route, route = "parent_graph") {
             composable(Screen.ParentDashboard.route) {
-                DashboardScreen(
-                    onNavigateToFees = { navController.navigate(Screen.ParentFeeList.route) },
-                    onNavigateToNotifications = { navController.navigate(Screen.NotificationCenter.route) },
-                    onFeeClick = { feeId ->
-                        navController.navigate(Screen.FeeDetail.createRoute(feeId))
-                    },
+                StudentPortalScreen(
+                    onNavigateToEditProfile = { navController.navigate(Screen.EditProfile.route) },
+                    onNavigateToProgress = { navController.navigate(Screen.StudentProgress.route) },
+                    onNavigateToCertificates = { navController.navigate(Screen.StudentCertificates.route) },
+                    onNavigateToUpdates = { navController.navigate(Screen.AcademyUpdates.route) },
+                    onNavigateToHolidays = { navController.navigate(Screen.Holidays.route) },
+                    onNavigateToQrAttendance = { navController.navigate(Screen.QrAttendance.route) },
                     onLogout = {
                         navController.navigate(Screen.Auth.route) {
                             popUpTo(0) { inclusive = true }
                         }
                     }
                 )
+            }
+            composable(Screen.StudentProgress.route) {
+                StudentProgressScreen(onBack = { navController.popBackStack() })
+            }
+            composable(Screen.StudentCertificates.route) {
+                StudentCertificatesScreen(onBack = { navController.popBackStack() })
+            }
+            composable(Screen.Holidays.route) {
+                HolidayCalendarScreen(onBack = { navController.popBackStack() })
+            }
+            composable(Screen.QrAttendance.route) {
+                QrAttendanceScreen(onBack = { navController.popBackStack() })
             }
             composable(Screen.ParentFeeList.route) {
                 FeeListScreen(
@@ -906,6 +933,9 @@ fun AcademyNavHost(
             }
             composable(Screen.Feedback.route) {
                 FeedbackScreen(onBack = { navController.popBackStack() })
+            }
+            composable(Screen.HelpFaq.route) {
+                HelpFaqScreen(onBack = { navController.popBackStack() })
             }
             composable(Screen.EditProfile.route) {
                 EditProfileScreen(onBack = { navController.popBackStack() })

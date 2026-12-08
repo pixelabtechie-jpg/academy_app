@@ -114,6 +114,7 @@ import com.academymanager.core.ui.components.GlassCard
 import com.academymanager.core.ui.components.GlassPalette
 import com.academymanager.core.ui.components.LightGlassBackdrop
 import com.academymanager.core.ui.components.LoadingScreen
+import com.academymanager.core.ui.components.SmallThemeModePillButton
 import com.academymanager.core.ui.components.ThemeModePillToggle
 import com.academymanager.core.ui.components.WalletPaymentIcon
 import com.academymanager.domain.model.Batch
@@ -157,6 +158,7 @@ fun DashboardScreen(
     onNavigateToTournaments: () -> Unit = {},
     onNavigateToDropoutPool: () -> Unit = {},
     onNavigateToFeedback: () -> Unit = {},
+    onNavigateToHelpFaq: () -> Unit = {},
     onNavigateToEditProfile: () -> Unit = {},
     onStudentClick: (String) -> Unit = {},
     onFeeClick: (String) -> Unit = {},
@@ -273,7 +275,8 @@ fun DashboardScreen(
                         "Holidays" -> onNavigateToHolidays()
                         "Dropout Pool" -> onNavigateToDropoutPool()
                         "Edit Profile" -> onNavigateToEditProfile()
-                        "Give Feedback", "Help & FAQ" -> onNavigateToFeedback()
+                        "Give Feedback" -> onNavigateToFeedback()
+                        "Help & FAQ" -> onNavigateToHelpFaq()
                         "My Attendance" -> onNavigateToMyAttendance()
                         "Logout" -> {
                             viewModel.signOut()
@@ -468,6 +471,8 @@ private fun PersistentShellTopBar(
         }
 
         Row(verticalAlignment = Alignment.CenterVertically) {
+            SmallThemeModePillButton()
+            Spacer(modifier = Modifier.width(10.dp))
             Box(
                 modifier = Modifier
                     .size(42.dp)
@@ -1887,6 +1892,8 @@ private fun AcademyDrawerContent(
                     DrawerMenuItem(Icons.Default.Edit, "Edit Profile", null) { onMenuAction("Edit Profile") }
                     DrawerDivider()
                     DrawerMenuItem(Icons.Default.Info, "Give Feedback", null) { onMenuAction("Give Feedback") }
+                    DrawerDivider()
+                    DrawerMenuItem(Icons.Default.Info, "Help & FAQ", "Guides & support") { onMenuAction("Help & FAQ") }
                 }
             }
 

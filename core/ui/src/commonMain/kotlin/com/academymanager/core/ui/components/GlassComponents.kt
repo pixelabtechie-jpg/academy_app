@@ -3,6 +3,7 @@ package com.academymanager.core.ui.components
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -495,6 +496,76 @@ val WalletPaymentIcon: ImageVector by lazy {
 }
 
 /**
+ * Small circle-pill theme toggle button (52.dp x 28.dp).
+ * Features a sliding circular thumb containing Sun/Moon glyphs that animates smoothly on tap.
+ * Reads and toggles [ThemeController.isDarkMode].
+ */
+@Composable
+fun SmallThemeModePillButton(
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit = { ThemeController.setDarkMode(!ThemeController.isDarkMode) }
+) {
+    val isDark = ThemeController.isDarkMode
+    val thumbFraction by animateFloatAsState(
+        targetValue = if (isDark) 1f else 0f,
+        animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+        label = "smallThemeThumb"
+    )
+    val pill = RoundedCornerShape(50)
+
+    Box(
+        modifier = modifier
+            .width(52.dp)
+            .height(28.dp)
+            .clip(pill)
+            .background(if (isDark) GlassPalette.DeepBlue else GlassPalette.IceBlue)
+            .border(
+                1.dp,
+                if (isDark) GlassPalette.ElectricBlue.copy(alpha = 0.5f) else GlassPalette.ElectricBlue.copy(alpha = 0.25f),
+                pill
+            )
+            .clickable(onClick = onClick)
+            .padding(3.dp),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        val maxOffset = 24.dp
+        val thumbOffset = maxOffset * thumbFraction
+
+        Box(
+            modifier = Modifier
+                .offset(x = thumbOffset)
+                .size(22.dp)
+                .clip(CircleShape)
+                .background(
+                    Brush.linearGradient(
+                        colors = if (isDark) {
+                            listOf(Color(0xFF38BDF8), GlassPalette.ElectricBlue)
+                        } else {
+                            listOf(GlassPalette.ElectricBlue, GlassPalette.DeepBlue)
+                        }
+                    )
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(modifier = Modifier.size(12.dp)) {
+                if (isDark) {
+                    drawMoonGlyph(Color.White)
+                } else {
+                    drawSunGlyph(Color.White)
+                }
+            }
+        }
+    }
+}
+
+/** Alias for [SmallThemeModePillButton] */
+@Composable
+fun ThemeModeCirclePillButton(
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit = { ThemeController.setDarkMode(!ThemeController.isDarkMode) }
+) = SmallThemeModePillButton(modifier = modifier, onClick = onClick)
+
+/**
  * Pill-shaped Light / Dark segmented toggle with a sliding electric-blue thumb.
  * Reads and writes [ThemeController], so the choice is applied app-wide and persisted.
  */
@@ -595,7 +666,7 @@ private fun DrawScope.drawSunGlyph(color: Color) {
     val outer = size.minDimension * 0.48f
     val stroke = size.minDimension * 0.09f
     for (i in 0 until 8) {
-        val a = Math.toRadians(i * 45.0)
+        val a = i * (kotlin.math.PI / 4.0)
         val cos = kotlin.math.cos(a).toFloat()
         val sin = kotlin.math.sin(a).toFloat()
         drawLine(

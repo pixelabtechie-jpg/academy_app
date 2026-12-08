@@ -85,6 +85,7 @@ import org.koin.compose.viewmodel.koinViewModel
 import com.academymanager.core.ui.components.GlassCard
 import com.academymanager.core.ui.components.GlassPalette
 import com.academymanager.core.ui.components.LightGlassBackdrop
+import com.academymanager.core.ui.components.SmallThemeModePillButton
 import com.academymanager.domain.model.UserRole
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -134,31 +135,39 @@ fun SignInScreen(
             // Top Editorial Brand Header on Crisp White Canvas
             Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(GlassPalette.IceBlue)
-                        .border(
-                            1.dp,
-                            GlassPalette.ElectricBlue.copy(alpha = 0.25f),
-                            RoundedCornerShape(50)
-                        )
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Star,
-                        contentDescription = null,
-                        tint = GlassPalette.ElectricBlue,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "ACADEMY MANAGER",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.2.sp,
-                        color = GlassPalette.ElectricBlue
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(GlassPalette.IceBlue)
+                            .border(
+                                1.dp,
+                                GlassPalette.ElectricBlue.copy(alpha = 0.25f),
+                                RoundedCornerShape(50)
+                            )
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Star,
+                            contentDescription = null,
+                            tint = GlassPalette.ElectricBlue,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "ACADEMY MANAGER",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.2.sp,
+                            color = GlassPalette.ElectricBlue
+                        )
+                    }
+
+                    SmallThemeModePillButton()
                 }
 
                 Spacer(modifier = Modifier.height(20.dp))
