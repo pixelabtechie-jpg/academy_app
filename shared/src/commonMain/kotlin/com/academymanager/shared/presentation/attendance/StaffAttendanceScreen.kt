@@ -141,10 +141,10 @@ fun StaffAttendanceScreen(
     val selectedDateKey = remember(selectedDateMillis) { selectedDateMillis.toFormattedDate("yyyy-MM-dd") }
     val currentDayMarks = marksByDate[selectedDateKey].orEmpty()
 
-    val presentCount = currentDayMarks.values.count { it == StaffMark.PRESENT }
-    val lateCount = currentDayMarks.values.count { it == StaffMark.LATE }
-    val absentCount = currentDayMarks.values.count { it == StaffMark.ABSENT }
-    val unmarkedCount = (staffList.size - currentDayMarks.size).coerceAtLeast(0)
+    val presentCount = remember(currentDayMarks) { currentDayMarks.values.count { it == StaffMark.PRESENT } }
+    val lateCount = remember(currentDayMarks) { currentDayMarks.values.count { it == StaffMark.LATE } }
+    val absentCount = remember(currentDayMarks) { currentDayMarks.values.count { it == StaffMark.ABSENT } }
+    val unmarkedCount = remember(staffList.size, currentDayMarks.size) { (staffList.size - currentDayMarks.size).coerceAtLeast(0) }
 
     val days = remember(selectedDateMillis) {
         val now = currentTimeMillis()

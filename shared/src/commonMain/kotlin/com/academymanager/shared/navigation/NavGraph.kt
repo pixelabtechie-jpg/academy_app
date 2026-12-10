@@ -56,6 +56,9 @@ import com.academymanager.shared.presentation.owner.TournamentsScreen
 import com.academymanager.shared.presentation.settings.AcademySettingsScreen
 import com.academymanager.shared.presentation.settings.EditProfileScreen
 import com.academymanager.shared.presentation.settings.FeedbackScreen
+import com.academymanager.shared.presentation.parentportal.ParentChangePasswordScreen
+import com.academymanager.shared.presentation.parentportal.ParentChildDetailScreen
+import com.academymanager.shared.presentation.parentportal.ParentPortalScreen
 import com.academymanager.shared.presentation.settings.HelpFaqScreen
 import com.academymanager.shared.presentation.studentportal.StudentCertificatesScreen
 import com.academymanager.shared.presentation.studentportal.StudentPortalScreen
@@ -144,6 +147,9 @@ sealed class Screen(val route: String) {
 
     // Parent-specific
     object ParentDashboard : Screen("parent_dashboard")
+    object StudentDashboard : Screen("student_dashboard")
+    object ParentChildDetail : Screen("parent_child_detail")
+    object ParentChangePassword : Screen("parent_change_password")
     object ParentFeeList : Screen("parent_fee_list")
 }
 
@@ -151,6 +157,7 @@ private fun UserRole.toGraphRoute(): String = when (this) {
     UserRole.OWNER -> "owner_graph"
     UserRole.COACH -> "coach_graph"
     UserRole.PARENT -> "parent_graph"
+    UserRole.STUDENT -> "student_graph"
 }
 
 @Composable
@@ -834,9 +841,9 @@ fun AcademyNavHost(
             }
         }
 
-        // Parent Graph
-        navigation(startDestination = Screen.ParentDashboard.route, route = "parent_graph") {
-            composable(Screen.ParentDashboard.route) {
+        // Student Graph
+        navigation(startDestination = Screen.StudentDashboard.route, route = "student_graph") {
+            composable(Screen.StudentDashboard.route) {
                 StudentPortalScreen(
                     onNavigateToEditProfile = { navController.navigate(Screen.EditProfile.route) },
                     onNavigateToProgress = { navController.navigate(Screen.StudentProgress.route) },
@@ -856,6 +863,57 @@ fun AcademyNavHost(
             }
             composable(Screen.StudentCertificates.route) {
                 StudentCertificatesScreen(onBack = { navController.popBackStack() })
+            }
+            composable(Screen.EditProfile.route) {
+                EditProfileScreen(onBack = { navController.popBackStack() })
+            }
+            composable(Screen.AcademyUpdates.route) {
+                AcademyUpdatesScreen(
+                    onBack = { navController.popBackStack() },
+                    onPublishUpdate = {},
+                    onEditUpdate = {}
+                )
+            }
+            composable(Screen.Holidays.route) {
+                HolidayCalendarScreen(onBack = { navController.popBackStack() })
+            }
+            composable(Screen.QrAttendance.route) {
+                QrAttendanceScreen(onBack = { navController.popBackStack() })
+            }
+        }
+
+        // Parent Graph
+        navigation(startDestination = Screen.ParentDashboard.route, route = "parent_graph") {
+            composable(Screen.ParentDashboard.route) {
+                ParentPortalScreen(
+                    onNavigateToChildDetails = { navController.navigate(Screen.ParentChildDetail.route) },
+                    onNavigateToChangePassword = { navController.navigate(Screen.ParentChangePassword.route) },
+                    onNavigateToUpdates = { navController.navigate(Screen.AcademyUpdates.route) },
+                    onNavigateToHolidays = { navController.navigate(Screen.Holidays.route) },
+                    onLogout = {
+                        navController.navigate(Screen.Auth.route) {
+                            popUpTo(0) { inclusive = true }
+                        }
+                    }
+                )
+            }
+            composable(Screen.ParentChildDetail.route) {
+                ParentChildDetailScreen(
+                    onBack = { navController.popBackStack() },
+                    onNavigateToCertificates = { navController.navigate(Screen.StudentCertificates.route) }
+                )
+            }
+            composable(Screen.ParentChangePassword.route) {
+                ParentChangePasswordScreen(onBack = { navController.popBackStack() })
+            }
+            composable(Screen.StudentProgress.route) {
+                StudentProgressScreen(onBack = { navController.popBackStack() })
+            }
+            composable(Screen.StudentCertificates.route) {
+                StudentCertificatesScreen(
+                    subtitle = "Sandesh S · 0 certificates",
+                    onBack = { navController.popBackStack() }
+                )
             }
             composable(Screen.Holidays.route) {
                 HolidayCalendarScreen(onBack = { navController.popBackStack() })

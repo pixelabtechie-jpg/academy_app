@@ -98,7 +98,8 @@ class AuthViewModel constructor(
             LoginRoleTab.COACH_OWNER -> {
                 if (trimmedId.contains("coach", ignoreCase = true)) UserRole.COACH else UserRole.OWNER
             }
-            LoginRoleTab.STUDENT, LoginRoleTab.PARENT -> UserRole.PARENT
+            LoginRoleTab.STUDENT -> UserRole.STUDENT
+            LoginRoleTab.PARENT -> UserRole.PARENT
         }
 
         // Dev/demo bypass with PIN 123456 (or parent default password = phone number in demo mode)

@@ -103,7 +103,7 @@ data class AttendanceHistoryUiState(
 }
 
 class AttendanceViewModel constructor(
-    savedStateHandle: SavedStateHandle,
+    savedStateHandle: SavedStateHandle? = null,
     private val getCurrentUserProfileUseCase: GetCurrentUserProfileUseCase,
     private val batchRepository: BatchRepository,
     private val studentRepository: StudentRepository,
@@ -122,7 +122,7 @@ class AttendanceViewModel constructor(
     private var markingJob: Job? = null
 
     init {
-        val initialBatchId = savedStateHandle.get<String>("batchId")
+        val initialBatchId = savedStateHandle?.get<String>("batchId")
         if (!initialBatchId.isNullOrBlank()) {
             loadBatchForMarking(initialBatchId)
         }

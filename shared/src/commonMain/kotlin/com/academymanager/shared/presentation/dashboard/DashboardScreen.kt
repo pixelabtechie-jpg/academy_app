@@ -550,6 +550,7 @@ private fun ModernHomeContent(
         UserRole.OWNER -> "Owner"
         UserRole.COACH -> "Coach"
         UserRole.PARENT -> "Parent"
+        UserRole.STUDENT -> "Student"
     }
 
     LazyColumn(
@@ -1612,6 +1613,7 @@ private fun AcademyDrawerContent(
         UserRole.OWNER -> "Owner"
         UserRole.COACH -> "Coach"
         UserRole.PARENT -> "Parent"
+        UserRole.STUDENT -> "Student"
     }
 
     ModalDrawerSheet(

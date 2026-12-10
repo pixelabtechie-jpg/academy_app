@@ -1,16 +1,16 @@
 -- Merging decision tree log ---
 manifest
-ADDED from D:\academy\data\build\intermediates\tmp\ProcessLibraryManifest\debug\tempAndroidManifest13516147071413020756.xml:2:13-83
-INJECTED from D:\academy\data\build\intermediates\tmp\ProcessLibraryManifest\debug\tempAndroidManifest13516147071413020756.xml:2:13-83
+ADDED from D:\academy\data\build\intermediates\tmp\ProcessLibraryManifest\debug\tempAndroidManifest12615155468355381701.xml:2:13-83
+INJECTED from D:\academy\data\build\intermediates\tmp\ProcessLibraryManifest\debug\tempAndroidManifest12615155468355381701.xml:2:13-83
 	package
-		INJECTED from D:\academy\data\build\intermediates\tmp\ProcessLibraryManifest\debug\tempAndroidManifest13516147071413020756.xml
+		INJECTED from D:\academy\data\build\intermediates\tmp\ProcessLibraryManifest\debug\tempAndroidManifest12615155468355381701.xml
 	xmlns:android
-		ADDED from D:\academy\data\build\intermediates\tmp\ProcessLibraryManifest\debug\tempAndroidManifest13516147071413020756.xml:2:23-81
+		ADDED from D:\academy\data\build\intermediates\tmp\ProcessLibraryManifest\debug\tempAndroidManifest12615155468355381701.xml:2:23-81
 uses-sdk
-INJECTED from D:\academy\data\build\intermediates\tmp\ProcessLibraryManifest\debug\tempAndroidManifest13516147071413020756.xml reason: use-sdk injection requested
-INJECTED from D:\academy\data\build\intermediates\tmp\ProcessLibraryManifest\debug\tempAndroidManifest13516147071413020756.xml
-INJECTED from D:\academy\data\build\intermediates\tmp\ProcessLibraryManifest\debug\tempAndroidManifest13516147071413020756.xml
+INJECTED from D:\academy\data\build\intermediates\tmp\ProcessLibraryManifest\debug\tempAndroidManifest12615155468355381701.xml reason: use-sdk injection requested
+INJECTED from D:\academy\data\build\intermediates\tmp\ProcessLibraryManifest\debug\tempAndroidManifest12615155468355381701.xml
+INJECTED from D:\academy\data\build\intermediates\tmp\ProcessLibraryManifest\debug\tempAndroidManifest12615155468355381701.xml
 	android:targetSdkVersion
-		INJECTED from D:\academy\data\build\intermediates\tmp\ProcessLibraryManifest\debug\tempAndroidManifest13516147071413020756.xml
+		INJECTED from D:\academy\data\build\intermediates\tmp\ProcessLibraryManifest\debug\tempAndroidManifest12615155468355381701.xml
 	android:minSdkVersion
-		INJECTED from D:\academy\data\build\intermediates\tmp\ProcessLibraryManifest\debug\tempAndroidManifest13516147071413020756.xml
+		INJECTED from D:\academy\data\build\intermediates\tmp\ProcessLibraryManifest\debug\tempAndroidManifest12615155468355381701.xml

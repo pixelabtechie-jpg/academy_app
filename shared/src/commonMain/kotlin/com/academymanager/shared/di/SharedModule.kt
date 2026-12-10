@@ -6,8 +6,10 @@ import com.academymanager.domain.usecase.GetDashboardStatsUseCase
 import com.academymanager.domain.usecase.MarkAttendanceUseCase
 import com.academymanager.domain.usecase.RecordFeePaymentUseCase
 import com.academymanager.shared.presentation.attendance.AttendanceViewModel
+import com.academymanager.shared.presentation.attendance.StaffAttendanceViewModel
 import com.academymanager.shared.presentation.auth.AuthViewModel
 import com.academymanager.shared.presentation.batches.BatchViewModel
+import com.academymanager.shared.presentation.coaches.CoachManagementViewModel
 import com.academymanager.shared.presentation.dashboard.DashboardViewModel
 import com.academymanager.shared.presentation.enquiries.EnquiryViewModel
 import com.academymanager.shared.presentation.enquiries.EnquiriesListViewModel
@@ -35,6 +37,8 @@ val sharedModule = module {
     viewModelOf(::StudentViewModel)
     viewModelOf(::BatchViewModel)
     viewModelOf(::AttendanceViewModel)
+    viewModelOf(::StaffAttendanceViewModel)
+    viewModelOf(::CoachManagementViewModel)
     viewModelOf(::FeeViewModel)
     viewModelOf(::NotificationViewModel)
     viewModelOf(::EnquiryViewModel)

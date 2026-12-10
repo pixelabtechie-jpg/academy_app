@@ -1,6 +1,6 @@
 package com.academymanager.domain.model
 
-enum class UserRole { OWNER, COACH, PARENT }
+enum class UserRole { OWNER, COACH, PARENT, STUDENT }
 
 data class UserProfile(
     val uid: String = "",

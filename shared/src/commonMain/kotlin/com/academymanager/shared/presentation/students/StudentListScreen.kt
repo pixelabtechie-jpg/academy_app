@@ -278,6 +278,7 @@ fun StudentListScreen(
                     )
                 }
                 else -> {
+                    val filteredStudents = remember(state.filteredStudents) { state.filteredStudents }
                     LazyColumn(
                         contentPadding = PaddingValues(
                             start = 20.dp,
@@ -287,8 +288,10 @@ fun StudentListScreen(
                         ),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        items(state.filteredStudents, key = { it.id }) { student ->
-                            val enrolledBatches = state.batches.filter { it.id in student.batchIds }
+                        items(filteredStudents, key = { it.id }) { student ->
+                            val enrolledBatches = remember(student.batchIds, state.batches) {
+                                state.batches.filter { it.id in student.batchIds }
+                            }
                             StudentListItemCard(
                                 student = student,
                                 enrolledBatches = enrolledBatches,

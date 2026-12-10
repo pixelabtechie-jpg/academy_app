@@ -1054,7 +1054,10 @@ fun StudentProgressScreen(
 }
 
 @Composable
-fun StudentCertificatesScreen(onBack: () -> Unit) {
+fun StudentCertificatesScreen(
+    subtitle: String = "0 certificates awarded to you",
+    onBack: () -> Unit
+) {
     LightGlassBackdrop {
         Scaffold(
             containerColor = Color.Transparent,
@@ -1091,7 +1094,7 @@ fun StudentCertificatesScreen(onBack: () -> Unit) {
                         Spacer(modifier = Modifier.width(12.dp))
                         Column {
                             Text("Certificates", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = Color.White)
-                            Text("0 certificates awarded to you", fontSize = 12.sp, color = Color.White.copy(alpha = 0.8f))
+                            Text(subtitle, fontSize = 12.sp, color = Color.White.copy(alpha = 0.8f))
                         }
                     }
                 }
