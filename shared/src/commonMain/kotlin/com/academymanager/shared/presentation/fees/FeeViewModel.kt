@@ -78,6 +78,8 @@ class FeeViewModel constructor(
 
     private val _selectedFilter = MutableStateFlow<FeeStatus?>(null)
     private val _searchQuery = MutableStateFlow("")
+    private val _isRefreshing = MutableStateFlow(false)
+    val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
 
     private var cachedAcademyId: String? = null
     private var cachedRole: UserRole = UserRole.OWNER
@@ -89,9 +91,16 @@ class FeeViewModel constructor(
         loadFees()
     }
 
-    fun loadFees() {
+    fun refresh() {
+        _isRefreshing.value = true
+        loadFees(isRefresh = true)
+    }
+
+    fun loadFees(isRefresh: Boolean = false) {
         viewModelScope.launch {
-            _listUiState.value = FeeListUiState.Loading
+            if (!isRefresh) {
+                _listUiState.value = FeeListUiState.Loading
+            }
             try {
                 val profile = getCurrentUserProfileUseCase().firstOrNull()
                 val resolvedAcademyId = profile?.academyId?.takeIf { it.isNotBlank() } ?: "default_academy"
@@ -138,11 +147,14 @@ class FeeViewModel constructor(
                         isOwner = resolvedRole == UserRole.OWNER
                     )
                 }.catch { e ->
+                    _isRefreshing.value = false
                     _listUiState.value = FeeListUiState.Error(e.message ?: "Failed to load fee invoices")
                 }.collect { state ->
+                    _isRefreshing.value = false
                     _listUiState.value = state
                 }
             } catch (e: Exception) {
+                _isRefreshing.value = false
                 _listUiState.value = FeeListUiState.Error(e.message ?: "Failed to load fee invoices")
             }
         }

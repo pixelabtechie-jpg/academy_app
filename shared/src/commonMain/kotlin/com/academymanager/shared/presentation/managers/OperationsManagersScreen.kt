@@ -145,12 +145,7 @@ class OperationsManagersViewModel constructor(
     )
     val managers: StateFlow<List<OperationsManager>> = _managers.asStateFlow()
 
-    val availableLocations = listOf(
-        "Main Sports Arena",
-        "City Ground",
-        "LR Bande Concept",
-        "S18 SPORTS ARENA"
-    )
+    val availableLocations: List<String> = emptyList()
 
     fun saveManager(
         editingId: String?,

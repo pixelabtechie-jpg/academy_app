@@ -68,12 +68,15 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -97,6 +100,7 @@ import androidx.lifecycle.viewModelScope
 import com.academymanager.core.ui.components.AcademySportIcon
 import com.academymanager.core.ui.components.EmptyState
 import com.academymanager.core.ui.components.GlassCard
+import com.academymanager.core.ui.components.GlassPullToRefreshBox
 import com.academymanager.core.ui.components.GlassPalette
 import com.academymanager.core.ui.components.LightGlassBackdrop
 import com.academymanager.core.ui.components.WalletPaymentIcon
@@ -144,6 +148,11 @@ class CoachManagementViewModel constructor(
         loadCoaches()
     }
 
+    fun refresh() {
+        _uiState.update { it.copy(isLoading = true) }
+        loadCoaches()
+    }
+
     private fun loadCoaches() {
         viewModelScope.launch {
             val profile = getCurrentUserProfileUseCase().firstOrNull()
@@ -169,34 +178,75 @@ class CoachManagementViewModel constructor(
         _uiState.update { it.copy(searchQuery = q) }
     }
 
-    fun addCoach(name: String, phone: String) {
+    fun addCoach(
+        name: String,
+        phone: String,
+        email: String = "",
+        password: String = "",
+        title: String = "",
+        gender: String = "",
+        sports: String = ""
+    ) {
         if (name.isBlank() || phone.isBlank()) return
         viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true) }
             val newCoach = Coach(
                 id = "",
                 academyId = academyId,
                 name = name.trim(),
                 phone = phone.trim(),
                 batchIds = emptyList(),
-                salary = 0.0
+                salary = 0.0,
+                email = email.trim(),
+                password = password.trim(),
+                title = title.trim(),
+                gender = gender.trim(),
+                sports = sports.trim()
             )
-            coachRepository.addCoach(newCoach)
-            _uiState.update { it.copy(statusMessage = "$name added as coach") }
+            coachRepository.addCoach(newCoach).fold(
+                onSuccess = {
+                    _uiState.update { it.copy(isLoading = false, statusMessage = "$name added as coach") }
+                },
+                onFailure = { e ->
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            statusMessage = e.message ?: "Failed to add coach"
+                        )
+                    }
+                }
+            )
         }
     }
 
     fun updateCoach(coach: Coach) {
         viewModelScope.launch {
-            coachRepository.updateCoach(coach)
-            _uiState.update { it.copy(statusMessage = "${coach.name} updated") }
+            coachRepository.updateCoach(coach).fold(
+                onSuccess = {
+                    _uiState.update { it.copy(statusMessage = "${coach.name} updated") }
+                },
+                onFailure = { e ->
+                    _uiState.update { it.copy(statusMessage = e.message ?: "Failed to update coach") }
+                }
+            )
         }
     }
 
     fun removeCoach(coach: Coach) {
         viewModelScope.launch {
-            coachRepository.deleteCoach(academyId, coach.id)
-            _uiState.update { it.copy(statusMessage = "${coach.name} removed") }
+            coachRepository.deleteCoach(academyId, coach.id).fold(
+                onSuccess = {
+                    _uiState.update { it.copy(statusMessage = "${coach.name} removed") }
+                },
+                onFailure = { e ->
+                    _uiState.update { it.copy(statusMessage = e.message ?: "Failed to remove coach") }
+                }
+            )
         }
+    }
+
+    fun clearStatusMessage() {
+        _uiState.update { it.copy(statusMessage = null) }
     }
 }
 
@@ -219,6 +269,13 @@ fun ManageCoachesScreen(
     var menuSheetCoach by remember { mutableStateOf<Coach?>(null) }
     var editSheetCoach by remember { mutableStateOf<Coach?>(null) }
     var dialogInfo by remember { mutableStateOf<Pair<String, String>?>(null) }
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(state.statusMessage) {
+        val msg = state.statusMessage ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(msg)
+        viewModel.clearStatusMessage()
+    }
 
     dialogInfo?.let { (title, msg) ->
         AlertDialog(
@@ -234,7 +291,8 @@ fun ManageCoachesScreen(
         )
     }
 
-    LightGlassBackdrop {
+    Box(modifier = Modifier.fillMaxSize()) {
+        LightGlassBackdrop {
         AnimatedContent(
             targetState = subScreen,
             transitionSpec = {
@@ -248,6 +306,7 @@ fun ManageCoachesScreen(
                     CoachListContent(
                         state = state,
                         onBack = onBack,
+                        onRefresh = viewModel::refresh,
                         onSearchQueryChange = viewModel::onSearchQueryChange,
                         onInviteClick = {
                             dialogInfo = "Invite Coach" to "Share your academy code so coaches can sign in via the Coach / Owner tab."
@@ -306,6 +365,13 @@ fun ManageCoachesScreen(
                 }
             }
         }
+        }
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 16.dp)
+        )
     }
 
     // Add New Coach Bottom Sheet
@@ -317,8 +383,8 @@ fun ManageCoachesScreen(
         ) {
             AddCoachSheetContent(
                 onDismiss = { showAddSheet = false },
-                onAddCoach = { name, phone ->
-                    viewModel.addCoach(name, phone)
+                onAddCoach = { name, phone, email, password, title, gender, sports ->
+                    viewModel.addCoach(name, phone, email, password, title, gender, sports)
                     showAddSheet = false
                 }
             )
@@ -388,6 +454,7 @@ fun ManageCoachesScreen(
 private fun CoachListContent(
     state: ManageCoachesUiState,
     onBack: () -> Unit,
+    onRefresh: () -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onInviteClick: () -> Unit,
     onAddClick: () -> Unit,
@@ -515,26 +582,37 @@ private fun CoachListContent(
             )
         )
 
-        if (state.filteredCoaches.isEmpty()) {
-            EmptyState(
-                icon = "🧢",
-                title = "No coaches yet",
-                subtitle = "Tap + Add above to onboard your first coach."
-            )
-        } else {
-            LazyColumn(
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                items(state.filteredCoaches, key = { it.id }) { coach ->
-                    CoachGlassCard(
-                        coach = coach,
-                        onCardClick = { onCardClick(coach) },
-                        onMoreClick = { onMoreClick(coach) },
-                        onEdit = { onEditClick(coach) },
-                        onPermissions = { onPermissionsClick(coach) },
-                        onDeactivate = { onRemoveClick(coach) }
-                    )
+        GlassPullToRefreshBox(
+            isRefreshing = state.isLoading,
+            onRefresh = onRefresh,
+            modifier = Modifier.weight(1f).fillMaxWidth()
+        ) {
+            if (state.filteredCoaches.isEmpty()) {
+                LazyColumn(modifier = Modifier.fillMaxSize()) {
+                    item {
+                        EmptyState(
+                            icon = "🧢",
+                            title = "No coaches yet",
+                            subtitle = "Tap + Add above to onboard your first coach."
+                        )
+                    }
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(state.filteredCoaches, key = { it.id }) { coach ->
+                        CoachGlassCard(
+                            coach = coach,
+                            onCardClick = { onCardClick(coach) },
+                            onMoreClick = { onMoreClick(coach) },
+                            onEdit = { onEditClick(coach) },
+                            onPermissions = { onPermissionsClick(coach) },
+                            onDeactivate = { onRemoveClick(coach) }
+                        )
+                    }
                 }
             }
         }
@@ -1439,7 +1517,7 @@ private fun EditCoachSheetContent(
 
         Text("Locations Assigned", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = GlassPalette.DarkMuted)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("All locations", "Main Sports Arena", "City Ground").forEach { loc ->
+            listOf("All locations").forEach { loc ->
                 val selected = selectedLocation == loc
                 Box(
                     modifier = Modifier
@@ -1721,7 +1799,15 @@ private fun ManageRow(
 @Composable
 private fun AddCoachSheetContent(
     onDismiss: () -> Unit,
-    onAddCoach: (name: String, phone: String) -> Unit
+    onAddCoach: (
+        name: String,
+        phone: String,
+        email: String,
+        password: String,
+        title: String,
+        gender: String,
+        sports: String
+    ) -> Unit
 ) {
     var name by remember { mutableStateOf("") }
     var title by remember { mutableStateOf("") }
@@ -1850,7 +1936,7 @@ private fun AddCoachSheetContent(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            listOf("All locations", "Main Sports Arena", "City Ground").forEach { loc ->
+            listOf("All locations").forEach { loc ->
                 val selected = selectedLocation == loc
                 Box(
                     modifier = Modifier
@@ -1880,7 +1966,17 @@ private fun AddCoachSheetContent(
         Spacer(modifier = Modifier.height(6.dp))
 
         Button(
-            onClick = { onAddCoach(name, phone) },
+            onClick = {
+                onAddCoach(
+                    name,
+                    phone,
+                    email,
+                    password,
+                    title,
+                    gender,
+                    selectedSports.joinToString(", ")
+                )
+            },
             enabled = name.isNotBlank() && phone.length >= 10,
             shape = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.buttonColors(

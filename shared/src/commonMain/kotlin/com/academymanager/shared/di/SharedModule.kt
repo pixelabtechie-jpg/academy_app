@@ -1,5 +1,6 @@
 package com.academymanager.shared.di
 
+import com.academymanager.data.di.commonDataModule
 import com.academymanager.data.di.platformDataModule
 import com.academymanager.domain.usecase.GetCurrentUserProfileUseCase
 import com.academymanager.domain.usecase.GetDashboardStatsUseCase
@@ -51,5 +52,5 @@ val sharedModule = module {
 
 fun initKoin(appDeclaration: KoinAppDeclaration = {}) = startKoin {
     appDeclaration()
-    modules(platformDataModule(), sharedModule)
+    modules(commonDataModule, platformDataModule(), sharedModule)
 }

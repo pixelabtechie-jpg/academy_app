@@ -15,6 +15,7 @@ import com.academymanager.domain.repository.BatchRepository
 import com.academymanager.domain.repository.CoachRepository
 import com.academymanager.domain.repository.FeeRepository
 import com.academymanager.domain.repository.NotificationRepository
+import com.academymanager.domain.repository.OperationsRepository
 import com.academymanager.domain.usecase.DashboardStats
 import com.academymanager.domain.usecase.GetCurrentUserProfileUseCase
 import com.academymanager.domain.usecase.GetDashboardStatsUseCase
@@ -25,6 +26,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
@@ -50,6 +52,7 @@ data class DashboardActivity(
 
 data class DashboardUiState(
     val isLoading: Boolean = true,
+    val isRefreshing: Boolean = false,
     val errorMessage: String? = null,
     val userRole: UserRole = UserRole.OWNER,
     val academyId: String = DEFAULT_ACADEMY_ID,
@@ -62,7 +65,7 @@ data class DashboardUiState(
     val recentActivities: List<DashboardActivity> = emptyList(),
     val unreadNotificationCount: Int = 0,
     val coaches: List<Coach> = emptyList(),
-    val locations: List<String> = listOf("All", "Main Sports Arena", "City Ground"),
+    val locations: List<String> = listOf("All"),
     val selectedLocation: String = "All",
     val isCheckedIn: Boolean = false,
     val checkInTime: String? = null,
@@ -90,7 +93,8 @@ class DashboardViewModel constructor(
     private val feeRepository: FeeRepository,
     private val notificationRepository: NotificationRepository,
     private val coachRepository: CoachRepository,
-    private val authRepository: AuthRepository
+    private val authRepository: AuthRepository,
+    private val operationsRepository: OperationsRepository
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(DashboardUiState())
@@ -129,7 +133,7 @@ class DashboardViewModel constructor(
 
     fun refresh() {
         _uiState.value = _uiState.value.copy(
-            isLoading = true,
+            isRefreshing = true,
             errorMessage = null,
             greeting = DashboardUiState.computeTimeGreeting()
         )
@@ -173,7 +177,12 @@ class DashboardViewModel constructor(
                     else -> feeRepository.getFeeInvoices(academyId)
                 }
 
-                combine(
+                val locationsFlow = flow {
+                    val items = operationsRepository.getCollectionItems(academyId, "locations").getOrDefault(emptyList())
+                    emit(items.mapNotNull { (it["name"] as? String)?.trim()?.takeIf(String::isNotBlank) }.distinct())
+                }
+
+                val coreFlow = combine(
                     getDashboardStatsUseCase(academyId),
                     batchesFlow,
                     feesFlow,
@@ -188,6 +197,13 @@ class DashboardViewModel constructor(
                         notifications = notifications,
                         coaches = coaches
                     )
+                }
+
+                combine(coreFlow, locationsFlow) { state, branchNames ->
+                    val resolvedLocations = branchNames.ifEmpty {
+                        state.locations.filter { it != "All" }
+                    }
+                    state.copy(locations = listOf("All") + resolvedLocations)
                 }
             }
             .onEach { newState ->
@@ -219,12 +235,11 @@ class DashboardViewModel constructor(
         val pendingDuesAmount = pendingInvoices.sumOf { it.amount }
         val todayBatches = filterTodayBatches(batches)
         val activities = buildRecentActivities(notifications, invoices)
-        val derivedLocations = listOf("All") + batches.map { it.courtId.ifBlank { "Main Arena" } }.distinct().ifEmpty {
-            listOf("Main Sports Arena", "City Ground")
-        }
+        val derivedLocations = listOf("All") + batches.map { it.courtId }.filter { it.isNotBlank() }.distinct()
 
         return _uiState.value.copy(
             isLoading = false,
+            isRefreshing = false,
             errorMessage = null,
             userRole = profile.role,
             academyId = profile.academyId,

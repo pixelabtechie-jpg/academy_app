@@ -22,6 +22,7 @@ import kotlinx.coroutines.launch
 
 data class StudentListUiState(
     val isLoading: Boolean = true,
+    val isRefreshing: Boolean = false,
     val students: List<Student> = emptyList(),
     val filteredStudents: List<Student> = emptyList(),
     val batches: List<Batch> = emptyList(),
@@ -51,6 +52,7 @@ data class AddEditStudentUiState(
     val phone: String = "",
     val dob: String = "",
     val emergencyContact: String = "",
+    val residentialAddress: String = "",
     val photoUrl: String = "",
     val selectedBatchIds: Set<String> = emptySet(),
     val availableBatches: List<Batch> = emptyList(),
@@ -103,21 +105,25 @@ class StudentViewModel constructor(
 
     fun refreshStudents() {
         viewModelScope.launch {
+            _listState.update { it.copy(isRefreshing = true) }
             val academyId = ensureAcademyId()
             observeBatches(academyId)
-            observeStudents(academyId)
+            observeStudents(academyId, isRefresh = true)
         }
     }
 
-    private fun observeStudents(academyId: String) {
+    private fun observeStudents(academyId: String, isRefresh: Boolean = false) {
         studentsJob?.cancel()
         studentsJob = viewModelScope.launch {
-            _listState.update { it.copy(isLoading = true, error = null) }
+            if (!isRefresh) {
+                _listState.update { it.copy(isLoading = true, error = null) }
+            }
             studentRepository.getStudents(academyId)
                 .catch { e ->
                     _listState.update {
                         it.copy(
                             isLoading = false,
+                            isRefreshing = false,
                             error = e.localizedMessage ?: "Failed to load students"
                         )
                     }
@@ -127,6 +133,7 @@ class StudentViewModel constructor(
                         val sorted = students.sortedBy { it.name.lowercase() }
                         state.copy(
                             isLoading = false,
+                            isRefreshing = false,
                             students = sorted,
                             filteredStudents = filterStudents(
                                 students = sorted,
@@ -320,6 +327,7 @@ class StudentViewModel constructor(
                             phone = student.phone,
                             dob = student.dob,
                             emergencyContact = student.emergencyContact,
+                            residentialAddress = student.residentialAddress,
                             photoUrl = student.photoUrl,
                             selectedBatchIds = student.batchIds.toSet(),
                             availableBatches = _listState.value.batches,
@@ -353,6 +361,10 @@ class StudentViewModel constructor(
 
     fun onEmergencyContactChange(value: String) {
         _formState.update { it.copy(emergencyContact = value, error = null) }
+    }
+
+    fun onResidentialAddressChange(value: String) {
+        _formState.update { it.copy(residentialAddress = value, error = null) }
     }
 
     fun onPhotoUrlChange(value: String) {
@@ -403,6 +415,7 @@ class StudentViewModel constructor(
                 photoUrl = current.photoUrl.trim(),
                 batchIds = current.selectedBatchIds.toList(),
                 emergencyContact = current.emergencyContact.trim(),
+                residentialAddress = current.residentialAddress.trim(),
                 joinDate = current.existingJoinDate ?: currentTimeMillis()
             )
 

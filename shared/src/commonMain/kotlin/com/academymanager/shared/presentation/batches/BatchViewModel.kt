@@ -23,6 +23,7 @@ import kotlinx.datetime.DayOfWeek
 
 data class BatchListUiState(
     val isLoading: Boolean = true,
+    val isRefreshing: Boolean = false,
     val batches: List<Batch> = emptyList(),
     val coaches: Map<String, Coach> = emptyMap(),
     val studentCountsByBatch: Map<String, Int> = emptyMap(),
@@ -129,12 +130,22 @@ class BatchViewModel constructor(
         }
     }
 
-    fun loadBatches() {
+    fun refresh() {
+        _listState.update { it.copy(isRefreshing = true, error = null) }
+        loadBatches(isRefresh = true)
+    }
+
+    fun loadBatches(isRefresh: Boolean = false) {
         val academyId = currentAcademyId
-        if (academyId.isBlank()) return
+        if (academyId.isBlank()) {
+            _listState.update { it.copy(isRefreshing = false) }
+            return
+        }
 
         viewModelScope.launch {
-            _listState.update { it.copy(isLoading = true, error = null) }
+            if (!isRefresh) {
+                _listState.update { it.copy(isLoading = true, error = null) }
+            }
             try {
                 val batches = batchRepository.getBatches(academyId)
                     .catch { emit(emptyList()) }
@@ -158,6 +169,7 @@ class BatchViewModel constructor(
                 _listState.update {
                     it.copy(
                         isLoading = false,
+                        isRefreshing = false,
                         batches = batches,
                         coaches = coachesList.associateBy { coach -> coach.id },
                         studentCountsByBatch = countsMap,
@@ -169,6 +181,7 @@ class BatchViewModel constructor(
                 _listState.update {
                     it.copy(
                         isLoading = false,
+                        isRefreshing = false,
                         error = e.localizedMessage ?: "Failed to load batches"
                     )
                 }

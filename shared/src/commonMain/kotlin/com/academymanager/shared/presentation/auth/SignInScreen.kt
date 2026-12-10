@@ -631,23 +631,26 @@ fun SignInScreen(
                         Text("Send OTP", fontWeight = FontWeight.Bold)
                     }
                 }
-                Spacer(modifier = Modifier.height(8.dp))
-                TextButton(
-                    onClick = {
-                        showOtpSheet = false
-                        val role = when (selectedTab) {
-                            LoginRoleTab.COACH_OWNER -> UserRole.OWNER
-                            LoginRoleTab.STUDENT, LoginRoleTab.PARENT -> UserRole.PARENT
-                        }
-                        onAuthSuccess(role)
-                    },
-                    modifier = Modifier.align(Alignment.CenterHorizontally)
-                ) {
-                    Text(
-                        text = "Dev Login (Skip OTP)",
-                        color = GlassPalette.DarkMuted,
-                        style = MaterialTheme.typography.labelMedium
-                    )
+                if (selectedTab != LoginRoleTab.COACH_OWNER) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    TextButton(
+                        onClick = {
+                            showOtpSheet = false
+                            val role = when (selectedTab) {
+                                LoginRoleTab.STUDENT -> UserRole.STUDENT
+                                LoginRoleTab.PARENT -> UserRole.PARENT
+                                LoginRoleTab.COACH_OWNER -> UserRole.OWNER
+                            }
+                            onAuthSuccess(role)
+                        },
+                        modifier = Modifier.align(Alignment.CenterHorizontally)
+                    ) {
+                        Text(
+                            text = "Dev Login (Skip OTP)",
+                            color = GlassPalette.DarkMuted,
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                    }
                 }
             }
         }

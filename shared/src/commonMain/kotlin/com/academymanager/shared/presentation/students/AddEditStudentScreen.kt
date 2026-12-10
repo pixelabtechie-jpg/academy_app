@@ -29,6 +29,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Phone
@@ -309,6 +310,25 @@ fun AddEditStudentScreen(
                                 },
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                                shape = RoundedCornerShape(14.dp),
+                                colors = studentGlassFieldColors(),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            OutlinedTextField(
+                                value = state.residentialAddress,
+                                onValueChange = viewModel::onResidentialAddressChange,
+                                label = { Text("Residential Address") },
+                                placeholder = { Text("Street, area, city") },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.LocationOn,
+                                        contentDescription = null,
+                                        tint = GlassPalette.ElectricBlue
+                                    )
+                                },
+                                maxLines = 2,
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                                 shape = RoundedCornerShape(14.dp),
                                 colors = studentGlassFieldColors(),
                                 modifier = Modifier.fillMaxWidth()

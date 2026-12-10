@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import org.koin.compose.viewmodel.koinViewModel
 import com.academymanager.core.ui.components.AcademyTopBar
 import com.academymanager.core.ui.components.EmptyState
+import com.academymanager.core.ui.components.GlassPullToRefreshBox
 import com.academymanager.core.ui.components.ErrorScreen
 import com.academymanager.core.ui.components.LoadingScreen
 import com.academymanager.core.ui.components.StatusBadge
@@ -168,20 +169,26 @@ fun NotificationCenterScreen(
                 }
 
                 else -> {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    GlassPullToRefreshBox(
+                        isRefreshing = uiState.isLoading,
+                        onRefresh = { viewModel.refresh() },
+                        modifier = Modifier.fillMaxSize()
                     ) {
-                        items(
-                            items = uiState.filteredNotifications,
-                            key = { it.id.ifBlank { "${it.title}_${it.timestamp}" } }
-                        ) { notification ->
-                            NotificationCard(
-                                notification = notification,
-                                canDelete = uiState.userRole == UserRole.OWNER,
-                                onDeleteClick = { pendingDeleteNotification = notification }
-                            )
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            items(
+                                items = uiState.filteredNotifications,
+                                key = { it.id.ifBlank { "${it.title}_${it.timestamp}" } }
+                            ) { notification ->
+                                NotificationCard(
+                                    notification = notification,
+                                    canDelete = uiState.userRole == UserRole.OWNER,
+                                    onDeleteClick = { pendingDeleteNotification = notification }
+                                )
+                            }
                         }
                     }
                 }

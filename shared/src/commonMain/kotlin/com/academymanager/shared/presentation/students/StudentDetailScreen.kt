@@ -732,7 +732,7 @@ private fun StudentDetailContent(
                         )
                         InfoTile(
                             label = "LOCATION",
-                            value = "Main Sports Arena",
+                            value = "-",
                             tint = GlassPalette.OrangeTint,
                             iconTint = Color(0xFFEA580C),
                             modifier = Modifier.weight(1f)

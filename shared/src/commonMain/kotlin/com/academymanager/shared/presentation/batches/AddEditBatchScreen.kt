@@ -341,7 +341,7 @@ fun AddEditBatchScreen(
                     ) {
                         SectionLabel("LOCATION & TIMING")
 
-                        val presetLocations = listOf("Main Sports Arena", "City Ground", "Court 1", "Court 2")
+                        val presetLocations = emptyList<String>()
                         ExposedDropdownMenuBox(
                             expanded = locationExpanded,
                             onExpandedChange = { locationExpanded = !locationExpanded }

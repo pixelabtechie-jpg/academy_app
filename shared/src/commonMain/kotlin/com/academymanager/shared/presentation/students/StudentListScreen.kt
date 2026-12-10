@@ -64,6 +64,7 @@ import com.academymanager.core.ui.components.AcademyTopBar
 import com.academymanager.core.ui.components.EmptyState
 import com.academymanager.core.ui.components.ErrorScreen
 import com.academymanager.core.ui.components.GlassCard
+import com.academymanager.core.ui.components.GlassPullToRefreshBox
 import com.academymanager.core.ui.components.GlassPalette
 import com.academymanager.core.ui.components.LoadingScreen
 import com.academymanager.core.common.toFormattedDate
@@ -279,24 +280,31 @@ fun StudentListScreen(
                 }
                 else -> {
                     val filteredStudents = remember(state.filteredStudents) { state.filteredStudents }
-                    LazyColumn(
-                        contentPadding = PaddingValues(
-                            start = 20.dp,
-                            end = 20.dp,
-                            top = 6.dp,
-                            bottom = 96.dp
-                        ),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    GlassPullToRefreshBox(
+                        isRefreshing = state.isRefreshing,
+                        onRefresh = { viewModel.refreshStudents() },
+                        modifier = Modifier.weight(1f).fillMaxWidth()
                     ) {
-                        items(filteredStudents, key = { it.id }) { student ->
-                            val enrolledBatches = remember(student.batchIds, state.batches) {
-                                state.batches.filter { it.id in student.batchIds }
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(
+                                start = 20.dp,
+                                end = 20.dp,
+                                top = 6.dp,
+                                bottom = 96.dp
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            items(filteredStudents, key = { it.id }) { student ->
+                                val enrolledBatches = remember(student.batchIds, state.batches) {
+                                    state.batches.filter { it.id in student.batchIds }
+                                }
+                                StudentListItemCard(
+                                    student = student,
+                                    enrolledBatches = enrolledBatches,
+                                    onClick = { onStudentClick(student.id) }
+                                )
                             }
-                            StudentListItemCard(
-                                student = student,
-                                enrolledBatches = enrolledBatches,
-                                onClick = { onStudentClick(student.id) }
-                            )
                         }
                     }
                 }

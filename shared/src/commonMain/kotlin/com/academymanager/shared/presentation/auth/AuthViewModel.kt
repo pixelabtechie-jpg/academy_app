@@ -102,14 +102,11 @@ class AuthViewModel constructor(
             LoginRoleTab.PARENT -> UserRole.PARENT
         }
 
-        // Dev/demo bypass with PIN 123456 (or parent default password = phone number in demo mode)
-        if (trimmedPass == DEV_BYPASS_PIN || (tab == LoginRoleTab.PARENT && trimmedPass == trimmedId)) {
+        // Dev/demo login for Student & Parent tabs only
+        if (tab != LoginRoleTab.COACH_OWNER &&
+            (trimmedPass == DEV_BYPASS_PIN || (tab == LoginRoleTab.PARENT && trimmedPass == trimmedId))
+        ) {
             _uiState.value = AuthUiState.Success(targetRole)
-            return
-        }
-
-        if (!trimmedId.contains("@")) {
-            _uiState.value = AuthUiState.Error("Invalid credentials. Use OTP login or enter dev PIN 123456.")
             return
         }
 

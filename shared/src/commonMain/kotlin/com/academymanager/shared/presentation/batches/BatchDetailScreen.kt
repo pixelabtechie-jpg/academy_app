@@ -532,7 +532,7 @@ private fun BatchDetailsTabContent(
                         }
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = batch.courtId.ifBlank { "Main Sports Arena" },
+                            text = batch.courtId.ifBlank { "No location" },
                             fontWeight = FontWeight.Bold,
                             fontSize = 14.sp,
                             color = GlassPalette.ObsidianBlack

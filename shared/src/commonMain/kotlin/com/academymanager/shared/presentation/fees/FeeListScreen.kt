@@ -67,6 +67,7 @@ import com.academymanager.core.ui.components.EmptyState
 import com.academymanager.core.ui.components.ErrorScreen
 import com.academymanager.core.ui.components.GlassCard
 import com.academymanager.core.ui.components.GlassPalette
+import com.academymanager.core.ui.components.GlassPullToRefreshBox
 import com.academymanager.core.ui.components.LoadingScreen
 import com.academymanager.core.ui.components.glassTextFieldColors
 import com.academymanager.core.common.toFormattedDate
@@ -83,6 +84,7 @@ fun FeeListScreen(
     viewModel: FeeViewModel = koinViewModel()
 ) {
     val uiState by viewModel.listUiState.collectAsState()
+    val isRefreshing by viewModel.isRefreshing.collectAsState()
     var showCreateDialog by remember { mutableStateOf(false) }
 
     Scaffold(
@@ -131,6 +133,8 @@ fun FeeListScreen(
                 is FeeListUiState.Success -> {
                     FeeListContent(
                         state = state,
+                        isRefreshing = isRefreshing,
+                        onRefresh = viewModel::refresh,
                         onFilterSelected = viewModel::onFilterSelected,
                         onSearchQueryChanged = viewModel::onSearchQueryChanged,
                         onInvoiceClick = onInvoiceClick,
@@ -157,6 +161,8 @@ fun FeeListScreen(
 @Composable
 private fun FeeListContent(
     state: FeeListUiState.Success,
+    isRefreshing: Boolean,
+    onRefresh: () -> Unit,
     onFilterSelected: (FeeStatus?) -> Unit,
     onSearchQueryChanged: (String) -> Unit,
     onInvoiceClick: (String) -> Unit,
@@ -327,38 +333,48 @@ private fun FeeListContent(
             )
         )
 
-        if (state.filteredInvoices.isEmpty()) {
-            EmptyState(
-                icon = "🧾",
-                title = "No fee invoices",
-                subtitle = if (state.selectedFilter != null || state.searchQuery.isNotBlank()) {
-                    "Try clearing your search or status filter."
-                } else {
-                    "Fee invoices will appear here once created."
+        GlassPullToRefreshBox(
+            isRefreshing = isRefreshing,
+            onRefresh = onRefresh,
+            modifier = Modifier.weight(1f).fillMaxWidth()
+        ) {
+            if (state.filteredInvoices.isEmpty()) {
+                LazyColumn(modifier = Modifier.fillMaxSize()) {
+                    item {
+                        EmptyState(
+                            icon = "🧾",
+                            title = "No fee invoices",
+                            subtitle = if (state.selectedFilter != null || state.searchQuery.isNotBlank()) {
+                                "Try clearing your search or status filter."
+                            } else {
+                                "Fee invoices will appear here once created."
+                            }
+                        )
+                    }
                 }
-            )
-        } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    start = 20.dp,
-                    end = 20.dp,
-                    top = 2.dp,
-                    bottom = 96.dp
-                ),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                items(
-                    items = state.filteredInvoices,
-                    key = { it.id }
-                ) { invoice ->
-                    val studentName = state.studentsMap[invoice.studentId]?.name
-                        ?: "Student (${invoice.studentId.take(6)})"
-                    FeeGlassInvoiceCard(
-                        invoice = invoice,
-                        studentName = studentName,
-                        onClick = { onInvoiceClick(invoice.id) }
-                    )
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        start = 20.dp,
+                        end = 20.dp,
+                        top = 2.dp,
+                        bottom = 96.dp
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(
+                        items = state.filteredInvoices,
+                        key = { it.id }
+                    ) { invoice ->
+                        val studentName = state.studentsMap[invoice.studentId]?.name
+                            ?: "Student (${invoice.studentId.take(6)})"
+                        FeeGlassInvoiceCard(
+                            invoice = invoice,
+                            studentName = studentName,
+                            onClick = { onInvoiceClick(invoice.id) }
+                        )
+                    }
                 }
             }
         }

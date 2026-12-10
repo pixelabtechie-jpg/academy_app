@@ -61,9 +61,11 @@ import org.koin.compose.viewmodel.koinViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.academymanager.core.ui.components.GlassCard
+import com.academymanager.core.ui.components.GlassPullToRefreshBox
 import com.academymanager.core.ui.components.GlassPalette
 import com.academymanager.core.ui.components.LightGlassBackdrop
 import com.academymanager.core.ui.components.glassTextFieldColors
+import com.academymanager.core.common.currentTimeMillis
 import com.academymanager.core.common.randomUuid
 import com.academymanager.domain.repository.OperationsRepository
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -89,29 +91,54 @@ class LocationViewModel constructor(
     private val operationsRepository: OperationsRepository
 ) : ViewModel() {
 
-    private val _locations = MutableStateFlow(
-        listOf(
-            AcademyLocation(
-                id = "loc_1",
-                name = "Main Sports Arena",
-                city = "Bengaluru",
-                address = "20/4, 4th Cross Rd, RT Nagar, Bengaluru 560032",
-                phone = "9876543210",
-                geofenceRadiusMeters = 200,
-                batchCount = 2
-            ),
-            AcademyLocation(
-                id = "loc_2",
-                name = "City Ground",
-                city = "Bengaluru",
-                address = "55, Indiranagar Sports Complex, Bengaluru 560038",
-                phone = "9876543211",
-                geofenceRadiusMeters = 200,
-                batchCount = 2
-            )
-        )
-    )
+    private val _locations = MutableStateFlow<List<AcademyLocation>>(emptyList())
     val locations: StateFlow<List<AcademyLocation>> = _locations.asStateFlow()
+
+    private val _isLoading = MutableStateFlow(true)
+    val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
+
+    private val _errorMessage = MutableStateFlow<String?>(null)
+    val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
+
+    init {
+        refresh()
+    }
+
+    fun refresh() {
+        loadLocations()
+    }
+
+    private fun loadLocations() {
+        viewModelScope.launch {
+            _isLoading.value = true
+            _errorMessage.value = null
+            operationsRepository.getCollectionItems("default_academy", "locations").fold(
+                onSuccess = { items ->
+                    val mapped = items.mapNotNull { m ->
+                        val name = (m["name"] as? String)?.trim().orEmpty()
+                        if (name.isBlank()) return@mapNotNull null
+                        AcademyLocation(
+                            id = (m["id"] as? String).orEmpty().ifBlank { randomUuid() },
+                            name = name,
+                            city = (m["city"] as? String).orEmpty(),
+                            address = (m["address"] as? String).orEmpty(),
+                            phone = (m["phone"] as? String).orEmpty(),
+                            latitude = m["latitude"]?.toString().orEmpty(),
+                            longitude = m["longitude"]?.toString().orEmpty(),
+                            geofenceRadiusMeters = (m["geofenceRadiusMeters"] as? Number)?.toInt() ?: 200,
+                            isActive = ((m["status"] as? String)?.uppercase() != "INACTIVE")
+                        )
+                    }
+                    _locations.value = mapped
+                    _isLoading.value = false
+                },
+                onFailure = { e ->
+                    _errorMessage.value = e.message ?: "Failed to load locations"
+                    _isLoading.value = false
+                }
+            )
+        }
+    }
 
     fun addLocation(
         name: String,
@@ -123,40 +150,48 @@ class LocationViewModel constructor(
         radius: Int
     ) {
         if (name.isBlank()) return
-        val newLoc = AcademyLocation(
-            id = randomUuid(),
-            name = name.trim(),
-            city = city.trim().ifBlank { "Bengaluru" },
-            address = address.trim(),
-            phone = phone.trim(),
-            latitude = latitude.trim(),
-            longitude = longitude.trim(),
-            geofenceRadiusMeters = radius
-        )
-        _locations.update { listOf(newLoc) + it }
+        val trimmedName = name.trim()
+        val codePrefix = trimmedName.uppercase().replace(Regex("[^A-Z0-9]"), "").take(6).ifBlank { "BR" }
+        val code = "$codePrefix-${currentTimeMillis() % 1000}"
+        val payload = buildMap<String, Any> {
+            put("name", trimmedName)
+            put("code", code)
+            if (city.isNotBlank()) put("city", city.trim())
+            if (address.isNotBlank()) put("address", address.trim())
+            if (phone.isNotBlank()) put("phone", phone.trim())
+            latitude.trim().toDoubleOrNull()?.let { put("latitude", it) }
+            longitude.trim().toDoubleOrNull()?.let { put("longitude", it) }
+            put("geofenceRadiusMeters", radius)
+        }
         viewModelScope.launch {
-            operationsRepository.updateCollectionItem(
-                "default_academy",
-                "locations",
-                newLoc.id,
-                mapOf(
-                    "id" to newLoc.id,
-                    "name" to newLoc.name,
-                    "city" to newLoc.city,
-                    "address" to newLoc.address,
-                    "phone" to newLoc.phone,
-                    "latitude" to newLoc.latitude,
-                    "longitude" to newLoc.longitude,
-                    "geofenceRadiusMeters" to newLoc.geofenceRadiusMeters,
-                    "isActive" to newLoc.isActive
-                )
+            _isLoading.value = true
+            _errorMessage.value = null
+            operationsRepository.addCollectionItem("default_academy", "locations", payload).fold(
+                onSuccess = { loadLocations() },
+                onFailure = { e ->
+                    _errorMessage.value = e.message ?: "Failed to add location"
+                    _isLoading.value = false
+                }
             )
         }
     }
 
     fun toggleActive(id: String) {
+        val current = _locations.value.firstOrNull { it.id == id } ?: return
+        val nextActive = !current.isActive
         _locations.update { list ->
-            list.map { if (it.id == id) it.copy(isActive = !it.isActive) else it }
+            list.map { if (it.id == id) it.copy(isActive = nextActive) else it }
+        }
+        viewModelScope.launch {
+            operationsRepository.updateCollectionItem(
+                "default_academy",
+                "locations",
+                id,
+                mapOf(
+                    "name" to current.name,
+                    "status" to if (nextActive) "ACTIVE" else "INACTIVE"
+                )
+            )
         }
     }
 
@@ -190,23 +225,25 @@ class LocationViewModel constructor(
             }
         }
         updatedLoc?.let { loc ->
+            val payload = buildMap<String, Any> {
+                put("name", loc.name)
+                if (loc.city.isNotBlank()) put("city", loc.city)
+                if (loc.address.isNotBlank()) put("address", loc.address)
+                if (loc.phone.isNotBlank()) put("phone", loc.phone)
+                loc.latitude.toDoubleOrNull()?.let { put("latitude", it) }
+                loc.longitude.toDoubleOrNull()?.let { put("longitude", it) }
+                put("geofenceRadiusMeters", loc.geofenceRadiusMeters)
+                put("status", if (loc.isActive) "ACTIVE" else "INACTIVE")
+            }
             viewModelScope.launch {
                 operationsRepository.updateCollectionItem(
                     "default_academy",
                     "locations",
                     loc.id,
-                    mapOf(
-                        "id" to loc.id,
-                        "name" to loc.name,
-                        "city" to loc.city,
-                        "address" to loc.address,
-                        "phone" to loc.phone,
-                        "latitude" to loc.latitude,
-                        "longitude" to loc.longitude,
-                        "geofenceRadiusMeters" to loc.geofenceRadiusMeters,
-                        "isActive" to loc.isActive
-                    )
-                )
+                    payload
+                ).onFailure { e ->
+                    _errorMessage.value = e.message ?: "Failed to update location"
+                }
             }
         }
     }
@@ -224,6 +261,8 @@ fun LocationsScreen(
     viewModel: LocationViewModel = koinViewModel()
 ) {
     val locations by viewModel.locations.collectAsState()
+    val isLoading by viewModel.isLoading.collectAsState()
+    val errorMessage by viewModel.errorMessage.collectAsState()
     var showAddSheet by remember { mutableStateOf(openAddDirectly) }
     var editingLocation by remember { mutableStateOf<AcademyLocation?>(null) }
 
@@ -288,18 +327,79 @@ fun LocationsScreen(
                 }
             }
 
-            LazyColumn(
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+            GlassPullToRefreshBox(
+                isRefreshing = isLoading,
+                onRefresh = { viewModel.refresh() },
+                modifier = Modifier.weight(1f).fillMaxWidth()
             ) {
-                items(locations, key = { it.id }) { loc ->
-                    LocationGlassCard(
-                        location = loc,
-                        onEdit = { editingLocation = loc },
-                        onToggleActive = { viewModel.toggleActive(loc.id) },
-                        onDelete = { viewModel.deleteLocation(loc.id) }
-                    )
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                if (isLoading && locations.isEmpty()) {
+                    item {
+                        GlassCard(modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                text = "Loading training venues...",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = GlassPalette.DarkMuted,
+                                modifier = Modifier.padding(16.dp)
+                            )
+                        }
+                    }
+                } else if (errorMessage != null && locations.isEmpty()) {
+                    item {
+                        GlassCard(modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                text = errorMessage ?: "Unable to load locations",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.padding(16.dp)
+                            )
+                        }
+                    }
+                } else if (locations.isEmpty()) {
+                    item {
+                        GlassCard(modifier = Modifier.fillMaxWidth()) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.LocationOn,
+                                    contentDescription = null,
+                                    tint = GlassPalette.ElectricBlue,
+                                    modifier = Modifier.size(36.dp)
+                                )
+                                Text(
+                                    text = "No locations added yet",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = GlassPalette.ObsidianBlack
+                                )
+                                Text(
+                                    text = "Tap + Add above to add your first training venue or center.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = GlassPalette.DarkMuted
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    items(locations, key = { it.id }) { loc ->
+                        LocationGlassCard(
+                            location = loc,
+                            onEdit = { editingLocation = loc },
+                            onToggleActive = { viewModel.toggleActive(loc.id) },
+                            onDelete = { viewModel.deleteLocation(loc.id) }
+                        )
+                    }
                 }
+            }
             }
         }
     }

@@ -2,7 +2,6 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.compose.compiler)
-    alias(libs.plugins.google.services)
 }
 
 android {
@@ -66,10 +65,6 @@ dependencies {
 
     // Koin Android
     implementation(libs.koin.android)
-
-    // Firebase Messaging (used by AcademyFirebaseMessagingService)
-    implementation(platform(libs.firebase.bom))
-    implementation(libs.firebase.messaging.ktx)
 
     // Compose BOM (testing & tooling)
     implementation(platform(libs.compose.bom))

@@ -275,7 +275,7 @@ private fun MyAttendanceCheckInTab(
                             )
                             Text(
                                 text = if (insideGeofence) {
-                                    checkedInTime?.let { "Checked in at $it" } ?: "Ready to check in at Main Sports Arena"
+                                    checkedInTime?.let { "Checked in at $it" } ?: "Ready to check in"
                                 } else {
                                     "Move closer to a branch location, then tap the GPS refresh above."
                                 },
@@ -389,7 +389,7 @@ private fun HistoryStat(value: String, label: String, color: Color) {
 
 @Composable
 private fun MyAttendanceAllStaffTab(modifier: Modifier = Modifier) {
-    val locations = remember { listOf("All Locations", "S18 SPORTS ARENA", "LR Bande Concept", "Main Sports Arena") }
+    val locations = remember { listOf("All Locations") }
     var selectedLoc by remember { mutableStateOf("All Locations") }
     val todayLabel = remember { currentTimeMillis().toFormattedDate("EEE, MMM d") }
 

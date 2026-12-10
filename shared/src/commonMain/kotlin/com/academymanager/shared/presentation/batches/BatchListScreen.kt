@@ -63,6 +63,7 @@ import com.academymanager.core.ui.components.AcademyTopBar
 import com.academymanager.core.ui.components.EmptyState
 import com.academymanager.core.ui.components.ErrorScreen
 import com.academymanager.core.ui.components.GlassCard
+import com.academymanager.core.ui.components.GlassPullToRefreshBox
 import com.academymanager.core.ui.components.GlassPalette
 import com.academymanager.core.ui.components.LoadingScreen
 import com.academymanager.domain.model.Batch
@@ -322,30 +323,36 @@ fun BatchListScreen(
                     )
                 }
                 else -> {
-                    LazyColumn(
-                        modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(
-                            start = 20.dp,
-                            end = 20.dp,
-                            top = 6.dp,
-                            bottom = 96.dp
-                        ),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    GlassPullToRefreshBox(
+                        isRefreshing = state.isRefreshing,
+                        onRefresh = { viewModel.refresh() },
+                        modifier = Modifier.weight(1f).fillMaxWidth()
                     ) {
-                        items(displayedBatches, key = { it.id }) { batch ->
-                            val coachName = state.coaches[batch.coachId]?.name
-                            val enrolledCount = state.studentCountsByBatch[batch.id] ?: 0
-                            BatchGlassListCard(
-                                batch = batch,
-                                coachName = coachName,
-                                enrolledCount = enrolledCount,
-                                onClick = { onBatchClick(batch.id) },
-                                onEdit = { onEditBatch(batch.id) },
-                                onDelete = { batchToDelete = batch },
-                                onAttendance = { onMarkAttendance(batch.id) },
-                                onEnquiry = { onAddEnquiry(batch.id) },
-                                onAddStudent = { onAddStudentForBatch(batch.id) }
-                            )
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(
+                                start = 20.dp,
+                                end = 20.dp,
+                                top = 6.dp,
+                                bottom = 96.dp
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            items(displayedBatches, key = { it.id }) { batch ->
+                                val coachName = state.coaches[batch.coachId]?.name
+                                val enrolledCount = state.studentCountsByBatch[batch.id] ?: 0
+                                BatchGlassListCard(
+                                    batch = batch,
+                                    coachName = coachName,
+                                    enrolledCount = enrolledCount,
+                                    onClick = { onBatchClick(batch.id) },
+                                    onEdit = { onEditBatch(batch.id) },
+                                    onDelete = { batchToDelete = batch },
+                                    onAttendance = { onMarkAttendance(batch.id) },
+                                    onEnquiry = { onAddEnquiry(batch.id) },
+                                    onAddStudent = { onAddStudentForBatch(batch.id) }
+                                )
+                            }
                         }
                     }
                 }

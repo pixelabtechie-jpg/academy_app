@@ -11,5 +11,6 @@ data class Student(
     val photoUrl: String = "",
     val batchIds: List<String> = emptyList(),
     val emergencyContact: String = "",
+    val residentialAddress: String = "",
     val joinDate: Long = currentTimeMillis()
 )

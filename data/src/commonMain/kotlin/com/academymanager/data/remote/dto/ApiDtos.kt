@@ -1,0 +1,266 @@
+package com.academymanager.data.remote.dto
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class ApiResponse<T>(
+    val success: Boolean = false,
+    val message: String? = null,
+    val data: T? = null
+)
+
+@Serializable
+data class PagedResponse<T>(
+    val items: List<T> = emptyList(),
+    val page: Int = 0,
+    val size: Int = 0,
+    val totalElements: Long = 0,
+    val totalPages: Int = 0
+)
+
+@Serializable
+data class LoginRequestDto(
+    val identifier: String? = null,
+    val email: String? = null,
+    val password: String
+)
+
+@Serializable
+data class UserResponseDto(
+    val id: String = "",
+    val fullName: String? = null,
+    val username: String? = null,
+    val email: String? = null,
+    val phone: String? = null,
+    val role: String? = null,
+    val primaryRole: String? = null,
+    val academyId: String? = null,
+    val academyName: String? = null,
+    val academyLogoUrl: String? = null
+)
+
+@Serializable
+data class LoginResponseDto(
+    val accessToken: String = "",
+    val expiresInSeconds: Long = 0,
+    val user: UserResponseDto = UserResponseDto()
+)
+
+@Serializable
+data class StudentDto(
+    val id: String = "",
+    val academyId: String? = null,
+    val subAcademyId: String? = null,
+    val admissionNumber: String? = null,
+    val fullName: String = "",
+    val phone: String? = null,
+    val dateOfBirth: String? = null,
+    val status: String? = null,
+    val monthlyFee: Double? = null,
+    val joiningDate: String? = null,
+    val parentPhone: String? = null,
+    val residentialAddress: String? = null,
+    val batchNames: List<String>? = null
+)
+
+@Serializable
+data class CreateStudentDto(
+    val subAcademyId: String,
+    val admissionNumber: String,
+    val fullName: String,
+    val phone: String? = null,
+    val dateOfBirth: String? = null,
+    val parentPhone: String? = null,
+    val residentialAddress: String? = null,
+    val batchIds: List<String> = emptyList()
+)
+
+@Serializable
+data class BatchDto(
+    val id: String = "",
+    val academyId: String? = null,
+    val name: String = "",
+    val code: String? = null,
+    val courseId: String? = null,
+    val sport: String? = null,
+    val coachId: String? = null,
+    val subAcademyId: String? = null,
+    val capacity: Int? = null,
+    val defaultFee: Double? = null,
+    val startTime: String? = null,
+    val endTime: String? = null,
+    val daysOfWeek: String? = null
+)
+
+@Serializable
+data class CreateBatchDto(
+    val subAcademyId: String,
+    val courseId: String,
+    val code: String,
+    val name: String,
+    val sport: String? = null,
+    val coachId: String? = null,
+    val capacity: Int = 20,
+    val defaultFee: Double = 0.0,
+    val startTime: String = "09:00",
+    val endTime: String = "10:00",
+    val daysOfWeek: String? = null
+)
+
+@Serializable
+data class AttendanceDto(
+    val id: String = "",
+    val batchId: String = "",
+    val studentId: String = "",
+    val attendanceDate: String = "",
+    val status: String = "ABSENT"
+)
+
+@Serializable
+data class BatchRosterStudentDto(
+    val studentId: String = "",
+    val admissionNumber: String? = null,
+    val fullName: String? = null,
+    val attendanceId: String? = null,
+    val status: String? = null,
+    val remarks: String? = null
+)
+
+@Serializable
+data class BatchAttendanceSheetDto(
+    val batchId: String = "",
+    val batchName: String? = null,
+    val subAcademyId: String? = null,
+    val attendanceDate: String? = null,
+    val students: List<BatchRosterStudentDto> = emptyList()
+)
+
+@Serializable
+data class StudentAttendanceHistoryDto(
+    val studentId: String = "",
+    val studentName: String? = null,
+    val records: List<AttendanceDto> = emptyList()
+)
+
+@Serializable
+data class MarkAttendanceItemDto(
+    val studentId: String,
+    val status: String,
+    val remarks: String? = null
+)
+
+@Serializable
+data class MarkAttendanceRequestDto(
+    val subAcademyId: String? = null,
+    val batchId: String,
+    val attendanceDate: String,
+    val items: List<MarkAttendanceItemDto>,
+    val allowUpdate: Boolean = true
+)
+
+@Serializable
+data class FeeDto(
+    val id: String = "",
+    val academyId: String? = null,
+    val subAcademyId: String? = null,
+    val studentId: String = "",
+    val title: String? = null,
+    val amount: Double = 0.0,
+    val dueDate: String? = null,
+    val status: String = "PENDING",
+    val paidAt: String? = null
+)
+
+@Serializable
+data class CreateFeeDto(
+    val subAcademyId: String,
+    val studentId: String,
+    val title: String = "Monthly Fee",
+    val amount: Double,
+    val dueDate: String
+)
+
+@Serializable
+data class UpdateFeeDto(
+    val title: String = "Monthly Fee",
+    val amount: Double,
+    val dueDate: String,
+    val status: String? = null,
+    val notes: String? = null
+)
+
+@Serializable
+data class RecordPaymentDto(
+    val amountPaid: Double,
+    val paymentMethod: String = "CASH",
+    val referenceNo: String? = null,
+    val notes: String? = null
+)
+
+@Serializable
+data class CoachDto(
+    val id: String = "",
+    val academyId: String? = null,
+    val subAcademyId: String? = null,
+    val fullName: String = "",
+    val phone: String? = null,
+    val email: String? = null,
+    val sports: String? = null,
+    val title: String? = null,
+    val gender: String? = null,
+    val assignedBatchNames: List<String>? = null,
+    val specialization: String? = null
+)
+
+@Serializable
+data class CreateCoachDto(
+    val subAcademyId: String,
+    val fullName: String,
+    val phone: String? = null,
+    val email: String? = null,
+    val password: String? = null,
+    val title: String? = null,
+    val gender: String? = null,
+    val sports: String? = null,
+    val specialization: String? = null,
+    val status: String? = "ACTIVE"
+)
+
+@Serializable
+data class BranchDto(
+    val id: String = "",
+    val academyId: String? = null,
+    val name: String = "",
+    val code: String? = null
+)
+
+@Serializable
+data class CourseDto(
+    val id: String = "",
+    val academyId: String? = null,
+    val name: String = "",
+    val code: String? = null
+)
+
+@Serializable
+data class CreateCourseDto(
+    val name: String,
+    val code: String
+)
+
+@Serializable
+data class NotificationDto(
+    val id: String = "",
+    val academyId: String? = null,
+    val title: String = "",
+    val message: String = "",
+    val audience: String? = null,
+    val createdAt: String? = null
+)
+
+@Serializable
+data class CreateNotificationDto(
+    val title: String,
+    val message: String,
+    val audience: String = "ALL"
+)

@@ -85,6 +85,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.material3.rememberModalBottomSheetState
+import com.academymanager.core.ui.components.GlassPullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -344,6 +345,7 @@ fun DashboardScreen(
                                 )
                                 else -> ModernHomeContent(
                                     uiState = uiState,
+                                    onRefresh = { viewModel.refresh() },
                                     onSelectLocation = { viewModel.selectLocation(it) },
                                     onHideChecklist = { viewModel.hideSetupChecklist() },
                                     onToggleCheckIn = { viewModel.toggleCheckIn() },
@@ -527,6 +529,7 @@ private fun PersistentShellTopBar(
 private fun ModernHomeContent(
     uiState: DashboardUiState,
     modifier: Modifier = Modifier,
+    onRefresh: () -> Unit,
     onSelectLocation: (String) -> Unit,
     onHideChecklist: () -> Unit,
     onToggleCheckIn: () -> Unit,
@@ -553,11 +556,16 @@ private fun ModernHomeContent(
         UserRole.STUDENT -> "Student"
     }
 
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = 6.dp, bottom = 96.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+    GlassPullToRefreshBox(
+        isRefreshing = uiState.isRefreshing,
+        onRefresh = onRefresh,
+        modifier = modifier.fillMaxSize()
     ) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(top = 6.dp, bottom = 96.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
         // 1. Editorial Greeting Row
         item {
             Row(
@@ -685,7 +693,7 @@ private fun ModernHomeContent(
                         }
                         item {
                             HeroMiniMetric(
-                                value = (uiState.locations.size - 1).coerceAtLeast(1).toString(),
+                                value = (uiState.locations.size - 1).coerceAtLeast(0).toString(),
                                 label = "Locations",
                                 onClick = onNavigateToLocations,
                                 modifier = Modifier.width(96.dp)
@@ -884,9 +892,7 @@ private fun ModernHomeContent(
         // 7. My Attendance (Venue Check-In Cards — max 3)
         item {
             val venues = remember(uiState.locations) {
-                uiState.locations.filter { it != "All Locations" }.ifEmpty {
-                    listOf("Main Sports Arena", "City Ground", "LR Bande Concept")
-                }.take(3)
+                uiState.locations.filter { it != "All" && it != "All Locations" }.take(3)
             }
             val checkInTimes = remember { mutableStateMapOf<String, String>() }
             val checkOutTimes = remember { mutableStateMapOf<String, String>() }
@@ -1158,6 +1164,7 @@ private fun ModernHomeContent(
                 }
             }
         }
+    }
     }
 }
 
