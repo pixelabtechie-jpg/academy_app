@@ -2,6 +2,7 @@ package com.academymanager.data.remote
 
 import android.content.Context
 import android.os.Build
+import com.academymanager.data.BuildConfig
 
 actual class TokenStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("academy_auth_prefs", Context.MODE_PRIVATE)
@@ -43,5 +44,5 @@ actual fun defaultApiBaseUrl(): String {
         Build.MANUFACTURER.contains("Genymotion") ||
         (Build.BRAND.startsWith("generic") && Build.DEVICE.startsWith("generic")) ||
         Build.PRODUCT == "google_sdk"
-    return if (isEmulator) "http://10.0.2.2:8083" else "http://127.0.0.1:8083"
+    return if (isEmulator) "http://10.0.2.2:8083" else BuildConfig.API_BASE_URL
 }

@@ -212,7 +212,7 @@ class DashboardViewModel constructor(
             .catch { throwable ->
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
-                    errorMessage = throwable.localizedMessage ?: "Failed to load dashboard data."
+                    errorMessage = throwable.message ?: "Failed to load dashboard data."
                 )
             }
             .launchIn(viewModelScope)

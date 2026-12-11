@@ -148,7 +148,7 @@ class AttendanceViewModel constructor(
                 _markingState.update {
                     it.copy(
                         isLoading = false,
-                        error = batchResult.exceptionOrNull()?.localizedMessage ?: "Failed to load batch details."
+                        error = batchResult.exceptionOrNull()?.message ?: "Failed to load batch details."
                     )
                 }
                 return@launch
@@ -164,7 +164,7 @@ class AttendanceViewModel constructor(
                     _markingState.update {
                         it.copy(
                             isLoading = false,
-                            error = e.localizedMessage ?: "Failed to load students."
+                            error = e.message ?: "Failed to load students."
                         )
                     }
                 }
@@ -279,7 +279,7 @@ class AttendanceViewModel constructor(
                 _markingState.update {
                     it.copy(
                         isSaving = false,
-                        error = result.exceptionOrNull()?.localizedMessage ?: "Failed to save attendance."
+                        error = result.exceptionOrNull()?.message ?: "Failed to save attendance."
                     )
                 }
             }
@@ -317,7 +317,7 @@ class AttendanceViewModel constructor(
                     _historyState.update {
                         it.copy(
                             isLoading = false,
-                            error = e.localizedMessage ?: "Failed to load attendance history."
+                            error = e.message ?: "Failed to load attendance history."
                         )
                     }
                 }

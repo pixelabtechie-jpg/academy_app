@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.datetime.DayOfWeek
+import kotlinx.datetime.isoDayNumber
 
 data class BatchListUiState(
     val isLoading: Boolean = true,
@@ -111,7 +112,7 @@ class BatchViewModel constructor(
                     _listState.update {
                         it.copy(
                             isLoading = false,
-                            error = e.localizedMessage ?: "Failed to load user profile"
+                            error = e.message ?: "Failed to load user profile"
                         )
                     }
                 }
@@ -182,7 +183,7 @@ class BatchViewModel constructor(
                     it.copy(
                         isLoading = false,
                         isRefreshing = false,
-                        error = e.localizedMessage ?: "Failed to load batches"
+                        error = e.message ?: "Failed to load batches"
                     )
                 }
             }
@@ -240,7 +241,7 @@ class BatchViewModel constructor(
                 _detailState.update {
                     it.copy(
                         isLoading = false,
-                        error = e.localizedMessage ?: "Failed to load batch details"
+                        error = e.message ?: "Failed to load batch details"
                     )
                 }
             }
@@ -261,7 +262,7 @@ class BatchViewModel constructor(
                 }
                 .onFailure { e ->
                     _detailState.update {
-                        it.copy(actionMessage = e.localizedMessage ?: "Failed to enroll student")
+                        it.copy(actionMessage = e.message ?: "Failed to enroll student")
                     }
                 }
         }
@@ -282,7 +283,7 @@ class BatchViewModel constructor(
                 }
                 .onFailure { e ->
                     _detailState.update {
-                        it.copy(actionMessage = e.localizedMessage ?: "Failed to remove student")
+                        it.copy(actionMessage = e.message ?: "Failed to remove student")
                     }
                 }
         }
@@ -303,7 +304,7 @@ class BatchViewModel constructor(
                     _detailState.update {
                         it.copy(
                             isDeleting = false,
-                            actionMessage = e.localizedMessage ?: "Failed to delete batch"
+                            actionMessage = e.message ?: "Failed to delete batch"
                         )
                     }
                 }
@@ -358,7 +359,7 @@ class BatchViewModel constructor(
                         _formState.update {
                             it.copy(
                                 isLoading = false,
-                                error = e.localizedMessage ?: "Failed to load batch"
+                                error = e.message ?: "Failed to load batch"
                             )
                         }
                     }
@@ -387,7 +388,7 @@ class BatchViewModel constructor(
             val updated = if (state.selectedDays.contains(day)) {
                 state.selectedDays - day
             } else {
-                (state.selectedDays + day).sortedBy { it.value }
+                (state.selectedDays + day).sortedBy { it.isoDayNumber }
             }
             state.copy(selectedDays = updated, validationError = null)
         }
@@ -471,7 +472,7 @@ class BatchViewModel constructor(
                 _formState.update {
                     it.copy(
                         isSaving = false,
-                        error = e.localizedMessage ?: "Failed to save batch"
+                        error = e.message ?: "Failed to save batch"
                     )
                 }
             }

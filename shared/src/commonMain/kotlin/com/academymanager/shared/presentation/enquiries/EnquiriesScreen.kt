@@ -2,6 +2,7 @@ package com.academymanager.shared.presentation.enquiries
 
 import com.academymanager.core.common.currentTimeMillis
 import com.academymanager.core.common.toFormattedDate
+import kotlinx.datetime.Instant
 import com.academymanager.domain.repository.OperationsRepository
 import com.academymanager.shared.platform.rememberPlatformNavigator
 import androidx.compose.animation.AnimatedVisibility
@@ -51,6 +52,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -111,80 +113,123 @@ class EnquiriesListViewModel constructor(
     private val operationsRepository: OperationsRepository
 ) : ViewModel() {
 
-    private val _enquiries = MutableStateFlow(
-        listOf(
-            EnquiryItem(
-                id = "enq_1",
-                name = "Mohammed",
-                phone = "9663302237",
-                email = "mohammed@example.com",
-                sport = "Cricket",
-                batchName = "LR Bande Concept",
-                dateLabel = "Aug 11, 2026",
-                monthGroup = "August 2026",
-                status = EnquiryStatus.NEW,
-                followUpNotes = emptyList()
-            )
-        )
-    )
+    private val _enquiries = MutableStateFlow<List<EnquiryItem>>(emptyList())
     val enquiries: StateFlow<List<EnquiryItem>> = _enquiries.asStateFlow()
 
+    private val _message = MutableStateFlow<String?>(null)
+    val message: StateFlow<String?> = _message.asStateFlow()
+
     private var academyId = "default_academy"
+
+    /** Server copies, so a PUT can send the full record (PUT requires fullName and phone). */
+    private val records = mutableMapOf<String, Map<String, Any?>>()
 
     init {
         viewModelScope.launch {
             val profile = getCurrentUserProfileUseCase().firstOrNull()
             academyId = profile?.academyId?.takeIf { it.isNotBlank() } ?: "default_academy"
-            try {
-                val remoteDocs = operationsRepository.getCollectionItems(academyId, "enquiries").getOrNull().orEmpty()
-                if (remoteDocs.isNotEmpty()) {
-                    val remote = remoteDocs.map { doc ->
-                        val millis = (doc["enquiryDateMillis"] as? Number)?.toLong() ?: currentTimeMillis()
-                        val st = doc["status"] as? String ?: "NEW"
-                        val note = doc["notes"] as? String
-                        EnquiryItem(
-                            id = doc["id"] as? String ?: "",
-                            name = (doc["name"] as? String).orEmpty().ifBlank { "Enquiry" },
-                            phone = (doc["phone"] as? String).orEmpty(),
-                            email = (doc["email"] as? String).orEmpty(),
-                            sport = (doc["sport"] as? String).orEmpty().ifBlank { "Cricket" },
-                            batchName = (doc["batchName"] as? String).orEmpty(),
-                            dateLabel = millis.toFormattedDate("MMM dd, yyyy"),
-                            monthGroup = millis.toFormattedDate("MMMM yyyy"),
-                            status = EnquiryStatus.entries.firstOrNull { it.name.equals(st, true) }
-                                ?: EnquiryStatus.NEW,
-                            followUpNotes = listOfNotNull(note?.takeIf { it.isNotBlank() })
-                        )
-                    }
-                    _enquiries.value = remote
+            load()
+        }
+    }
+
+    fun refresh() {
+        viewModelScope.launch { load() }
+    }
+
+    fun clearMessage() {
+        _message.value = null
+    }
+
+    private suspend fun load() {
+        operationsRepository.getCollectionItems(academyId, "enquiries")
+            .onSuccess { docs ->
+                records.clear()
+                _enquiries.value = docs.mapNotNull { doc ->
+                    val id = (doc["id"] as? String)?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    records[id] = doc
+                    doc.toEnquiryItem(id)
                 }
-            } catch (_: Exception) {
             }
+            .onFailure { e -> _message.value = e.message ?: "Failed to load enquiries" }
+    }
+
+    private fun Map<String, Any?>.toEnquiryItem(id: String): EnquiryItem {
+        val millis = parseIsoMillis(this["createdAt"] as? String) ?: currentTimeMillis()
+        val notes = (this["notes"] as? String).orEmpty()
+        val noteLines = notes.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        val batchName = noteLines.firstOrNull { it.startsWith("Batch: ") }?.removePrefix("Batch: ").orEmpty()
+        val st = this["status"] as? String ?: "NEW"
+        return EnquiryItem(
+            id = id,
+            name = (this["fullName"] as? String).orEmpty().ifBlank { "Enquiry" },
+            phone = (this["phone"] as? String).orEmpty(),
+            email = (this["email"] as? String).orEmpty(),
+            sport = (this["sport"] as? String).orEmpty().ifBlank { "Cricket" },
+            batchName = batchName,
+            dateLabel = millis.toFormattedDate("MMM dd, yyyy"),
+            monthGroup = millis.toFormattedDate("MMMM yyyy"),
+            status = EnquiryStatus.entries.firstOrNull { it.name.equals(st, true) } ?: EnquiryStatus.NEW,
+            followUpNotes = noteLines.filterNot { it.startsWith("Batch: ") || it.startsWith("Enquiry date: ") }
+        )
+    }
+
+    private fun parseIsoMillis(raw: String?): Long? =
+        raw?.let { runCatching { Instant.parse(it).toEpochMilliseconds() }.getOrNull() }
+
+    /** Full EnquiryRequest built from the server copy with [changes] applied. */
+    private fun fullPayload(id: String, changes: Map<String, Any>): Map<String, Any>? {
+        val doc = records[id] ?: return null
+        return buildMap {
+            listOf("subAcademyId", "fullName", "phone", "email", "sport", "status", "source", "notes").forEach { key ->
+                (doc[key] as? String)?.takeIf { it.isNotBlank() }?.let { put(key, it) }
+            }
+            putAll(changes)
+        }
+    }
+
+    private fun save(id: String, changes: Map<String, Any>, rollback: List<EnquiryItem>, failText: String) {
+        val payload = fullPayload(id, changes) ?: return
+        viewModelScope.launch {
+            operationsRepository.updateCollectionItem(academyId, "enquiries", id, payload)
+                .onSuccess { records[id] = records[id].orEmpty() + changes }
+                .onFailure { e ->
+                    _enquiries.value = rollback
+                    _message.value = e.message ?: failText
+                }
         }
     }
 
     fun addFollowUpNote(enquiryId: String, note: String) {
         if (note.isBlank()) return
+        val before = _enquiries.value
         _enquiries.update { list ->
             list.map {
                 if (it.id == enquiryId) it.copy(followUpNotes = it.followUpNotes + note.trim()) else it
             }
         }
+        val existingNotes = (records[enquiryId]?.get("notes") as? String).orEmpty()
+        val notes = listOf(existingNotes, note.trim()).filter { it.isNotBlank() }.joinToString("\n")
+        save(enquiryId, mapOf("notes" to notes), before, "Failed to save note")
     }
 
     fun updateStatus(enquiryId: String, status: EnquiryStatus) {
+        val before = _enquiries.value
         _enquiries.update { list ->
             list.map { if (it.id == enquiryId) it.copy(status = status) else it }
         }
-        viewModelScope.launch {
-            operationsRepository.updateCollectionItem(academyId, "enquiries", enquiryId, mapOf("status" to status.name))
-        }
+        save(enquiryId, mapOf("status" to status.name), before, "Failed to update status")
     }
 
     fun deleteEnquiry(enquiryId: String) {
+        val before = _enquiries.value
         _enquiries.update { list -> list.filterNot { it.id == enquiryId } }
         viewModelScope.launch {
             operationsRepository.deleteCollectionItem(academyId, "enquiries", enquiryId)
+                .onSuccess { records.remove(enquiryId) }
+                .onFailure { e ->
+                    _enquiries.value = before
+                    _message.value = e.message ?: "Failed to delete enquiry"
+                }
         }
     }
 }
@@ -197,12 +242,21 @@ fun EnquiriesScreen(
     viewModel: EnquiriesListViewModel = koinViewModel()
 ) {
     val enquiries by viewModel.enquiries.collectAsState()
+    val message by viewModel.message.collectAsState()
     var searchQuery by remember { mutableStateOf("") }
     var expandedId by remember { mutableStateOf<String?>(null) }
     var enquiryToDelete by remember { mutableStateOf<EnquiryItem?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val platformNavigator = rememberPlatformNavigator()
+
+    LaunchedEffect(Unit) { viewModel.refresh() }
+    LaunchedEffect(message) {
+        message?.let {
+            snackbarHostState.showSnackbar(it)
+            viewModel.clearMessage()
+        }
+    }
 
     val filtered = remember(enquiries, searchQuery) {
         if (searchQuery.isBlank()) enquiries

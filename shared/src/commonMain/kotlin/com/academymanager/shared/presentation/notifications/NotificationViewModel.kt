@@ -67,7 +67,7 @@ class NotificationViewModel constructor(
                     _uiState.update {
                         it.copy(
                             isLoading = false,
-                            error = e.localizedMessage ?: "Failed to load user profile"
+                            error = e.message ?: "Failed to load user profile"
                         )
                     }
                 }
@@ -109,7 +109,7 @@ class NotificationViewModel constructor(
                     _uiState.update {
                         it.copy(
                             isLoading = false,
-                            error = e.localizedMessage ?: "Failed to load notifications"
+                            error = e.message ?: "Failed to load notifications"
                         )
                     }
                 }
@@ -169,7 +169,7 @@ class NotificationViewModel constructor(
                     _uiState.update {
                         it.copy(
                             isSending = false,
-                            error = e.localizedMessage ?: "Failed to send notification"
+                            error = e.message ?: "Failed to send notification"
                         )
                     }
                 }
@@ -192,7 +192,7 @@ class NotificationViewModel constructor(
                 }
                 .onFailure { e ->
                     _uiState.update {
-                        it.copy(error = e.localizedMessage ?: "Failed to delete notification")
+                        it.copy(error = e.message ?: "Failed to delete notification")
                     }
                 }
         }

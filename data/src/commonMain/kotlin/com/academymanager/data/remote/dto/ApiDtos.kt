@@ -46,33 +46,75 @@ data class LoginResponseDto(
     val user: UserResponseDto = UserResponseDto()
 )
 
+/** Mirrors backend `StudentDtos.StudentResponse`. */
 @Serializable
 data class StudentDto(
     val id: String = "",
     val academyId: String? = null,
     val subAcademyId: String? = null,
+    val branchName: String? = null,
+    val userId: String? = null,
+    val parentUserId: String? = null,
+    val studentUsername: String? = null,
+    val parentUsername: String? = null,
     val admissionNumber: String? = null,
     val fullName: String = "",
+    val email: String? = null,
     val phone: String? = null,
     val dateOfBirth: String? = null,
     val status: String? = null,
+    val gender: String? = null,
     val monthlyFee: Double? = null,
+    val nextFeeDueDate: String? = null,
     val joiningDate: String? = null,
-    val parentPhone: String? = null,
+    val bloodGroup: String? = null,
     val residentialAddress: String? = null,
-    val batchNames: List<String>? = null
+    val medicalInfo: String? = null,
+    val additionalInfo: String? = null,
+    val parentName: String? = null,
+    val parentPhone: String? = null,
+    val parentEmail: String? = null,
+    val enrolledAt: String? = null,
+    val createdAt: String? = null,
+    val batchNames: List<String>? = null,
+    val pendingFeeAmount: Double? = null,
+    val generatedCredentials: GeneratedCredentialsDto? = null
 )
 
 @Serializable
-data class CreateStudentDto(
+data class GeneratedCredentialsDto(
+    val studentUsername: String? = null,
+    val studentTemporaryPassword: String? = null,
+    val parentUsername: String? = null,
+    val parentTemporaryPassword: String? = null
+)
+
+/**
+ * Mirrors backend `StudentDtos.StudentUpsertRequest` (POST and PUT /api/v1/students).
+ * PUT overwrites every profile field with what is sent, so updates must send the full record.
+ * `batchIds = null` leaves batch enrollments untouched; a list replaces them.
+ */
+@Serializable
+data class StudentUpsertDto(
     val subAcademyId: String,
     val admissionNumber: String,
     val fullName: String,
+    val email: String? = null,
     val phone: String? = null,
     val dateOfBirth: String? = null,
-    val parentPhone: String? = null,
+    val status: String? = null,
+    val gender: String? = null,
+    val monthlyFee: Double? = null,
+    val nextFeeDueDate: String? = null,
+    val joiningDate: String? = null,
+    val bloodGroup: String? = null,
     val residentialAddress: String? = null,
-    val batchIds: List<String> = emptyList()
+    val medicalInfo: String? = null,
+    val additionalInfo: String? = null,
+    val parentName: String? = null,
+    val parentPhone: String? = null,
+    val parentEmail: String? = null,
+    val batchIds: List<String>? = null
 )
 
 @Serializable
@@ -89,9 +131,13 @@ data class BatchDto(
     val defaultFee: Double? = null,
     val startTime: String? = null,
     val endTime: String? = null,
-    val daysOfWeek: String? = null
+    val daysOfWeek: String? = null,
+    val startDate: String? = null,
+    val endDate: String? = null,
+    val status: String? = null
 )
 
+/** PUT /batches/{id} sets startDate/endDate to whatever is sent (null clears them). */
 @Serializable
 data class CreateBatchDto(
     val subAcademyId: String,
@@ -104,7 +150,10 @@ data class CreateBatchDto(
     val defaultFee: Double = 0.0,
     val startTime: String = "09:00",
     val endTime: String = "10:00",
-    val daysOfWeek: String? = null
+    val daysOfWeek: String? = null,
+    val startDate: String? = null,
+    val endDate: String? = null,
+    val status: String? = null
 )
 
 @Serializable
@@ -209,7 +258,10 @@ data class CoachDto(
     val title: String? = null,
     val gender: String? = null,
     val assignedBatchNames: List<String>? = null,
-    val specialization: String? = null
+    val specialization: String? = null,
+    val status: String? = null,
+    val dateOfBirth: String? = null,
+    val joiningDate: String? = null
 )
 
 @Serializable
@@ -223,7 +275,10 @@ data class CreateCoachDto(
     val gender: String? = null,
     val sports: String? = null,
     val specialization: String? = null,
-    val status: String? = "ACTIVE"
+    val status: String? = "ACTIVE",
+    /** PUT /coaches/{id} sets dateOfBirth to whatever is sent (null clears it). */
+    val dateOfBirth: String? = null,
+    val joiningDate: String? = null
 )
 
 @Serializable

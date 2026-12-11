@@ -43,6 +43,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -106,6 +107,10 @@ class LocationViewModel constructor(
 
     fun refresh() {
         loadLocations()
+    }
+
+    fun clearMessage() {
+        _errorMessage.value = null
     }
 
     private fun loadLocations() {
@@ -187,12 +192,24 @@ class LocationViewModel constructor(
                 "default_academy",
                 "locations",
                 id,
-                mapOf(
-                    "name" to current.name,
-                    "status" to if (nextActive) "ACTIVE" else "INACTIVE"
-                )
-            )
+                current.copy(isActive = nextActive).toPayload()
+            ).onFailure { e ->
+                _errorMessage.value = e.message ?: "Failed to update location"
+                _locations.update { list -> list.map { if (it.id == id) current else it } }
+            }
         }
+    }
+
+    // PUT /sub-academies/{id} replaces the branch, so always send every field.
+    private fun AcademyLocation.toPayload(): Map<String, Any> = buildMap {
+        put("name", name)
+        if (city.isNotBlank()) put("city", city)
+        if (address.isNotBlank()) put("address", address)
+        if (phone.isNotBlank()) put("phone", phone)
+        latitude.toDoubleOrNull()?.let { put("latitude", it) }
+        longitude.toDoubleOrNull()?.let { put("longitude", it) }
+        put("geofenceRadiusMeters", geofenceRadiusMeters)
+        put("status", if (isActive) "ACTIVE" else "INACTIVE")
     }
 
     fun updateLocation(
@@ -225,16 +242,7 @@ class LocationViewModel constructor(
             }
         }
         updatedLoc?.let { loc ->
-            val payload = buildMap<String, Any> {
-                put("name", loc.name)
-                if (loc.city.isNotBlank()) put("city", loc.city)
-                if (loc.address.isNotBlank()) put("address", loc.address)
-                if (loc.phone.isNotBlank()) put("phone", loc.phone)
-                loc.latitude.toDoubleOrNull()?.let { put("latitude", it) }
-                loc.longitude.toDoubleOrNull()?.let { put("longitude", it) }
-                put("geofenceRadiusMeters", loc.geofenceRadiusMeters)
-                put("status", if (loc.isActive) "ACTIVE" else "INACTIVE")
-            }
+            val payload = loc.toPayload()
             viewModelScope.launch {
                 operationsRepository.updateCollectionItem(
                     "default_academy",
@@ -248,8 +256,18 @@ class LocationViewModel constructor(
         }
     }
 
+    /**
+     * The backend has no DELETE for branches (sub-academies), so "delete" deactivates the branch.
+     * It stays in the list marked inactive and can be re-activated.
+     */
     fun deleteLocation(id: String) {
-        _locations.update { list -> list.filterNot { it.id == id } }
+        val current = _locations.value.firstOrNull { it.id == id } ?: return
+        if (!current.isActive) {
+            _errorMessage.value = "Branches can't be deleted on the server; this one is already inactive"
+            return
+        }
+        toggleActive(id)
+        _errorMessage.value = "Branches can't be deleted on the server, so this one was deactivated"
     }
 }
 
@@ -390,6 +408,26 @@ fun LocationsScreen(
                         }
                     }
                 } else {
+                    errorMessage?.let { message ->
+                        item(key = "location_message") {
+                            GlassCard(modifier = Modifier.fillMaxWidth()) {
+                                Row(
+                                    modifier = Modifier.padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = message,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = GlassPalette.ObsidianBlack,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    TextButton(onClick = { viewModel.clearMessage() }) {
+                                        Text("OK", color = GlassPalette.ElectricBlue, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+                    }
                     items(locations, key = { it.id }) { loc ->
                         LocationGlassCard(
                             location = loc,

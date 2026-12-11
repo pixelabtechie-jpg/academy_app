@@ -54,6 +54,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -117,102 +118,167 @@ data class AcademyUpdateItem(
     val dateLabel: String = "03/12/2026"
 )
 
+/**
+ * Academy updates are stored as backend notifications (/api/v1/notifications).
+ * The backend has no edit endpoint, so an edit publishes the new version and then deletes the old one.
+ * Draft/archived status and the sharing/comments/popup toggles have no backend field and stay on this device.
+ */
 class AcademyUpdatesViewModel constructor(
     private val getCurrentUserProfileUseCase: GetCurrentUserProfileUseCase,
     private val operationsRepository: OperationsRepository
 ) : ViewModel() {
 
-    private val _updates = MutableStateFlow(
-        listOf(
-            AcademyUpdateItem(
-                id = "upd_1",
-                type = "Announcement",
-                title = "Happy birthday",
-                description = "BLUES CRICKET ACADEMY wishes you a wonderful birthday!",
-                status = UpdatePostStatus.PUBLISHED,
-                isPinned = true,
-                isImportant = true,
-                dateLabel = "24/09/2026"
-            ),
-            AcademyUpdateItem(
-                id = "upd_2",
-                type = "Academy News",
-                title = "Blues Cricket academy",
-                description = "Weekend practice match highlights & squad lineup.",
-                status = UpdatePostStatus.PUBLISHED,
-                isPinned = true,
-                isImportant = true,
-                dateLabel = "21/09/2026"
-            ),
-            AcademyUpdateItem(
-                id = "upd_3",
-                type = "Achievement",
-                title = "Blues Cricket Academy",
-                description = "Welcome to Blues Family — inter-academy trophy winners!",
-                status = UpdatePostStatus.PUBLISHED,
-                isPinned = true,
-                isImportant = true,
-                dateLabel = "20/09/2026"
-            )
-        )
-    )
+    private val _updates = MutableStateFlow<List<AcademyUpdateItem>>(emptyList())
     val updates: StateFlow<List<AcademyUpdateItem>> = _updates.asStateFlow()
 
+    private val _isLoading = MutableStateFlow(true)
+    val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
+
+    private val _errorMessage = MutableStateFlow<String?>(null)
+    val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
+
     private var academyId = "default_academy"
+    private val uuidRegex = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 
     init {
         viewModelScope.launch {
             val profile = getCurrentUserProfileUseCase().firstOrNull()
             academyId = profile?.academyId?.takeIf { it.isNotBlank() } ?: "default_academy"
+            loadUpdates()
         }
+    }
+
+    fun refresh() {
+        viewModelScope.launch { loadUpdates() }
+    }
+
+    fun clearError() {
+        _errorMessage.value = null
+    }
+
+    private suspend fun loadUpdates() {
+        _isLoading.value = true
+        operationsRepository.getCollectionItems(academyId, "updates")
+            .onSuccess { items ->
+                val remote = items.mapNotNull { it.toUpdateItem() }
+                // Keep drafts/archived posts that only exist on this device.
+                val localOnly = _updates.value.filter { it.status != UpdatePostStatus.PUBLISHED && it.id !in remote.map { r -> r.id } }
+                _updates.value = localOnly + remote
+            }
+            .onFailure { e -> _errorMessage.value = e.message ?: "Failed to load updates" }
+        _isLoading.value = false
+    }
+
+    private fun Map<String, Any?>.toUpdateItem(): AcademyUpdateItem? {
+        val id = (this["id"] as? String)?.takeIf { it.isNotBlank() } ?: return null
+        val rawType = (this["updateType"] as? String).orEmpty()
+        return AcademyUpdateItem(
+            id = id,
+            type = rawType.lowercase().split('_', ' ').filter { it.isNotBlank() }
+                .joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }
+                .ifBlank { "Announcement" },
+            title = (this["title"] as? String).orEmpty(),
+            description = (this["message"] as? String).orEmpty(),
+            youtubeLink = (this["youtubeUrl"] as? String).orEmpty(),
+            audience = (this["audience"] as? String)?.takeIf { it.isNotBlank() } ?: "Entire academy",
+            status = UpdatePostStatus.PUBLISHED,
+            isPinned = this["pinned"] as? Boolean ?: false,
+            isImportant = this["important"] as? Boolean ?: false,
+            dateLabel = isoToDisplayDate(this["createdAt"] as? String)
+        )
+    }
+
+    private fun isoToDisplayDate(raw: String?): String {
+        val iso = raw?.takeIf { Regex("^\\d{4}-\\d{2}-\\d{2}").containsMatchIn(it) }?.take(10)
+            ?: return currentTimeMillis().toFormattedDate("dd/MM/yyyy")
+        val (y, m, d) = iso.split("-")
+        return "$d/$m/$y"
+    }
+
+    private fun AcademyUpdateItem.toPayload(): Map<String, Any> = buildMap {
+        put("title", title)
+        put("message", description.ifBlank { title })
+        put("updateType", type.trim().uppercase().replace(' ', '_'))
+        put("audience", audience)
+        put("pinned", isPinned)
+        put("important", isImportant)
+        if (youtubeLink.isNotBlank()) put("youtubeUrl", youtubeLink)
+        if (uuidRegex.matches(academyId)) put("academyId", academyId)
     }
 
     fun getUpdateById(id: String?): AcademyUpdateItem? =
         if (id.isNullOrBlank()) null else _updates.value.firstOrNull { it.id == id }
 
     fun saveUpdate(item: AcademyUpdateItem, isEdit: Boolean) {
-        val dateStr = currentTimeMillis().toFormattedDate("dd/MM/yyyy")
-        val saved = if (isEdit) item else item.copy(
-            id = randomUuid(),
-            dateLabel = dateStr
+        val previous = if (isEdit) _updates.value.firstOrNull { it.id == item.id } else null
+        val wasOnServer = previous != null && previous.status == UpdatePostStatus.PUBLISHED && uuidRegex.matches(previous.id)
+        val tempId = if (isEdit) item.id else randomUuid()
+        val saved = item.copy(
+            id = tempId,
+            dateLabel = item.dateLabel.ifBlank { currentTimeMillis().toFormattedDate("dd/MM/yyyy") }
         )
         _updates.update { list ->
-            if (isEdit) list.map { if (it.id == saved.id) saved else it }
-            else listOf(saved) + list
+            if (isEdit) list.map { if (it.id == saved.id) saved else it } else listOf(saved) + list
         }
+
         viewModelScope.launch {
-            operationsRepository.updateCollectionItem(
-                academyId,
-                "updates",
-                saved.id,
-                mapOf(
-                    "id" to saved.id,
-                    "type" to saved.type,
-                    "title" to saved.title,
-                    "description" to saved.description,
-                    "status" to saved.status.name,
-                    "isPinned" to saved.isPinned,
-                    "isImportant" to saved.isImportant,
-                    "dateLabel" to saved.dateLabel
-                )
-            )
+            if (saved.status != UpdatePostStatus.PUBLISHED) {
+                // No draft/archive support on the backend: unpublish from the server, keep the copy locally.
+                if (wasOnServer) {
+                    operationsRepository.deleteCollectionItem(academyId, "updates", tempId)
+                        .onFailure { e -> _errorMessage.value = e.message ?: "Failed to unpublish update" }
+                }
+                return@launch
+            }
+            // Publish first; only remove the old version once the new one exists.
+            operationsRepository.addCollectionItem(academyId, "updates", saved.toPayload())
+                .onSuccess { newId ->
+                    if (wasOnServer) {
+                        operationsRepository.deleteCollectionItem(academyId, "updates", tempId)
+                            .onFailure { e -> _errorMessage.value = e.message ?: "Saved, but the old version could not be removed" }
+                    }
+                    if (newId.isNotBlank()) {
+                        _updates.update { list -> list.map { if (it.id == tempId) it.copy(id = newId) else it } }
+                    }
+                    loadUpdates()
+                }
+                .onFailure { e ->
+                    _errorMessage.value = e.message ?: "Failed to publish update"
+                    _updates.update { list ->
+                        if (previous != null) list.map { if (it.id == tempId) previous else it }
+                        else list.filterNot { it.id == tempId }
+                    }
+                }
         }
     }
 
     fun togglePin(id: String) {
-        _updates.update { list ->
-            list.map { if (it.id == id) it.copy(isPinned = !it.isPinned) else it }
+        val current = _updates.value.firstOrNull { it.id == id } ?: return
+        _updates.update { list -> list.map { if (it.id == id) it.copy(isPinned = !it.isPinned) else it } }
+        if (current.status != UpdatePostStatus.PUBLISHED || !uuidRegex.matches(id)) return
+        viewModelScope.launch {
+            operationsRepository.toggleUpdatePin(id).onFailure { e ->
+                _errorMessage.value = e.message ?: "Failed to pin update"
+                _updates.update { list -> list.map { if (it.id == id) it.copy(isPinned = current.isPinned) else it } }
+            }
         }
     }
 
     fun archiveUpdate(id: String) {
-        _updates.update { list ->
-            list.map { if (it.id == id) it.copy(status = UpdatePostStatus.ARCHIVED) else it }
-        }
+        val current = _updates.value.firstOrNull { it.id == id } ?: return
+        saveUpdate(current.copy(status = UpdatePostStatus.ARCHIVED), isEdit = true)
     }
 
     fun deleteUpdate(id: String) {
+        val current = _updates.value.firstOrNull { it.id == id } ?: return
         _updates.update { list -> list.filterNot { it.id == id } }
+        if (current.status != UpdatePostStatus.PUBLISHED || !uuidRegex.matches(id)) return
+        viewModelScope.launch {
+            operationsRepository.deleteCollectionItem(academyId, "updates", id).onFailure { e ->
+                _errorMessage.value = e.message ?: "Failed to delete update"
+                _updates.update { list -> listOf(current) + list }
+            }
+        }
     }
 }
 
@@ -224,11 +290,20 @@ fun AcademyUpdatesScreen(
     viewModel: AcademyUpdatesViewModel = koinViewModel()
 ) {
     val updates by viewModel.updates.collectAsState()
+    val errorMessage by viewModel.errorMessage.collectAsState()
     var searchQuery by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf<UpdatePostStatus?>(null) }
     var deleteTarget by remember { mutableStateOf<AcademyUpdateItem?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+
+    LaunchedEffect(Unit) { viewModel.refresh() }
+    LaunchedEffect(errorMessage) {
+        errorMessage?.let {
+            snackbarHostState.showSnackbar(it)
+            viewModel.clearError()
+        }
+    }
 
     val filtered = remember(updates, searchQuery, selectedFilter) {
         updates.filter { item ->
@@ -469,8 +544,10 @@ fun CreateUpdateScreen(
     onBack: () -> Unit,
     viewModel: AcademyUpdatesViewModel = koinViewModel()
 ) {
-    val existing = remember(updateId) { viewModel.getUpdateById(updateId) }
-    val isEdit = existing != null
+    val allUpdates by viewModel.updates.collectAsState()
+    val existing = remember(updateId, allUpdates) { allUpdates.firstOrNull { it.id == updateId } }
+    val isEdit = !updateId.isNullOrBlank()
+    val formKey = existing?.id
 
     val types = remember {
         listOf(
@@ -485,19 +562,19 @@ fun CreateUpdateScreen(
         )
     }
 
-    var selectedType by remember { mutableStateOf(existing?.type ?: "Announcement") }
-    var title by remember { mutableStateOf(existing?.title ?: "") }
-    var description by remember { mutableStateOf(existing?.description ?: "") }
-    var youtubeLink by remember { mutableStateOf(existing?.youtubeLink ?: "") }
-    var audience by remember { mutableStateOf(existing?.audience ?: "Entire academy") }
+    var selectedType by remember(formKey) { mutableStateOf(existing?.type ?: "Announcement") }
+    var title by remember(formKey) { mutableStateOf(existing?.title ?: "") }
+    var description by remember(formKey) { mutableStateOf(existing?.description ?: "") }
+    var youtubeLink by remember(formKey) { mutableStateOf(existing?.youtubeLink ?: "") }
+    var audience by remember(formKey) { mutableStateOf(existing?.audience ?: "Entire academy") }
     var audienceExpanded by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf(existing?.status ?: UpdatePostStatus.PUBLISHED) }
+    var status by remember(formKey) { mutableStateOf(existing?.status ?: UpdatePostStatus.PUBLISHED) }
 
-    var pinToTop by remember { mutableStateOf(existing?.isPinned ?: false) }
-    var markImportant by remember { mutableStateOf(existing?.isImportant ?: false) }
-    var allowSharing by remember { mutableStateOf(existing?.allowExternalSharing ?: false) }
-    var disableComments by remember { mutableStateOf(existing?.disableComments ?: false) }
-    var showAsPopup by remember { mutableStateOf(existing?.showAsPopup ?: false) }
+    var pinToTop by remember(formKey) { mutableStateOf(existing?.isPinned ?: false) }
+    var markImportant by remember(formKey) { mutableStateOf(existing?.isImportant ?: false) }
+    var allowSharing by remember(formKey) { mutableStateOf(existing?.allowExternalSharing ?: false) }
+    var disableComments by remember(formKey) { mutableStateOf(existing?.disableComments ?: false) }
+    var showAsPopup by remember(formKey) { mutableStateOf(existing?.showAsPopup ?: false) }
 
     LightGlassBackdrop {
         Scaffold(
@@ -692,7 +769,7 @@ fun CreateUpdateScreen(
                         onClick = {
                             viewModel.saveUpdate(
                                 AcademyUpdateItem(
-                                    id = existing?.id ?: "",
+                                    id = existing?.id ?: updateId.orEmpty(),
                                     type = selectedType,
                                     title = title.trim(),
                                     description = description.trim(),

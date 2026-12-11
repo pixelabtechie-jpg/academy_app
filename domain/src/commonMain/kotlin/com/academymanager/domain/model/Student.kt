@@ -10,7 +10,28 @@ data class Student(
     val dob: String = "",
     val photoUrl: String = "",
     val batchIds: List<String> = emptyList(),
+    /** Parent / guardian phone (backend `parentPhone`). */
     val emergencyContact: String = "",
     val residentialAddress: String = "",
-    val joinDate: Long = currentTimeMillis()
+    val joinDate: Long = currentTimeMillis(),
+    val subAcademyId: String = "",
+    val branchName: String = "",
+    val admissionNumber: String = "",
+    val email: String = "",
+    val gender: String = "",
+    val status: String = "",
+    val monthlyFee: Double? = null,
+    /** yyyy-MM-dd, as the backend sends it. */
+    val nextFeeDueDate: String = "",
+    /** dd/MM/yyyy. */
+    val joiningDate: String = "",
+    val bloodGroup: String = "",
+    val medicalInfo: String = "",
+    val additionalInfo: String = "",
+    val parentName: String = "",
+    val parentEmail: String = "",
+    val batchNames: List<String> = emptyList(),
+    val pendingFeeAmount: Double = 0.0,
+    val studentUsername: String = "",
+    val parentUsername: String = ""
 )

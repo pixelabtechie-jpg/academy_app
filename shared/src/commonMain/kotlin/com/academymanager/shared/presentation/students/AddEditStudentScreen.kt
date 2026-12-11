@@ -85,12 +85,6 @@ fun AddEditStudentScreen(
     val state by viewModel.formState.collectAsState()
     var showDatePicker by remember { mutableStateOf(false) }
     var alternatePhone by remember { mutableStateOf("") }
-    var email by remember { mutableStateOf("") }
-    var gender by remember { mutableStateOf("Male") }
-    var parentName by remember { mutableStateOf("") }
-    var parentPhone by remember { mutableStateOf("") }
-    var monthlyFees by remember { mutableStateOf("") }
-    var dateOfJoining by remember { mutableStateOf("") }
     var loginPassword by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
     var rfidUid by remember { mutableStateOf("") }
@@ -276,27 +270,6 @@ fun AddEditStudentScreen(
                             )
 
                             OutlinedTextField(
-                                value = state.emergencyContact,
-                                onValueChange = viewModel::onEmergencyContactChange,
-                                label = { Text("Emergency Contact") },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Default.Phone,
-                                        contentDescription = null,
-                                        tint = GlassPalette.ElectricBlue
-                                    )
-                                },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(
-                                    keyboardType = KeyboardType.Phone,
-                                    imeAction = ImeAction.Next
-                                ),
-                                shape = RoundedCornerShape(14.dp),
-                                colors = studentGlassFieldColors(),
-                                modifier = Modifier.fillMaxWidth()
-                            )
-
-                            OutlinedTextField(
                                 value = alternatePhone,
                                 onValueChange = { alternatePhone = it.filter { c -> c.isDigit() }.take(10) },
                                 label = { Text("Alternate Phone") },
@@ -335,9 +308,10 @@ fun AddEditStudentScreen(
                             )
 
                             OutlinedTextField(
-                                value = email,
-                                onValueChange = { email = it },
+                                value = state.email,
+                                onValueChange = viewModel::onEmailChange,
                                 label = { Text("Email") },
+                                isError = state.emailError != null && state.email.isNotBlank(),
                                 placeholder = { Text("student@email.com") },
                                 leadingIcon = {
                                     Icon(
@@ -362,7 +336,7 @@ fun AddEditStudentScreen(
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 listOf("Male", "Female").forEach { g ->
-                                    val selected = gender == g
+                                    val selected = state.gender.equals(g, ignoreCase = true)
                                     Box(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(50))
@@ -375,7 +349,7 @@ fun AddEditStudentScreen(
                                                 if (selected) GlassPalette.ElectricBlue else GlassPalette.Hairline,
                                                 RoundedCornerShape(50)
                                             )
-                                            .clickable { gender = g }
+                                            .clickable { viewModel.onGenderChange(if (selected) "" else g.uppercase()) }
                                             .padding(horizontal = 20.dp, vertical = 9.dp)
                                     ) {
                                         Text(
@@ -387,6 +361,39 @@ fun AddEditStudentScreen(
                                     }
                                 }
                             }
+
+                            OutlinedTextField(
+                                value = state.bloodGroup,
+                                onValueChange = viewModel::onBloodGroupChange,
+                                label = { Text("Blood Group") },
+                                placeholder = { Text("e.g. O+") },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
+                                shape = RoundedCornerShape(14.dp),
+                                colors = studentGlassFieldColors(),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            OutlinedTextField(
+                                value = state.medicalInfo,
+                                onValueChange = viewModel::onMedicalInfoChange,
+                                label = { Text("Medical Info") },
+                                placeholder = { Text("Allergies, conditions, injuries") },
+                                maxLines = 3,
+                                shape = RoundedCornerShape(14.dp),
+                                colors = studentGlassFieldColors(),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            OutlinedTextField(
+                                value = state.additionalInfo,
+                                onValueChange = viewModel::onAdditionalInfoChange,
+                                label = { Text("Additional Info") },
+                                maxLines = 3,
+                                shape = RoundedCornerShape(14.dp),
+                                colors = studentGlassFieldColors(),
+                                modifier = Modifier.fillMaxWidth()
+                            )
                         }
                     }
 
@@ -409,8 +416,8 @@ fun AddEditStudentScreen(
                             )
 
                             OutlinedTextField(
-                                value = parentName,
-                                onValueChange = { parentName = it },
+                                value = state.parentName,
+                                onValueChange = viewModel::onParentNameChange,
                                 label = { Text("Parent Name") },
                                 placeholder = { Text("e.g. Mr. Dixit") },
                                 singleLine = true,
@@ -420,9 +427,9 @@ fun AddEditStudentScreen(
                             )
 
                             OutlinedTextField(
-                                value = parentPhone,
-                                onValueChange = { parentPhone = it.filter { c -> c.isDigit() }.take(10) },
-                                label = { Text("Parent Phone") },
+                                value = state.emergencyContact,
+                                onValueChange = viewModel::onEmergencyContactChange,
+                                label = { Text("Parent / Emergency Phone") },
                                 placeholder = { Text("10 digit phone") },
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
@@ -431,21 +438,39 @@ fun AddEditStudentScreen(
                                 modifier = Modifier.fillMaxWidth()
                             )
 
+                            OutlinedTextField(
+                                value = state.parentEmail,
+                                onValueChange = viewModel::onParentEmailChange,
+                                label = { Text("Parent Email") },
+                                isError = state.emailError != null && state.parentEmail.isNotBlank(),
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                                shape = RoundedCornerShape(14.dp),
+                                colors = studentGlassFieldColors(),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            state.emailError?.let { error ->
+                                Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                            }
+
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 OutlinedTextField(
-                                    value = monthlyFees,
-                                    onValueChange = { monthlyFees = it.filter { c -> c.isDigit() } },
+                                    value = state.monthlyFee,
+                                    onValueChange = viewModel::onMonthlyFeeChange,
                                     label = { Text("Monthly Fees (₹)") },
+                                    isError = state.monthlyFeeError != null,
+                                    supportingText = state.monthlyFeeError?.let { error -> { Text(error) } },
                                     placeholder = { Text("1500") },
                                     singleLine = true,
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                     shape = RoundedCornerShape(14.dp),
                                     colors = studentGlassFieldColors(),
                                     modifier = Modifier.weight(1f)
                                 )
                                 OutlinedTextField(
-                                    value = dateOfJoining,
-                                    onValueChange = { dateOfJoining = it },
+                                    value = state.joiningDate,
+                                    onValueChange = viewModel::onJoiningDateChange,
                                     label = { Text("Joining Date") },
                                     placeholder = { Text("DD/MM/YYYY") },
                                     singleLine = true,

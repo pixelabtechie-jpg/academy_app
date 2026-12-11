@@ -1,6 +1,7 @@
 package com.academymanager.data.repository
 
 import com.academymanager.core.common.currentTimeMillis
+import com.academymanager.core.common.epochMillisForDate
 import com.academymanager.core.common.toFormattedDate
 import com.academymanager.data.remote.AcademyApiClient
 import com.academymanager.data.remote.TokenStore
@@ -13,7 +14,6 @@ import com.academymanager.data.remote.dto.CreateBatchDto
 import com.academymanager.data.remote.dto.CreateCoachDto
 import com.academymanager.data.remote.dto.CreateFeeDto
 import com.academymanager.data.remote.dto.CreateNotificationDto
-import com.academymanager.data.remote.dto.CreateStudentDto
 import com.academymanager.data.remote.dto.FeeDto
 import com.academymanager.data.remote.dto.LoginRequestDto
 import com.academymanager.data.remote.dto.LoginResponseDto
@@ -24,6 +24,7 @@ import com.academymanager.data.remote.dto.PagedResponse
 import com.academymanager.data.remote.dto.RecordPaymentDto
 import com.academymanager.data.remote.dto.StudentAttendanceHistoryDto
 import com.academymanager.data.remote.dto.StudentDto
+import com.academymanager.data.remote.dto.StudentUpsertDto
 import com.academymanager.data.remote.dto.UpdateFeeDto
 import com.academymanager.data.remote.dto.UserResponseDto
 import com.academymanager.domain.model.AppNotification
@@ -54,6 +55,7 @@ import io.ktor.client.request.parameter
 import io.ktor.client.request.post
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
+import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -176,10 +178,15 @@ class ApiAuthRepository(
     override fun sendPhoneOtp(phoneNumber: String, activityRef: Any, isResend: Boolean): Flow<OtpEvent> =
         flowOf(OtpEvent.Error("Phone OTP endpoints are not available on backend; use email/password login."))
 
+    // Note: the backend only accepts this with a logged-in user; there is no public enquiry endpoint yet.
     override suspend fun submitAcademyEnquiry(enquiry: Map<String, Any>): Result<Unit> = runCatching {
-        api.http.post("/api/v1/enquiries") {
+        val response = api.http.post("/api/v1/enquiries") {
             setBody(enquiry.toJsonObject())
         }
+        if (response.status == HttpStatusCode.Unauthorized || response.status == HttpStatusCode.Forbidden) {
+            error("Online enquiries aren't available yet. Please call or email us instead.")
+        }
+        api.requireSuccess(response)
         Unit
     }
 
@@ -225,19 +232,25 @@ class ApiStudentRepository(
     override fun getStudents(academyId: String): Flow<List<Student>> = refreshTrigger.map {
         runCatching {
             val resp: ApiResponse<PagedResponse<StudentDto>> = api.http.get("/api/v1/students") {
+                parameter("page", 0)
                 parameter("size", 200)
             }.body()
-            resp.data?.items.orEmpty().map { it.toDomain(academyId) }
+            val batches = fetchBatches()
+            resp.data?.items.orEmpty().map { it.toDomain(academyId, batches) }
         }.getOrDefault(emptyList())
     }
 
     override suspend fun getStudent(academyId: String, studentId: String): Result<Student> = runCatching {
-        val resp: ApiResponse<StudentDto> = api.http.get("/api/v1/students/$studentId").body()
-        resp.data?.toDomain(academyId) ?: error(resp.message ?: "Student not found")
+        val resp: ApiResponse<StudentDto> = api.requireSuccess(
+            api.http.get("/api/v1/students/$studentId")
+        ).body()
+        resp.data?.toDomain(academyId, fetchBatches()) ?: error(resp.message ?: "Student not found")
     }
 
     private val uuidRegex = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+    private val isoDateRegex = Regex("^\\d{4}-\\d{2}-\\d{2}")
 
+    /** Accepts dd/MM/yyyy, dd-MM-yyyy or yyyy-MM-dd; returns yyyy-MM-dd for the backend. */
     private fun normalizeDateOrNull(raw: String): String? {
         val trimmed = raw.trim()
         if (trimmed.isBlank()) return null
@@ -249,21 +262,85 @@ class ApiStudentRepository(
         return null
     }
 
+    /** yyyy-MM-dd (or an ISO instant) -> dd/MM/yyyy for the form. */
+    private fun isoToDisplayDate(raw: String?): String {
+        val iso = raw?.trim()?.takeIf { isoDateRegex.containsMatchIn(it) }?.take(10) ?: return raw.orEmpty()
+        val (y, m, d) = iso.split("-")
+        return "$d/$m/$y"
+    }
+
+    private fun isoToEpochMillis(raw: String?): Long? {
+        val iso = raw?.trim()?.takeIf { isoDateRegex.containsMatchIn(it) }?.take(10) ?: return null
+        val (y, m, d) = iso.split("-").map { it.toIntOrNull() ?: return null }
+        return runCatching { epochMillisForDate(y, m, d) }.getOrNull()
+    }
+
+    private suspend fun fetchBatches(): List<BatchDto> = runCatching {
+        api.http.get("/api/v1/batches") { parameter("size", 200) }
+            .body<ApiResponse<PagedResponse<BatchDto>>>().data?.items.orEmpty()
+    }.getOrDefault(emptyList())
+
+    /**
+     * The student response carries batch names only; map them back to batch ids, preferring
+     * batches of the student's own branch. Names that can't be matched are kept as-is.
+     */
+    private fun resolveBatchIds(names: List<String>, subAcademyId: String?, batches: List<BatchDto>): List<String> =
+        names.map { name ->
+            val matches = batches.filter { it.name.equals(name, ignoreCase = true) }
+            (matches.firstOrNull { it.subAcademyId == subAcademyId } ?: matches.firstOrNull())?.id ?: name
+        }.distinct()
+
+    /**
+     * Batch ids to send on save. Unresolved names are retried against a fresh batch list; if any
+     * still can't be matched we refuse rather than send a partial list, which would unenroll the student.
+     */
+    private suspend fun batchIdsForSave(student: Student, subAcademyId: String): List<String> {
+        if (student.batchIds.all { uuidRegex.matches(it) }) return student.batchIds.distinct()
+        val resolved = resolveBatchIds(student.batchIds, subAcademyId, fetchBatches())
+        val unresolved = resolved.filterNot { uuidRegex.matches(it) }
+        if (unresolved.isNotEmpty()) error("Could not find batch: ${unresolved.joinToString()}")
+        return resolved
+    }
+
+    private fun Student.toUpsertDto(
+        subAcademyId: String,
+        admissionNumber: String,
+        status: String?,
+        batchIds: List<String>?
+    ) = StudentUpsertDto(
+        subAcademyId = subAcademyId,
+        admissionNumber = admissionNumber,
+        fullName = name.trim(),
+        email = email.trim().ifBlank { null },
+        phone = phone.trim().ifBlank { null },
+        dateOfBirth = normalizeDateOrNull(dob),
+        status = status,
+        gender = gender.trim().ifBlank { null }?.uppercase(),
+        monthlyFee = monthlyFee?.coerceAtLeast(0.0),
+        nextFeeDueDate = normalizeDateOrNull(nextFeeDueDate),
+        joiningDate = normalizeDateOrNull(joiningDate),
+        bloodGroup = bloodGroup.trim().ifBlank { null },
+        residentialAddress = residentialAddress.trim().ifBlank { null },
+        medicalInfo = medicalInfo.trim().ifBlank { null },
+        additionalInfo = additionalInfo.trim().ifBlank { null },
+        parentName = parentName.trim().ifBlank { null },
+        parentPhone = emergencyContact.trim().ifBlank { null },
+        parentEmail = parentEmail.trim().ifBlank { null },
+        batchIds = batchIds
+    )
+
     override suspend fun addStudent(student: Student): Result<String> = runCatching {
-        val subAcademyId = api.resolveDefaultSubAcademyId()
-        val admissionNo = "ADM-${currentTimeMillis() % 1_000_000}"
+        val subAcademyId = student.subAcademyId.takeIf { uuidRegex.matches(it) }
+            ?: api.resolveDefaultSubAcademyId()
+        val admissionNo = student.admissionNumber.trim().ifBlank { "ADM-${currentTimeMillis() % 1_000_000}" }
         val resp: ApiResponse<StudentDto> = api.requireSuccess(
             api.http.post("/api/v1/students") {
                 setBody(
-                    CreateStudentDto(
+                    student.toUpsertDto(
                         subAcademyId = subAcademyId,
                         admissionNumber = admissionNo,
-                        fullName = student.name,
-                        phone = student.phone.ifBlank { null },
-                        dateOfBirth = normalizeDateOrNull(student.dob),
-                        parentPhone = student.emergencyContact.ifBlank { null },
-                        residentialAddress = student.residentialAddress.ifBlank { null },
-                        batchIds = student.batchIds.filter { uuidRegex.matches(it) }
+                        status = student.status.ifBlank { "ACTIVE" },
+                        batchIds = batchIdsForSave(student, subAcademyId)
                     )
                 )
             }
@@ -272,24 +349,28 @@ class ApiStudentRepository(
     }
 
     override suspend fun updateStudent(student: Student): Result<Unit> = runCatching {
-        val existing = runCatching {
-            api.http.get("/api/v1/students/${student.id}").body<ApiResponse<StudentDto>>().data
-        }.getOrNull()
-        val subAcademyId = existing?.subAcademyId ?: api.resolveDefaultSubAcademyId()
-        val admissionNo = existing?.admissionNumber?.takeIf { it.isNotBlank() }
-            ?: "ADM-${student.id.take(8).ifBlank { (currentTimeMillis() % 1_000_000).toString() }}"
+        // PUT replaces the whole profile, so start from the server copy for fields the app may not carry.
+        val existing: StudentDto = api.requireSuccess(api.http.get("/api/v1/students/${student.id}"))
+            .body<ApiResponse<StudentDto>>().data ?: error("Student not found")
+        val subAcademyId = student.subAcademyId.takeIf { uuidRegex.matches(it) }
+            ?: existing.subAcademyId?.takeIf { it.isNotBlank() }
+            ?: api.resolveDefaultSubAcademyId()
+        val admissionNo = student.admissionNumber.ifBlank { existing.admissionNumber.orEmpty() }
+            .ifBlank { "ADM-${student.id.take(8)}" }
+
+        val requestedBatchIds = batchIdsForSave(student, subAcademyId)
+        val currentBatchIds = resolveBatchIds(existing.batchNames.orEmpty(), subAcademyId, fetchBatches())
+        // null = leave enrollments untouched; only send a list when they actually changed.
+        val batchIds = requestedBatchIds.takeIf { it.toSet() != currentBatchIds.toSet() }
+
         api.requireSuccess(
             api.http.put("/api/v1/students/${student.id}") {
                 setBody(
-                    CreateStudentDto(
+                    student.toUpsertDto(
                         subAcademyId = subAcademyId,
                         admissionNumber = admissionNo,
-                        fullName = student.name,
-                        phone = student.phone.ifBlank { null },
-                        dateOfBirth = normalizeDateOrNull(student.dob),
-                        parentPhone = student.emergencyContact.ifBlank { null },
-                        residentialAddress = student.residentialAddress.ifBlank { null },
-                        batchIds = student.batchIds.filter { uuidRegex.matches(it) }
+                        status = student.status.ifBlank { existing.status.orEmpty() }.ifBlank { null },
+                        batchIds = batchIds
                     )
                 )
             }
@@ -307,22 +388,45 @@ class ApiStudentRepository(
     override fun getStudentsByBatch(academyId: String, batchId: String): Flow<List<Student>> = flow {
         val list = runCatching {
             val resp: ApiResponse<List<StudentDto>> = api.http.get("/api/v1/batches/$batchId/students").body()
-            resp.data.orEmpty().map { it.toDomain(academyId) }
+            val batches = fetchBatches()
+            resp.data.orEmpty().map { dto ->
+                val student = dto.toDomain(academyId, batches)
+                if (batchId in student.batchIds) student else student.copy(batchIds = student.batchIds + batchId)
+            }
         }.getOrDefault(emptyList())
         emit(list)
     }
 
-    private fun StudentDto.toDomain(fallbackAcademyId: String): Student = Student(
+    private fun StudentDto.toDomain(fallbackAcademyId: String, batches: List<BatchDto>): Student = Student(
         id = id,
         academyId = academyId ?: fallbackAcademyId,
         name = fullName,
         phone = phone.orEmpty(),
-        dob = dateOfBirth.orEmpty(),
+        dob = isoToDisplayDate(dateOfBirth),
         photoUrl = "",
-        batchIds = batchNames.orEmpty(),
+        batchIds = resolveBatchIds(batchNames.orEmpty(), subAcademyId, batches),
         emergencyContact = parentPhone.orEmpty(),
         residentialAddress = residentialAddress.orEmpty(),
-        joinDate = currentTimeMillis()
+        joinDate = isoToEpochMillis(joiningDate) ?: isoToEpochMillis(enrolledAt)
+            ?: isoToEpochMillis(createdAt) ?: currentTimeMillis(),
+        subAcademyId = subAcademyId.orEmpty(),
+        branchName = branchName.orEmpty(),
+        admissionNumber = admissionNumber.orEmpty(),
+        email = email.orEmpty(),
+        gender = gender.orEmpty(),
+        status = status.orEmpty(),
+        monthlyFee = monthlyFee,
+        nextFeeDueDate = nextFeeDueDate.orEmpty(),
+        joiningDate = isoToDisplayDate(joiningDate),
+        bloodGroup = bloodGroup.orEmpty(),
+        medicalInfo = medicalInfo.orEmpty(),
+        additionalInfo = additionalInfo.orEmpty(),
+        parentName = parentName.orEmpty(),
+        parentEmail = parentEmail.orEmpty(),
+        batchNames = batchNames.orEmpty(),
+        pendingFeeAmount = pendingFeeAmount ?: 0.0,
+        studentUsername = studentUsername.orEmpty(),
+        parentUsername = parentUsername.orEmpty()
     )
 }
 
@@ -405,7 +509,11 @@ class ApiBatchRepository(
                         defaultFee = batch.feeAmount,
                         startTime = batch.schedule.startTime,
                         endTime = batch.schedule.endTime,
-                        daysOfWeek = batch.schedule.days.joinToString(",") { it.name }.ifBlank { null }
+                        daysOfWeek = batch.schedule.days.joinToString(",") { it.name }.ifBlank { null },
+                        // Not edited in the app; keep the server's values so the PUT doesn't clear them.
+                        startDate = existing?.startDate,
+                        endDate = existing?.endDate,
+                        status = existing?.status
                     )
                 )
             }
@@ -725,7 +833,11 @@ class ApiCoachRepository(
                         title = coach.title.ifBlank { existing?.title },
                         gender = coach.gender.ifBlank { existing?.gender },
                         sports = coach.sports.ifBlank { existing?.sports },
-                        specialization = existing?.specialization
+                        specialization = existing?.specialization,
+                        // Not edited in the app; keep the server's values so the PUT doesn't clear them.
+                        status = existing?.status ?: "ACTIVE",
+                        dateOfBirth = existing?.dateOfBirth,
+                        joiningDate = existing?.joiningDate
                     )
                 )
             }
@@ -815,10 +927,47 @@ class ApiOperationsRepository(
         else -> "/api/v1/$collection"
     }
 
+    override suspend fun getAcademySettings(academyId: String): Result<Map<String, Any?>> = runCatching {
+        val elem: JsonElement = api.requireSuccess(api.http.get("/api/v1/settings")).body()
+        ((elem as? JsonObject)?.get("data") as? JsonObject).orEmpty().mapValues { it.value.toAnyOrNull() }
+    }
+
+    /**
+     * PUT /api/v1/settings requires timezone, currency and attendanceMode, and resets
+     * allowParentPortal when it's missing, so start from the current settings.
+     * App keys are mapped to backend names; keys the backend has no field for (dueDay, sports) are dropped.
+     */
     override suspend fun saveAcademySettings(academyId: String, settings: Map<String, Any>): Result<Unit> = runCatching {
-        api.http.put("/api/v1/settings") {
-            setBody(settings.toJsonObject())
+        val currentElem: JsonElement = api.requireSuccess(api.http.get("/api/v1/settings")).body()
+        val current = ((currentElem as? JsonObject)?.get("data") as? JsonObject).orEmpty()
+        val keyMap = mapOf(
+            "name" to "academyName",
+            "phone" to "contactPhone",
+            "email" to "contactEmail"
+        )
+        val allowed = setOf(
+            "timezone", "currency", "attendanceMode", "allowParentPortal", "academyName", "contactPhone",
+            "contactEmail", "address", "billingName", "billingAddress", "receiptFooter", "durationDiscountsJson",
+            "paymentGatewayEnabled", "razorpayKeyId", "razorpayKeySecret", "webhookSecret"
+        )
+        val payload = buildMap<String, Any> {
+            // Secrets come back masked; never echo them. Leaving them out keeps the stored ones.
+            current.forEach { (k, v) ->
+                if (k in allowed && k != "razorpayKeySecret" && k != "webhookSecret") v.toAnyOrNull()?.let { put(k, it) }
+            }
+            settings.forEach { (k, v) ->
+                val key = keyMap[k] ?: k
+                if (key in allowed) put(key, v)
+            }
+            if ("timezone" !in this) put("timezone", "Asia/Kolkata")
+            if ("currency" !in this) put("currency", "INR")
+            if ("attendanceMode" !in this) put("attendanceMode", "MANUAL")
         }
+        api.requireSuccess(
+            api.http.put("/api/v1/settings") {
+                setBody(payload.toJsonObject())
+            }
+        )
         Unit
     }
 
@@ -872,6 +1021,11 @@ class ApiOperationsRepository(
         id: String
     ): Result<Unit> = runCatching {
         api.requireSuccess(api.http.delete("${endpointFor(collection)}/$id"))
+        Unit
+    }
+
+    override suspend fun toggleUpdatePin(id: String): Result<Unit> = runCatching {
+        api.requireSuccess(api.http.post("/api/v1/notifications/$id/toggle-pin"))
         Unit
     }
 }

@@ -57,8 +57,21 @@ data class AddEditStudentUiState(
     val selectedBatchIds: Set<String> = emptySet(),
     val availableBatches: List<Batch> = emptyList(),
     val existingJoinDate: Long? = null,
+    val email: String = "",
+    val gender: String = "",
+    val bloodGroup: String = "",
+    val parentName: String = "",
+    val parentEmail: String = "",
+    val monthlyFee: String = "",
+    val joiningDate: String = "",
+    val medicalInfo: String = "",
+    val additionalInfo: String = "",
+    /** Server copy being edited; carries fields the form doesn't show (status, admission no...). */
+    val originalStudent: Student? = null,
     val nameError: String? = null,
-    val phoneError: String? = null
+    val phoneError: String? = null,
+    val emailError: String? = null,
+    val monthlyFeeError: String? = null
 )
 
 class StudentViewModel constructor(
@@ -124,7 +137,7 @@ class StudentViewModel constructor(
                         it.copy(
                             isLoading = false,
                             isRefreshing = false,
-                            error = e.localizedMessage ?: "Failed to load students"
+                            error = e.message ?: "Failed to load students"
                         )
                     }
                 }
@@ -238,7 +251,7 @@ class StudentViewModel constructor(
                     _detailState.update { state ->
                         state.copy(
                             isLoading = false,
-                            error = e.localizedMessage ?: "Failed to load student details"
+                            error = e.message ?: "Failed to load student details"
                         )
                     }
                 }
@@ -275,7 +288,7 @@ class StudentViewModel constructor(
                     _detailState.update {
                         it.copy(
                             isDeleting = false,
-                            error = e.localizedMessage ?: "Failed to delete student"
+                            error = e.message ?: "Failed to delete student"
                         )
                     }
                 }
@@ -332,6 +345,18 @@ class StudentViewModel constructor(
                             selectedBatchIds = student.batchIds.toSet(),
                             availableBatches = _listState.value.batches,
                             existingJoinDate = student.joinDate,
+                            email = student.email,
+                            gender = student.gender,
+                            bloodGroup = student.bloodGroup,
+                            parentName = student.parentName,
+                            parentEmail = student.parentEmail,
+                            monthlyFee = student.monthlyFee?.let { fee ->
+                                if (fee % 1.0 == 0.0) fee.toLong().toString() else fee.toString()
+                            }.orEmpty(),
+                            joiningDate = student.joiningDate,
+                            medicalInfo = student.medicalInfo,
+                            additionalInfo = student.additionalInfo,
+                            originalStudent = student,
                             error = null
                         )
                     }
@@ -340,7 +365,7 @@ class StudentViewModel constructor(
                     _formState.update { state ->
                         state.copy(
                             isLoading = false,
-                            error = e.localizedMessage ?: "Failed to load student"
+                            error = e.message ?: "Failed to load student"
                         )
                     }
                 }
@@ -365,6 +390,43 @@ class StudentViewModel constructor(
 
     fun onResidentialAddressChange(value: String) {
         _formState.update { it.copy(residentialAddress = value, error = null) }
+    }
+
+    fun onEmailChange(value: String) {
+        _formState.update { it.copy(email = value, emailError = null, error = null) }
+    }
+
+    fun onGenderChange(value: String) {
+        _formState.update { it.copy(gender = value, error = null) }
+    }
+
+    fun onBloodGroupChange(value: String) {
+        _formState.update { it.copy(bloodGroup = value.take(12), error = null) }
+    }
+
+    fun onParentNameChange(value: String) {
+        _formState.update { it.copy(parentName = value, error = null) }
+    }
+
+    fun onParentEmailChange(value: String) {
+        _formState.update { it.copy(parentEmail = value, emailError = null, error = null) }
+    }
+
+    fun onMonthlyFeeChange(value: String) {
+        val cleaned = value.filter { it.isDigit() || it == '.' }
+        _formState.update { it.copy(monthlyFee = cleaned, monthlyFeeError = null, error = null) }
+    }
+
+    fun onJoiningDateChange(value: String) {
+        _formState.update { it.copy(joiningDate = value, error = null) }
+    }
+
+    fun onMedicalInfoChange(value: String) {
+        _formState.update { it.copy(medicalInfo = value, error = null) }
+    }
+
+    fun onAdditionalInfoChange(value: String) {
+        _formState.update { it.copy(additionalInfo = value, error = null) }
     }
 
     fun onPhotoUrlChange(value: String) {
@@ -397,8 +459,24 @@ class StudentViewModel constructor(
             phoneError = "Enter a valid phone number (at least 10 digits)"
         }
 
-        if (nameError != null || phoneError != null) {
-            _formState.update { it.copy(nameError = nameError, phoneError = phoneError) }
+        val emailRegex = Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")
+        val emailError = listOf(current.email, current.parentEmail)
+            .map { it.trim() }
+            .firstOrNull { it.isNotEmpty() && !emailRegex.matches(it) }
+            ?.let { "Enter a valid email address" }
+        val feeText = current.monthlyFee.trim()
+        val monthlyFee = feeText.toDoubleOrNull()
+        val monthlyFeeError = if (feeText.isNotEmpty() && monthlyFee == null) "Enter a valid amount" else null
+
+        if (nameError != null || phoneError != null || emailError != null || monthlyFeeError != null) {
+            _formState.update {
+                it.copy(
+                    nameError = nameError,
+                    phoneError = phoneError,
+                    emailError = emailError,
+                    monthlyFeeError = monthlyFeeError
+                )
+            }
             return
         }
 
@@ -406,7 +484,7 @@ class StudentViewModel constructor(
             _formState.update { it.copy(isSaving = true, error = null) }
             val academyId = ensureAcademyId()
 
-            val student = Student(
+            val student = (current.originalStudent ?: Student()).copy(
                 id = current.studentId ?: "",
                 academyId = academyId,
                 name = trimmedName,
@@ -416,7 +494,16 @@ class StudentViewModel constructor(
                 batchIds = current.selectedBatchIds.toList(),
                 emergencyContact = current.emergencyContact.trim(),
                 residentialAddress = current.residentialAddress.trim(),
-                joinDate = current.existingJoinDate ?: currentTimeMillis()
+                joinDate = current.existingJoinDate ?: currentTimeMillis(),
+                email = current.email.trim(),
+                gender = current.gender.trim(),
+                bloodGroup = current.bloodGroup.trim(),
+                parentName = current.parentName.trim(),
+                parentEmail = current.parentEmail.trim(),
+                monthlyFee = monthlyFee,
+                joiningDate = current.joiningDate.trim(),
+                medicalInfo = current.medicalInfo.trim(),
+                additionalInfo = current.additionalInfo.trim()
             )
 
             val result = if (current.isEditMode && !current.studentId.isNullOrBlank()) {
@@ -434,7 +521,7 @@ class StudentViewModel constructor(
                     _formState.update {
                         it.copy(
                             isSaving = false,
-                            error = e.localizedMessage ?: "Failed to save student"
+                            error = e.message ?: "Failed to save student"
                         )
                     }
                 }

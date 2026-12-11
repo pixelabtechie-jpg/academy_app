@@ -56,6 +56,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -82,7 +83,6 @@ import com.academymanager.core.ui.components.GlassCard
 import com.academymanager.core.ui.components.GlassPalette
 import com.academymanager.core.ui.components.LightGlassBackdrop
 import com.academymanager.core.ui.components.glassTextFieldColors
-import com.academymanager.core.common.randomUuid
 import com.academymanager.domain.repository.OperationsRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -126,26 +126,62 @@ private val ALL_PERMISSION_SECTIONS = listOf(
     "Staff Attendance" to "View & mark staff attendance"
 )
 
+/**
+ * Managers come from /api/v1/managers. The backend has no fields for permissions or assigned
+ * locations, so those stay on this device. Creating a manager needs email + password (POST);
+ * editing (PUT) can't change the password or email.
+ */
 class OperationsManagersViewModel constructor(
     private val operationsRepository: OperationsRepository
 ) : ViewModel() {
 
-    private val _managers = MutableStateFlow(
-        listOf(
-            OperationsManager(
-                id = "mgr_1",
-                name = "Sakthi",
-                email = "sakthi@gmail.com",
-                phone = "9898767654",
-                title = "Ops Head",
-                isActive = true,
-                allLocations = true
-            )
-        )
-    )
+    private val _managers = MutableStateFlow<List<OperationsManager>>(emptyList())
     val managers: StateFlow<List<OperationsManager>> = _managers.asStateFlow()
 
+    private val _message = MutableStateFlow<String?>(null)
+    val message: StateFlow<String?> = _message.asStateFlow()
+
     val availableLocations: List<String> = emptyList()
+
+    /** Server copies, so a PUT can send the full record. */
+    private val records = mutableMapOf<String, Map<String, Any?>>()
+
+    init {
+        refresh()
+    }
+
+    fun refresh() {
+        viewModelScope.launch { load() }
+    }
+
+    fun clearMessage() {
+        _message.value = null
+    }
+
+    private suspend fun load() {
+        operationsRepository.getCollectionItems(ACADEMY, COLLECTION)
+            .onSuccess { docs ->
+                val local = _managers.value.associateBy { it.id }
+                records.clear()
+                _managers.value = docs.mapNotNull { doc ->
+                    val id = (doc["id"] as? String)?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    records[id] = doc
+                    val previous = local[id]
+                    OperationsManager(
+                        id = id,
+                        name = (doc["fullName"] as? String).orEmpty(),
+                        email = (doc["email"] as? String).orEmpty(),
+                        phone = (doc["phone"] as? String).orEmpty(),
+                        title = (doc["title"] as? String)?.takeIf { it.isNotBlank() } ?: "Operations Manager",
+                        isActive = (doc["status"] as? String)?.uppercase() != "INACTIVE",
+                        allLocations = previous?.allLocations ?: true,
+                        assignedLocations = previous?.assignedLocations.orEmpty(),
+                        permissions = previous?.permissions ?: OperationsManager().permissions
+                    )
+                }
+            }
+            .onFailure { e -> _message.value = e.message ?: "Failed to load managers" }
+    }
 
     fun saveManager(
         editingId: String?,
@@ -155,92 +191,101 @@ class OperationsManagersViewModel constructor(
         title: String,
         isActive: Boolean,
         allLocations: Boolean,
-        assignedLocations: List<String>
+        assignedLocations: List<String>,
+        password: String = ""
     ) {
         if (name.isBlank()) return
-        val item = if (editingId != null) {
-            val existing = _managers.value.firstOrNull { it.id == editingId }
-            (existing ?: OperationsManager(id = editingId)).copy(
-                name = name.trim(),
-                email = email.trim(),
-                phone = phone.trim(),
-                title = title.trim().ifBlank { "Operations Manager" },
-                isActive = isActive,
-                allLocations = allLocations,
-                assignedLocations = if (allLocations) emptyList() else assignedLocations
-            )
-        } else {
-            OperationsManager(
-                id = randomUuid(),
-                name = name.trim(),
-                email = email.trim(),
-                phone = phone.trim(),
-                title = title.trim().ifBlank { "Operations Manager" },
-                isActive = isActive,
-                allLocations = allLocations,
-                assignedLocations = if (allLocations) emptyList() else assignedLocations
-            )
-        }
-
-        _managers.update { list ->
-            if (editingId != null) list.map { if (it.id == editingId) item else it }
-            else listOf(item) + list
-        }
-        syncToFirestore(item)
-    }
-
-    fun inviteExisting(phone: String, allLocations: Boolean, assignedLocations: List<String>) {
-        if (phone.isBlank()) return
-        val invited = OperationsManager(
-            id = randomUuid(),
-            name = "Invited Manager (${phone.takeLast(4)})",
-            email = "ops.${phone.takeLast(4)}@academy.app",
-            phone = phone.trim(),
-            title = "Operations Manager",
-            isActive = true,
-            allLocations = allLocations,
-            assignedLocations = if (allLocations) emptyList() else assignedLocations
-        )
-        _managers.update { listOf(invited) + it }
-        syncToFirestore(invited)
-    }
-
-    fun updatePermissions(id: String, permissions: Set<String>, allLocations: Boolean) {
-        _managers.update { list ->
-            list.map { m ->
-                if (m.id == id) {
-                    m.copy(permissions = permissions, allLocations = allLocations).also { syncToFirestore(it) }
-                } else m
+        val cleanTitle = title.trim().ifBlank { "Operations Manager" }
+        val locations = if (allLocations) emptyList() else assignedLocations
+        viewModelScope.launch {
+            if (editingId == null) {
+                if (email.isBlank() || password.length < 6) {
+                    _message.value = "Email and a password of at least 6 characters are required"
+                    return@launch
+                }
+                val payload = buildMap<String, Any> {
+                    put("fullName", name.trim())
+                    put("email", email.trim())
+                    put("password", password)
+                    if (phone.isNotBlank()) put("phone", phone.trim())
+                    put("title", cleanTitle)
+                }
+                operationsRepository.addCollectionItem(ACADEMY, COLLECTION, payload)
+                    .onSuccess { newId ->
+                        _managers.update { list ->
+                            listOf(OperationsManager(newId, name.trim(), email.trim(), phone.trim(), cleanTitle, true, allLocations, locations)) + list
+                        }
+                        _message.value = "${name.trim()} added"
+                        load()
+                    }
+                    .onFailure { e -> _message.value = e.message ?: "Failed to add manager" }
+            } else {
+                val before = _managers.value
+                _managers.update { list ->
+                    list.map {
+                        if (it.id == editingId) it.copy(
+                            name = name.trim(), phone = phone.trim(), title = cleanTitle,
+                            isActive = isActive, allLocations = allLocations, assignedLocations = locations
+                        ) else it
+                    }
+                }
+                val payload = fullPayload(editingId) + buildMap {
+                    put("fullName", name.trim())
+                    put("phone", phone.trim())
+                    put("title", cleanTitle)
+                    put("status", if (isActive) "ACTIVE" else "INACTIVE")
+                }
+                operationsRepository.updateCollectionItem(ACADEMY, COLLECTION, editingId, payload)
+                    .onSuccess {
+                        val emailChanged = email.trim() != before.firstOrNull { it.id == editingId }?.email
+                        _message.value = when {
+                            password.isNotBlank() -> "${name.trim()} updated. Password can't be changed here."
+                            emailChanged -> "${name.trim()} updated. Email can't be changed here."
+                            else -> "${name.trim()} updated"
+                        }
+                        load()
+                    }
+                    .onFailure { e ->
+                        _managers.value = before
+                        _message.value = e.message ?: "Failed to update manager"
+                    }
             }
         }
     }
 
-    fun removeManager(id: String) {
-        _managers.update { list -> list.filterNot { it.id == id } }
-        viewModelScope.launch {
-            operationsRepository.deleteCollectionItem("default_academy", "operations_managers", id)
+    /** Fields of the PUT request the form doesn't edit, taken from the server copy. */
+    private fun fullPayload(id: String): Map<String, Any> = buildMap {
+        val doc = records[id].orEmpty()
+        listOf("fullName", "phone", "department", "subAcademyId", "status", "title", "gender", "dateOfBirth", "joiningDate", "managerType")
+            .forEach { key -> (doc[key] as? String)?.takeIf { it.isNotBlank() }?.let { put(key, it) } }
+    }
+
+    fun inviteExisting(phone: String, allLocations: Boolean, assignedLocations: List<String>) {
+        _message.value = "Inviting by phone isn't supported by the server. Use Create New with email and password."
+    }
+
+    /** No backend field for permissions or locations: kept on this device only. */
+    fun updatePermissions(id: String, permissions: Set<String>, allLocations: Boolean) {
+        _managers.update { list ->
+            list.map { m -> if (m.id == id) m.copy(permissions = permissions, allLocations = allLocations) else m }
         }
     }
 
-    private fun syncToFirestore(manager: OperationsManager) {
+    fun removeManager(id: String) {
+        val before = _managers.value
+        _managers.update { list -> list.filterNot { it.id == id } }
         viewModelScope.launch {
-            operationsRepository.updateCollectionItem(
-                "default_academy",
-                "operations_managers",
-                manager.id,
-                hashMapOf(
-                    "id" to manager.id,
-                    "name" to manager.name,
-                    "email" to manager.email,
-                    "phone" to manager.phone,
-                    "title" to manager.title,
-                    "isActive" to manager.isActive,
-                    "allLocations" to manager.allLocations,
-                    "assignedLocations" to manager.assignedLocations,
-                    "permissions" to manager.permissions.toList()
-                )
-            )
+            operationsRepository.deleteCollectionItem(ACADEMY, COLLECTION, id)
+                .onFailure { e ->
+                    _managers.value = before
+                    _message.value = e.message ?: "Failed to remove manager"
+                }
         }
+    }
+
+    private companion object {
+        const val ACADEMY = "default_academy"
+        const val COLLECTION = "operations_managers"
     }
 }
 
@@ -251,8 +296,16 @@ fun OperationsManagersScreen(
     viewModel: OperationsManagersViewModel = koinViewModel()
 ) {
     val managers by viewModel.managers.collectAsState()
+    val message by viewModel.message.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+
+    LaunchedEffect(message) {
+        message?.let {
+            snackbarHostState.showSnackbar(it)
+            viewModel.clearMessage()
+        }
+    }
 
     var showAddSheet by remember { mutableStateOf(false) }
     var editingManager by remember { mutableStateOf<OperationsManager?>(null) }
@@ -293,7 +346,7 @@ fun OperationsManagersScreen(
                 viewModel.updatePermissions(permissionsManager!!.id, perms, allLocs)
                 val name = permissionsManager!!.name
                 permissionsManager = null
-                scope.launch { snackbarHostState.showSnackbar("Permissions updated for $name") }
+                scope.launch { snackbarHostState.showSnackbar("Permissions updated for $name (saved on this device only)") }
             }
         )
         return
@@ -404,15 +457,13 @@ fun OperationsManagersScreen(
                 initialManager = null,
                 availableLocations = viewModel.availableLocations,
                 onDismiss = { showAddSheet = false },
-                onSaveCreateOrEdit = { name, email, phone, title, active, allLocs, locs ->
-                    viewModel.saveManager(null, name, email, phone, title, active, allLocs, locs)
+                onSaveCreateOrEdit = { name, email, phone, title, active, allLocs, locs, password ->
+                    viewModel.saveManager(null, name, email, phone, title, active, allLocs, locs, password)
                     showAddSheet = false
-                    scope.launch { snackbarHostState.showSnackbar("$name added") }
                 },
                 onInviteExisting = { phone, allLocs, locs ->
                     viewModel.inviteExisting(phone, allLocs, locs)
                     showAddSheet = false
-                    scope.launch { snackbarHostState.showSnackbar("Invitation sent to $phone") }
                 }
             )
         }
@@ -428,10 +479,9 @@ fun OperationsManagersScreen(
                 initialManager = mgr,
                 availableLocations = viewModel.availableLocations,
                 onDismiss = { editingManager = null },
-                onSaveCreateOrEdit = { name, email, phone, title, active, allLocs, locs ->
-                    viewModel.saveManager(mgr.id, name, email, phone, title, active, allLocs, locs)
+                onSaveCreateOrEdit = { name, email, phone, title, active, allLocs, locs, password ->
+                    viewModel.saveManager(mgr.id, name, email, phone, title, active, allLocs, locs, password)
                     editingManager = null
-                    scope.launch { snackbarHostState.showSnackbar("$name updated") }
                 },
                 onInviteExisting = { _, _, _ -> }
             )
@@ -569,7 +619,7 @@ private fun AddEditOperationsManagerSheet(
     initialManager: OperationsManager?,
     availableLocations: List<String>,
     onDismiss: () -> Unit,
-    onSaveCreateOrEdit: (name: String, email: String, phone: String, title: String, active: Boolean, allLocations: Boolean, locations: List<String>) -> Unit,
+    onSaveCreateOrEdit: (name: String, email: String, phone: String, title: String, active: Boolean, allLocations: Boolean, locations: List<String>, password: String) -> Unit,
     onInviteExisting: (phone: String, allLocations: Boolean, locations: List<String>) -> Unit
 ) {
     val isEdit = initialManager != null
@@ -832,7 +882,7 @@ private fun AddEditOperationsManagerSheet(
         Button(
             onClick = {
                 if (isEdit || selectedMode == 0) {
-                    onSaveCreateOrEdit(name, email, phone, title, isActive, allLocations, selectedLocations.toList())
+                    onSaveCreateOrEdit(name, email, phone, title, isActive, allLocations, selectedLocations.toList(), password)
                 } else {
                     onInviteExisting(invitePhone, allLocations, selectedLocations.toList())
                 }

@@ -79,7 +79,6 @@ import com.academymanager.domain.repository.BatchRepository
 import com.academymanager.domain.usecase.GetCurrentUserProfileUseCase
 import com.academymanager.domain.repository.OperationsRepository
 import com.academymanager.core.common.currentTimeMillis
-import com.academymanager.core.common.randomUuid
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -101,6 +100,9 @@ class EnquiryViewModel constructor(
 
     private val _saveSuccess = MutableStateFlow(false)
     val saveSuccess: StateFlow<Boolean> = _saveSuccess.asStateFlow()
+
+    private val _saveError = MutableStateFlow<String?>(null)
+    val saveError: StateFlow<String?> = _saveError.asStateFlow()
 
     private var academyId: String = "default_academy"
 
@@ -124,32 +126,38 @@ class EnquiryViewModel constructor(
         dateMillis: Long,
         notes: String
     ) {
+        // Backend (POST /api/v1/enquiries) requires fullName and phone. It has no batch or
+        // enquiry-date fields, so those are kept in the notes.
+        if (name.isBlank() || phone.isBlank()) {
+            _saveError.value = "Name and phone are required"
+            return
+        }
         viewModelScope.launch {
             _isSaving.value = true
-            val id = randomUuid()
-            val payload = hashMapOf<String, Any>(
-                "id" to id,
-                "academyId" to academyId,
-                "sport" to sport,
-                "batchId" to batchId,
-                "batchName" to batchName,
-                "name" to name.trim(),
-                "phone" to phone.trim(),
-                "email" to email.trim(),
-                "enquiryDateMillis" to dateMillis,
-                "notes" to notes.trim(),
-                "status" to "NEW",
-                "createdAt" to currentTimeMillis()
+            _saveError.value = null
+            val noteLines = listOfNotNull(
+                batchName.trim().takeIf { it.isNotEmpty() }?.let { "Batch: $it" },
+                "Enquiry date: ${dateMillis.toFormattedDate("dd MMM yyyy")}",
+                notes.trim().takeIf { it.isNotEmpty() }
             )
-            try {
-                operationsRepository.updateCollectionItem(academyId, "enquiries", id, payload)
-            } catch (_: Exception) {
-                // Allow offline/placeholder success
-            } finally {
-                _isSaving.value = false
-                _saveSuccess.value = true
+            val payload = buildMap<String, Any> {
+                put("fullName", name.trim())
+                put("phone", phone.trim())
+                if (email.isNotBlank()) put("email", email.trim())
+                if (sport.isNotBlank()) put("sport", sport)
+                put("status", "NEW")
+                put("source", "App")
+                put("notes", noteLines.joinToString("\n"))
             }
+            operationsRepository.addCollectionItem(academyId, "enquiries", payload)
+                .onSuccess { _saveSuccess.value = true }
+                .onFailure { e -> _saveError.value = e.message ?: "Failed to save enquiry" }
+            _isSaving.value = false
         }
+    }
+
+    fun clearSaveError() {
+        _saveError.value = null
     }
 
     fun resetSaveSuccess() {
@@ -167,6 +175,7 @@ fun AddEnquiryScreen(
     val batches by viewModel.batches.collectAsState()
     val isSaving by viewModel.isSaving.collectAsState()
     val saveSuccess by viewModel.saveSuccess.collectAsState()
+    val saveError by viewModel.saveError.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
 
     val availableSports = remember {
@@ -191,6 +200,13 @@ fun AddEnquiryScreen(
             selectedSport = Sport.entries.firstOrNull {
                 it.name.equals(matched.sport, ignoreCase = true)
             } ?: Sport.CRICKET
+        }
+    }
+
+    LaunchedEffect(saveError) {
+        saveError?.let {
+            snackbarHostState.showSnackbar(it)
+            viewModel.clearSaveError()
         }
     }
 

@@ -1,6 +1,5 @@
 package com.academymanager.shared.presentation.auth
 
-import com.academymanager.core.common.currentTimeMillis
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -120,7 +119,7 @@ class AuthViewModel constructor(
                 },
                 onFailure = { e ->
                     _uiState.value = AuthUiState.Error(
-                        e.localizedMessage ?: "Login failed. Check your credentials or use OTP."
+                        e.message ?: "Login failed. Check your credentials or use OTP."
                     )
                 }
             )
@@ -153,21 +152,29 @@ class AuthViewModel constructor(
 
         _enquiryState.value = EnquiryUiState.Submitting
         viewModelScope.launch {
-            val payload = mapOf(
-                "fullName" to fullName.trim(),
-                "phone" to phone.trim(),
-                "email" to email.trim(),
-                "academyName" to academyName.trim(),
-                "city" to city.trim(),
-                "sports" to sports.toList(),
-                "studentCountTier" to studentCountTier,
-                "referralSource" to referralSource,
-                "message" to message.trim(),
-                "createdAt" to currentTimeMillis()
+            // Backend EnquiryRequest has fullName, phone, email, sport (single), source and notes;
+            // the rest of the form goes into notes.
+            val notes = listOfNotNull(
+                "Academy: ${academyName.trim()}",
+                city.trim().takeIf { it.isNotEmpty() }?.let { "City: $it" },
+                sports.takeIf { it.size > 1 }?.let { "Sports: ${it.joinToString()}" },
+                studentCountTier.takeIf { it.isNotBlank() }?.let { "Students: $it" },
+                referralSource.takeIf { it.isNotBlank() }?.let { "Heard via: $it" },
+                message.trim().takeIf { it.isNotEmpty() }
+            ).joinToString("\n")
+            val payload = buildMap<String, Any> {
+                put("fullName", fullName.trim())
+                put("phone", phone.trim())
+                if (email.isNotBlank()) put("email", email.trim())
+                sports.firstOrNull()?.let { put("sport", it) }
+                put("source", "Get Started")
+                put("status", "NEW")
+                put("notes", notes)
+            }
+            _enquiryState.value = authRepository.submitAcademyEnquiry(payload).fold(
+                onSuccess = { EnquiryUiState.Submitted },
+                onFailure = { e -> EnquiryUiState.Error(e.message ?: "Failed to send enquiry") }
             )
-            authRepository.submitAcademyEnquiry(payload)
-            // In offline / placeholder Firebase mode, still confirm submission cleanly
-            _enquiryState.value = EnquiryUiState.Submitted
         }
     }
 
@@ -247,7 +254,7 @@ class AuthViewModel constructor(
                 },
                 onFailure = { error ->
                     _uiState.value = AuthUiState.Error(
-                        error.localizedMessage ?: "Invalid OTP. Please try again."
+                        error.message ?: "Invalid OTP. Please try again."
                     )
                 }
             )
@@ -277,7 +284,7 @@ class AuthViewModel constructor(
                     },
                     onFailure = { error ->
                         _uiState.value = AuthUiState.Error(
-                            error.localizedMessage ?: "Failed to save role. Please try again."
+                            error.message ?: "Failed to save role. Please try again."
                         )
                     }
                 )

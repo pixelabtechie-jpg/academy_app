@@ -78,6 +78,11 @@ import com.academymanager.core.ui.components.glassTextFieldColors
 import com.academymanager.domain.usecase.GetCurrentUserProfileUseCase
 import com.academymanager.domain.repository.OperationsRepository
 import kotlinx.coroutines.flow.firstOrNull
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
 private val EmeraldSuccess = Color(0xFF10B981)
@@ -87,12 +92,32 @@ class AcademySettingsViewModel constructor(
     private val operationsRepository: OperationsRepository
 ) : ViewModel() {
 
-    fun saveSettings(payload: Map<String, Any>, onDone: () -> Unit) {
+    /** Current backend settings; null until loaded. */
+    private val _settings = MutableStateFlow<Map<String, Any?>?>(null)
+    val settings: StateFlow<Map<String, Any?>?> = _settings.asStateFlow()
+
+    private val _loadError = MutableStateFlow<String?>(null)
+    val loadError: StateFlow<String?> = _loadError.asStateFlow()
+
+    init {
         viewModelScope.launch {
-            val profile = getCurrentUserProfileUseCase().firstOrNull()
-            val academyId = profile?.academyId?.takeIf { it.isNotBlank() } ?: "default_academy"
-            operationsRepository.saveAcademySettings(academyId, payload)
-            onDone()
+            operationsRepository.getAcademySettings(academyId())
+                .onSuccess { _settings.value = it }
+                .onFailure { e -> _loadError.value = e.message ?: "Failed to load academy settings" }
+        }
+    }
+
+    private suspend fun academyId(): String {
+        val profile = getCurrentUserProfileUseCase().firstOrNull()
+        return profile?.academyId?.takeIf { it.isNotBlank() } ?: "default_academy"
+    }
+
+    /** [onResult] gets null on success, or the error message. */
+    fun saveSettings(payload: Map<String, Any>, onResult: (String?) -> Unit) {
+        viewModelScope.launch {
+            operationsRepository.saveAcademySettings(academyId(), payload)
+                .onSuccess { onResult(null) }
+                .onFailure { e -> onResult(e.message ?: "Failed to save academy settings") }
         }
     }
 }
@@ -106,12 +131,30 @@ fun AcademySettingsScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
-    var academyName by remember { mutableStateOf("Blues Cricket Academy") }
-    var phoneNumber by remember { mutableStateOf("9845678900") }
-    var academyEmail by remember { mutableStateOf("info@bluescricket.com") }
-    var address by remember { mutableStateOf("RT Nagar, Bengaluru") }
+    var academyName by remember { mutableStateOf("") }
+    var phoneNumber by remember { mutableStateOf("") }
+    var academyEmail by remember { mutableStateOf("") }
+    var address by remember { mutableStateOf("") }
     var billingName by remember { mutableStateOf("") }
     var billingAddress by remember { mutableStateOf("") }
+
+    // Fill the form from the backend so saving never overwrites real settings with blanks.
+    val loadedSettings by viewModel.settings.collectAsState()
+    val loadError by viewModel.loadError.collectAsState()
+    LaunchedEffect(loadedSettings) {
+        loadedSettings?.let { s ->
+            fun str(key: String) = (s[key] as? String).orEmpty()
+            academyName = str("academyName")
+            phoneNumber = str("contactPhone")
+            academyEmail = str("contactEmail")
+            address = str("address")
+            billingName = str("billingName")
+            billingAddress = str("billingAddress")
+        }
+    }
+    LaunchedEffect(loadError) {
+        loadError?.let { snackbarHostState.showSnackbar(it) }
+    }
 
     val sportsList = remember {
         mutableStateListOf(
@@ -209,7 +252,7 @@ fun AcademySettingsScreen(
                                 .clip(RoundedCornerShape(50))
                                 .background(Color.White.copy(alpha = 0.22f))
                                 .border(1.dp, Color.White.copy(alpha = 0.45f), RoundedCornerShape(50))
-                                .clickable {
+                                .clickable(enabled = loadedSettings != null) {
                                     viewModel.saveSettings(
                                         mapOf(
                                             "name" to academyName,
@@ -221,8 +264,8 @@ fun AcademySettingsScreen(
                                             "dueDay" to dueDay,
                                             "sports" to enabledSports.filterValues { it }.keys.toList()
                                         )
-                                    ) {
-                                        scope.launch { snackbarHostState.showSnackbar("Academy settings saved") }
+                                    ) { error ->
+                                        scope.launch { snackbarHostState.showSnackbar(error ?: "Academy settings saved") }
                                     }
                                 }
                                 .padding(horizontal = 14.dp, vertical = 8.dp),

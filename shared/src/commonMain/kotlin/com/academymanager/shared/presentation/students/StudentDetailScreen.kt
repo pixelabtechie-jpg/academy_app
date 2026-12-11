@@ -85,6 +85,7 @@ import com.academymanager.core.ui.components.GlassPalette
 import com.academymanager.core.ui.components.LightGlassBackdrop
 import com.academymanager.core.ui.components.LoadingScreen
 import com.academymanager.core.ui.components.glassTextFieldColors
+import com.academymanager.core.common.formatCurrencyInr
 import com.academymanager.core.common.toFormattedDate
 import com.academymanager.domain.model.Batch
 import com.academymanager.domain.model.FeeInvoice
@@ -577,8 +578,8 @@ private fun StudentDetailContent(
                     containerColor = Color(0xFF1D4ED8),
                     contentColor = Color.White,
                     onClick = {
-                        val email = "${student.name.lowercase().replace(" ", ".")}@academy.app"
-                        platformNavigator.openEmail(email)
+                        val email = student.email.ifBlank { student.parentEmail }
+                        if (email.isNotBlank()) platformNavigator.openEmail(email)
                     },
                     modifier = Modifier.weight(1f)
                 )
@@ -657,7 +658,7 @@ private fun StudentDetailContent(
 
                     InfoTile(
                         label = "EMAIL",
-                        value = "${student.name.lowercase().replace(" ", ".").ifBlank { "student" }}@academy.app",
+                        value = student.email.ifBlank { "Not provided" },
                         tint = GlassPalette.CoolWhite,
                         iconTint = GlassPalette.ElectricBlue,
                         modifier = Modifier.fillMaxWidth()
@@ -674,7 +675,7 @@ private fun StudentDetailContent(
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         InfoTile(
                             label = "NAME",
-                            value = "Parent / Guardian",
+                            value = student.parentName.ifBlank { "Not provided" },
                             tint = GlassPalette.PurpleTint,
                             iconTint = GlassPalette.PurpleAccent,
                             modifier = Modifier.weight(1f)
@@ -732,7 +733,7 @@ private fun StudentDetailContent(
                         )
                         InfoTile(
                             label = "LOCATION",
-                            value = "-",
+                            value = student.branchName.ifBlank { "-" },
                             tint = GlassPalette.OrangeTint,
                             iconTint = Color(0xFFEA580C),
                             modifier = Modifier.weight(1f)
@@ -742,7 +743,7 @@ private fun StudentDetailContent(
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         InfoTile(
                             label = "GENDER",
-                            value = "—",
+                            value = student.gender.lowercase().replaceFirstChar { it.uppercase() }.ifBlank { "—" },
                             tint = GlassPalette.IceBlue,
                             iconTint = GlassPalette.ElectricBlue,
                             modifier = Modifier.weight(1f)
@@ -756,13 +757,49 @@ private fun StudentDetailContent(
                         )
                     }
 
-                    InfoTile(
-                        label = "BIRTHDAY",
-                        value = student.dob.ifBlank { "Not provided" },
-                        tint = GlassPalette.DangerTint,
-                        iconTint = Color(0xFFE11D48),
-                        modifier = Modifier.fillMaxWidth(0.5f)
-                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        InfoTile(
+                            label = "BIRTHDAY",
+                            value = student.dob.ifBlank { "Not provided" },
+                            tint = GlassPalette.DangerTint,
+                            iconTint = Color(0xFFE11D48),
+                            modifier = Modifier.weight(1f)
+                        )
+                        InfoTile(
+                            label = "BLOOD GROUP",
+                            value = student.bloodGroup.ifBlank { "—" },
+                            tint = GlassPalette.DangerTint,
+                            iconTint = Color(0xFFE11D48),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        InfoTile(
+                            label = "ADMISSION NO",
+                            value = student.admissionNumber.ifBlank { "—" },
+                            tint = GlassPalette.IceBlue,
+                            iconTint = GlassPalette.ElectricBlue,
+                            modifier = Modifier.weight(1f)
+                        )
+                        InfoTile(
+                            label = "MONTHLY FEE",
+                            value = student.monthlyFee?.let { formatCurrencyInr(it) } ?: "—",
+                            tint = GlassPalette.SuccessTint,
+                            iconTint = EmeraldSuccess,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    if (student.medicalInfo.isNotBlank()) {
+                        InfoTile(
+                            label = "MEDICAL INFO",
+                            value = student.medicalInfo,
+                            tint = GlassPalette.WarningTint,
+                            iconTint = Color(0xFFEA580C),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                 }
             }
 
