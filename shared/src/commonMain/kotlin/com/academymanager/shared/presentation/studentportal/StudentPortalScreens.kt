@@ -74,8 +74,10 @@ import com.academymanager.core.ui.components.GlassCard
 import com.academymanager.core.ui.components.GlassPalette
 import com.academymanager.core.ui.components.LightGlassBackdrop
 import com.academymanager.core.ui.components.SmallThemeModePillButton
+import com.academymanager.domain.repository.OperationsRepository
 import com.academymanager.shared.platform.rememberPlatformNavigator
 import kotlinx.coroutines.launch
+import org.koin.compose.koinInject
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -125,7 +127,7 @@ fun StudentPortalScreen(
     }
 
     val recentPayments = remember {
-        listOf(
+        androidx.compose.runtime.mutableStateListOf(
             StudentPaymentReceipt("₹5,000", "02 Dec 2026", "Cash"),
             StudentPaymentReceipt("₹5,000", "02 Nov 2026", "Cash"),
             StudentPaymentReceipt("₹5,000", "06 Oct 2026", "Cash"),
@@ -135,11 +137,40 @@ fun StudentPortalScreen(
     }
 
     val updates = remember {
-        listOf(
+        androidx.compose.runtime.mutableStateListOf(
             Triple("U11 Tournament", "25/09/2026", "🏆"),
             Triple("Under 11", "23/09/2026", "⚽"),
             Triple("Women's b division", "26/11/2026", "📣")
         )
+    }
+
+    val operationsRepository: OperationsRepository = koinInject()
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        operationsRepository.getPath("/api/student/dashboard").onSuccess { dash ->
+            val payments = dash["recentPayments"] as? List<*>
+            if (!payments.isNullOrEmpty()) {
+                recentPayments.clear()
+                payments.filterIsInstance<Map<*, *>>().forEach { p ->
+                    val amt = (p["amount"] as? Number)?.toInt() ?: 0
+                    val date = (p["paidAt"] as? String)?.take(10).orEmpty()
+                    val mode = (p["paymentMethod"] as? String).orEmpty().ifBlank { "Online" }
+                    recentPayments.add(StudentPaymentReceipt("₹$amt", date, mode))
+                }
+            }
+            val notifs = dash["recentNotifications"] as? List<*>
+            if (!notifs.isNullOrEmpty()) {
+                updates.clear()
+                notifs.filterIsInstance<Map<*, *>>().forEach { n ->
+                    updates.add(
+                        Triple(
+                            (n["title"] as? String).orEmpty(),
+                            (n["createdAt"] as? String)?.take(10).orEmpty(),
+                            "📣"
+                        )
+                    )
+                }
+            }
+        }
     }
 
     LightGlassBackdrop {

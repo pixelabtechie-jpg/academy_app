@@ -76,8 +76,10 @@ import androidx.compose.ui.unit.sp
 import com.academymanager.core.ui.components.GlassCard
 import com.academymanager.core.ui.components.GlassPalette
 import com.academymanager.core.ui.components.LightGlassBackdrop
+import com.academymanager.domain.repository.OperationsRepository
 import com.academymanager.shared.platform.rememberPlatformNavigator
 import kotlinx.coroutines.launch
+import org.koin.compose.koinInject
 
 private val ParentEmerald = Color(0xFF059669)
 private val ParentAmber = Color(0xFFD97706)
@@ -92,12 +94,31 @@ fun ParentPortalScreen(
     onLogout: () -> Unit
 ) {
     val platformNavigator = rememberPlatformNavigator()
+    val operationsRepository: OperationsRepository = koinInject()
     val updates = remember {
-        listOf(
+        androidx.compose.runtime.mutableStateListOf(
             Triple("U11 Tournament", "25/09/2026", "🏆"),
             Triple("Under 11", "23/09/2026", "⚽"),
             Triple("Women's b division", "26/11/2026", "📣")
         )
+    }
+
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        operationsRepository.getPath("/api/parent/notifications").onSuccess { res ->
+            val items = res["items"] as? List<*>
+            if (!items.isNullOrEmpty()) {
+                updates.clear()
+                items.filterIsInstance<Map<*, *>>().forEach { n ->
+                    updates.add(
+                        Triple(
+                            (n["title"] as? String).orEmpty(),
+                            (n["createdAt"] as? String)?.take(10).orEmpty(),
+                            "📣"
+                        )
+                    )
+                }
+            }
+        }
     }
 
     LightGlassBackdrop {

@@ -74,8 +74,10 @@ import com.academymanager.core.ui.components.GlassCard
 import com.academymanager.core.ui.components.GlassPalette
 import com.academymanager.core.ui.components.LightGlassBackdrop
 import com.academymanager.core.ui.components.glassTextFieldColors
+import com.academymanager.domain.repository.OperationsRepository
 import com.academymanager.shared.presentation.students.StudentViewModel
 import kotlinx.coroutines.launch
+import org.koin.compose.koinInject
 
 private val EmeraldSuccess = Color(0xFF10B981)
 
@@ -110,6 +112,25 @@ fun TournamentFeesScreen(
     val history = remember { mutableStateListOf<TournamentAllocationHistory>() }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val operationsRepository: OperationsRepository = koinInject()
+
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        operationsRepository.getCollectionItems("default_academy", "tournament_fees").onSuccess { items ->
+            history.clear()
+            items.forEach { m ->
+                history.add(
+                    TournamentAllocationHistory(
+                        id = (m["id"] as? String).orEmpty().ifBlank { randomUuid() },
+                        description = (m["description"] as? String).orEmpty(),
+                        totalCost = (m["totalCost"] as? Number)?.toInt() ?: 0,
+                        studentCount = (m["studentCount"] as? Number)?.toInt() ?: 0,
+                        perPlayer = (m["perStudentAmount"] as? Number)?.toInt() ?: 0,
+                        month = (m["billingMonth"] as? String).orEmpty()
+                    )
+                )
+            }
+        }
+    }
 
     val studentOptions = remember(studentListState.students) {
         studentListState.students.map { Triple(it.id, it.name, it.phone.ifBlank { "9845000000" }) }
@@ -142,24 +163,43 @@ fun TournamentFeesScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        history.add(
-                            0,
-                            TournamentAllocationHistory(
-                                id = randomUuid(),
-                                description = description.ifBlank { "Tournament Fee" },
-                                totalCost = costInt,
-                                studentCount = selectedStudents.size,
-                                perPlayer = perPlayer,
-                                month = feeMonth
+                        val payload = buildMap<String, Any> {
+                            put("description", description.ifBlank { "Tournament Fee" })
+                            put("startDate", startDate)
+                            put("endDate", endDate)
+                            put("totalCost", costInt.toDouble())
+                            put("billingMonth", feeMonth)
+                            if (notes.isNotBlank()) put("notes", notes.trim())
+                            put("studentIds", selectedStudents.toList())
+                        }
+                        scope.launch {
+                            operationsRepository.addCollectionItem("default_academy", "tournament_fees", payload).fold(
+                                onSuccess = { newId ->
+                                    history.add(
+                                        0,
+                                        TournamentAllocationHistory(
+                                            id = newId.ifBlank { randomUuid() },
+                                            description = description.ifBlank { "Tournament Fee" },
+                                            totalCost = costInt,
+                                            studentCount = selectedStudents.size,
+                                            perPlayer = perPlayer,
+                                            month = feeMonth
+                                        )
+                                    )
+                                    showReviewDialog = false
+                                    description = ""
+                                    totalCost = ""
+                                    notes = ""
+                                    selectedStudents.clear()
+                                    selectedTab = 1
+                                    snackbarHostState.showSnackbar("Tournament fee split allocated")
+                                },
+                                onFailure = { e ->
+                                    showReviewDialog = false
+                                    snackbarHostState.showSnackbar(e.message ?: "Failed to allocate tournament fee")
+                                }
                             )
-                        )
-                        showReviewDialog = false
-                        description = ""
-                        totalCost = ""
-                        notes = ""
-                        selectedStudents.clear()
-                        selectedTab = 1
-                        scope.launch { snackbarHostState.showSnackbar("Tournament fee split allocated") }
+                        }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = GlassPalette.ElectricBlue)
                 ) {

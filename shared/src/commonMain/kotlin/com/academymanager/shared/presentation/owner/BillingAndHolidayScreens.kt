@@ -82,7 +82,9 @@ import com.academymanager.core.ui.components.GlassCard
 import com.academymanager.core.ui.components.GlassPalette
 import com.academymanager.core.ui.components.LightGlassBackdrop
 import com.academymanager.core.ui.components.glassTextFieldColors
+import com.academymanager.domain.repository.OperationsRepository
 import kotlinx.coroutines.launch
+import org.koin.compose.koinInject
 import com.academymanager.core.common.epochMillisForDate
 import com.academymanager.core.common.randomUuid
 import com.academymanager.core.common.toFormattedDate
@@ -95,14 +97,21 @@ private val CrimsonError = Color(0xFFDC2626)
 fun BillingScreen(onBack: () -> Unit) {
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val operationsRepository: OperationsRepository = koinInject()
 
-    val pastBills = remember {
-        listOf(
-            Triple("October 2026", "16 students · ₹812", "PAID"),
-            Triple("September 2026", "26 students · ₹1001", "PAID"),
-            Triple("August 2026", "21 students · ₹1001", "PAID"),
-            Triple("July 2026", "0 students · ₹11", "PAID")
-        )
+    val pastBills = remember { androidx.compose.runtime.mutableStateListOf<Triple<String, String, String>>() }
+
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        operationsRepository.getCollectionItems("default_academy", "billing_invoices").onSuccess { items ->
+            pastBills.clear()
+            items.forEach { m ->
+                val month = (m["billingMonth"] as? String).orEmpty().ifBlank { "Invoice" }
+                val count = (m["studentCount"] as? Number)?.toInt() ?: 0
+                val total = (m["totalAmount"] as? Number)?.toInt() ?: 0
+                val status = (m["status"] as? String).orEmpty().ifBlank { "PENDING" }
+                pastBills.add(Triple(month, "$count students · ₹$total", status))
+            }
+        }
     }
 
     LightGlassBackdrop {
@@ -445,15 +454,56 @@ data class AcademyHolidayItem(
 @Composable
 fun HolidayCalendarScreen(onBack: () -> Unit) {
     var selectedYear by remember { mutableIntStateOf(2026) }
-    val holidays = remember {
-        mutableStateListOf(
-            AcademyHolidayItem("h1", "New Year's Day", dateMillis(2026, 0, 1), HolidayType.PUBLIC),
-            AcademyHolidayItem("h2", "Republic Day", dateMillis(2026, 0, 26), HolidayType.PUBLIC),
-            AcademyHolidayItem("h3", "Labour Day", dateMillis(2026, 4, 1), HolidayType.PUBLIC),
-            AcademyHolidayItem("h4", "Independence Day", dateMillis(2026, 7, 15), HolidayType.PUBLIC),
-            AcademyHolidayItem("h5", "Gandhi Jayanti", dateMillis(2026, 9, 2), HolidayType.PUBLIC),
-            AcademyHolidayItem("h6", "Christmas Day", dateMillis(2026, 11, 25), HolidayType.PUBLIC)
-        )
+    val holidays = remember { mutableStateListOf<AcademyHolidayItem>() }
+    val operationsRepository: OperationsRepository = koinInject()
+
+    fun parseIsoMillis(iso: String?): Long {
+        val parts = iso?.take(10)?.split("-") ?: return currentTimeMillis()
+        if (parts.size != 3) return currentTimeMillis()
+        val y = parts[0].toIntOrNull() ?: return currentTimeMillis()
+        val m = (parts[1].toIntOrNull() ?: 1) - 1
+        val d = parts[2].toIntOrNull() ?: 1
+        return dateMillis(y, m, d)
+    }
+
+    fun loadHolidays() {
+        kotlinx.coroutines.MainScope().launch {
+            operationsRepository.getCollectionItems("default_academy", "holidays").onSuccess { items ->
+                holidays.clear()
+                items.forEach { m ->
+                    val typeStr = (m["holidayType"] as? String).orEmpty().uppercase()
+                    val hType = HolidayType.entries.firstOrNull { it.name == typeStr } ?: HolidayType.PUBLIC
+                    holidays.add(
+                        AcademyHolidayItem(
+                            id = (m["id"] as? String).orEmpty().ifBlank { randomUuid() },
+                            name = (m["name"] as? String).orEmpty(),
+                            dateMillis = parseIsoMillis(m["holidayDate"] as? String),
+                            type = hType,
+                            description = (m["description"] as? String).orEmpty()
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        operationsRepository.getCollectionItems("default_academy", "holidays").onSuccess { items ->
+            holidays.clear()
+            items.forEach { m ->
+                val typeStr = (m["holidayType"] as? String).orEmpty().uppercase()
+                val hType = HolidayType.entries.firstOrNull { it.name == typeStr } ?: HolidayType.PUBLIC
+                holidays.add(
+                    AcademyHolidayItem(
+                        id = (m["id"] as? String).orEmpty().ifBlank { randomUuid() },
+                        name = (m["name"] as? String).orEmpty(),
+                        dateMillis = parseIsoMillis(m["holidayDate"] as? String),
+                        type = hType,
+                        description = (m["description"] as? String).orEmpty()
+                    )
+                )
+            }
+        }
     }
 
     var showNewSheet by remember { mutableStateOf(false) }
@@ -646,7 +696,12 @@ fun HolidayCalendarScreen(onBack: () -> Unit) {
                                     }
                                     Spacer(modifier = Modifier.width(6.dp))
                                     IconButton(
-                                        onClick = { holidays.removeAll { it.id == item.id } },
+                                        onClick = {
+                                            holidays.removeAll { it.id == item.id }
+                                            scope.launch {
+                                                operationsRepository.deleteCollectionItem("default_academy", "holidays", item.id)
+                                            }
+                                        },
                                         modifier = Modifier
                                             .size(34.dp)
                                             .clip(CircleShape)
@@ -673,16 +728,31 @@ fun HolidayCalendarScreen(onBack: () -> Unit) {
                 initial = null,
                 onDismiss = { showNewSheet = false },
                 onSave = { name, dateMillis, type, desc ->
-                    holidays.add(
-                        AcademyHolidayItem(
-                            id = randomUuid(),
-                            name = name.trim(),
-                            dateMillis = dateMillis,
-                            type = type,
-                            description = desc.trim()
+                    val payload = buildMap<String, Any> {
+                        put("name", name.trim())
+                        put("holidayDate", dateMillis.toFormattedDate("yyyy-MM-dd"))
+                        put("holidayType", type.name)
+                        if (desc.isNotBlank()) put("description", desc.trim())
+                    }
+                    scope.launch {
+                        operationsRepository.addCollectionItem("default_academy", "holidays", payload).fold(
+                            onSuccess = { newId ->
+                                holidays.add(
+                                    AcademyHolidayItem(
+                                        id = newId.ifBlank { randomUuid() },
+                                        name = name.trim(),
+                                        dateMillis = dateMillis,
+                                        type = type,
+                                        description = desc.trim()
+                                    )
+                                )
+                                showNewSheet = false
+                            },
+                            onFailure = { e ->
+                                snackbarHostState.showSnackbar(e.message ?: "Failed to save holiday")
+                            }
                         )
-                    )
-                    showNewSheet = false
+                    }
                 }
             )
         }

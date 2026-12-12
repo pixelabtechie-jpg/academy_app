@@ -88,6 +88,9 @@ import com.academymanager.core.ui.components.glassTextFieldColors
 import com.academymanager.core.common.formatCurrencyInr
 import com.academymanager.core.common.toFormattedDate
 import com.academymanager.domain.model.Batch
+import com.academymanager.domain.repository.OperationsRepository
+import kotlinx.coroutines.launch
+import org.koin.compose.koinInject
 import com.academymanager.domain.model.FeeInvoice
 import com.academymanager.domain.model.FeeStatus
 import com.academymanager.domain.model.Student
@@ -222,6 +225,30 @@ private fun StudentDetailContent(
     var showPausedMonthsSheet by remember { mutableStateOf(false) }
     val feeAdjustments = remember(student.id) { mutableStateListOf<FeeAdjustmentItem>() }
     val pausedRanges = remember(student.id) { mutableStateListOf<PausedMonthsItem>() }
+    val operationsRepository: OperationsRepository = koinInject()
+    val detailScope = androidx.compose.runtime.rememberCoroutineScope()
+
+    LaunchedEffect(student.id) {
+        if (student.id.isNotBlank()) {
+            operationsRepository.getPath("/api/v1/students/${student.id}/billing-pauses").onSuccess { res ->
+                val pauses = res["pauses"] as? List<*> ?: return@onSuccess
+                pausedRanges.clear()
+                pauses.filterIsInstance<Map<*, *>>().forEach { p ->
+                    val start = (p["startMonth"] as? String).orEmpty()
+                    val resume = (p["resumeMonth"] as? String).orEmpty()
+                    pausedRanges.add(
+                        PausedMonthsItem(
+                            id = (p["id"] as? String).orEmpty().ifBlank { randomUuid() },
+                            fromMonth = start,
+                            resumeMonth = resume,
+                            pausedMonths = listOf(start),
+                            reason = (p["reason"] as? String).orEmpty()
+                        )
+                    )
+                }
+            }
+        }
+    }
 
     val pausedMonthsSet = remember(pausedRanges.toList()) {
         pausedRanges.flatMap { it.pausedMonths }.toSet()
@@ -1440,6 +1467,8 @@ private fun StudentDetailContent(
             currentDues = amountDue.toInt(),
             onDismiss = { showAdjustDuesSheet = false },
             onSave = { isWaive, amount, reason ->
+                val signedAmount = if (isWaive) -amount.toDouble() else amount.toDouble()
+                val title = if (isWaive) "Due Waiver" else "Additional Charge"
                 feeAdjustments.add(
                     FeeAdjustmentItem(
                         id = randomUuid(),
@@ -1449,6 +1478,18 @@ private fun StudentDetailContent(
                     )
                 )
                 showAdjustDuesSheet = false
+                if (student.id.isNotBlank()) {
+                    detailScope.launch {
+                        operationsRepository.postPath(
+                            "/api/v1/students/${student.id}/adjust-dues",
+                            buildMap {
+                                put("title", title)
+                                put("amount", signedAmount)
+                                if (reason.isNotBlank()) put("notes", reason)
+                            }
+                        )
+                    }
+                }
             }
         )
     }
@@ -1457,6 +1498,18 @@ private fun StudentDetailContent(
         AddPausedMonthsBottomSheet(
             onDismiss = { showPausedMonthsSheet = false },
             onSave = { fromMonth, resumeMonth, pausedMonths, reason ->
+                fun toYearMonth(label: String): String {
+                    if (Regex("^\\d{4}-(0[1-9]|1[0-2])$").matches(label.trim())) return label.trim()
+                    val parts = label.trim().split(" ")
+                    val monthMap = mapOf(
+                        "JAN" to "01", "FEB" to "02", "MAR" to "03", "APR" to "04",
+                        "MAY" to "05", "JUN" to "06", "JUL" to "07", "AUG" to "08",
+                        "SEP" to "09", "OCT" to "10", "NOV" to "11", "DEC" to "12"
+                    )
+                    val mm = monthMap[parts.getOrNull(0)?.uppercase()?.take(3)] ?: "01"
+                    val yyyy = parts.getOrNull(1)?.take(4) ?: "2026"
+                    return "$yyyy-$mm"
+                }
                 pausedRanges.add(
                     PausedMonthsItem(
                         id = randomUuid(),
@@ -1467,6 +1520,18 @@ private fun StudentDetailContent(
                     )
                 )
                 showPausedMonthsSheet = false
+                if (student.id.isNotBlank()) {
+                    detailScope.launch {
+                        operationsRepository.postPath(
+                            "/api/v1/students/${student.id}/billing-pauses",
+                            buildMap {
+                                put("startMonth", toYearMonth(fromMonth))
+                                put("resumeMonth", toYearMonth(resumeMonth))
+                                if (reason.isNotBlank()) put("reason", reason)
+                            }
+                        )
+                    }
+                }
             }
         )
     }

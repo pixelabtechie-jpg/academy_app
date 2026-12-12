@@ -62,14 +62,17 @@ import com.academymanager.core.ui.components.GlassCard
 import com.academymanager.core.ui.components.GlassPalette
 import com.academymanager.core.ui.components.LightGlassBackdrop
 import com.academymanager.core.ui.components.glassTextFieldColors
+import com.academymanager.domain.repository.OperationsRepository
 import kotlinx.coroutines.launch
+import org.koin.compose.koinInject
 
 @Composable
 fun EditProfileScreen(onBack: () -> Unit) {
-    var fullName by remember { mutableStateOf("Blues Cricket") }
-    var email by remember { mutableStateOf("karthickkevin6109@gmail.com") }
-    var phone by remember { mutableStateOf("8553159146") }
-    var dob by remember { mutableStateOf("19/06/1991") }
+    var userId by remember { mutableStateOf("") }
+    var fullName by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf("") }
+    var phone by remember { mutableStateOf("") }
+    var dob by remember { mutableStateOf("") }
 
     var passwordExpanded by remember { mutableStateOf(true) }
     var currentPassword by remember { mutableStateOf("") }
@@ -78,6 +81,16 @@ fun EditProfileScreen(onBack: () -> Unit) {
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val operationsRepository: OperationsRepository = koinInject()
+
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        operationsRepository.getPath("/api/v1/auth/me").onSuccess { me ->
+            userId = (me["id"] as? String).orEmpty()
+            fullName = (me["fullName"] as? String).orEmpty()
+            email = (me["email"] as? String).orEmpty()
+            phone = (me["phone"] as? String).orEmpty()
+        }
+    }
 
     LightGlassBackdrop {
         Scaffold(
@@ -126,7 +139,49 @@ fun EditProfileScreen(onBack: () -> Unit) {
                                 .background(Color.White.copy(alpha = 0.22f))
                                 .border(1.dp, Color.White.copy(alpha = 0.45f), RoundedCornerShape(50))
                                 .clickable {
-                                    scope.launch { snackbarHostState.showSnackbar("Profile saved") }
+                                    scope.launch {
+                                        if (fullName.isBlank()) {
+                                            snackbarHostState.showSnackbar("Full name is required")
+                                            return@launch
+                                        }
+                                        val updateErr = if (userId.isNotBlank()) {
+                                            operationsRepository.putPath(
+                                                "/api/v1/users/$userId",
+                                                buildMap {
+                                                    put("fullName", fullName.trim())
+                                                    if (phone.isNotBlank()) put("phone", phone.trim())
+                                                }
+                                            ).exceptionOrNull()
+                                        } else null
+
+                                        if (updateErr != null) {
+                                            snackbarHostState.showSnackbar(updateErr.message ?: "Failed to update profile")
+                                            return@launch
+                                        }
+
+                                        if (currentPassword.isNotBlank() || newPassword.isNotBlank()) {
+                                            if (newPassword.length < 8) {
+                                                snackbarHostState.showSnackbar("New password must be at least 8 characters")
+                                                return@launch
+                                            }
+                                            if (newPassword != confirmPassword) {
+                                                snackbarHostState.showSnackbar("New passwords do not match")
+                                                return@launch
+                                            }
+                                            val pwdErr = operationsRepository.postPath(
+                                                "/api/v1/auth/change-password",
+                                                mapOf("currentPassword" to currentPassword, "newPassword" to newPassword)
+                                            ).exceptionOrNull()
+                                            if (pwdErr != null) {
+                                                snackbarHostState.showSnackbar(pwdErr.message ?: "Failed to change password")
+                                                return@launch
+                                            }
+                                            currentPassword = ""
+                                            newPassword = ""
+                                            confirmPassword = ""
+                                        }
+                                        snackbarHostState.showSnackbar("Profile saved")
+                                    }
                                 }
                                 .padding(horizontal = 14.dp, vertical = 7.dp)
                         ) {

@@ -73,7 +73,9 @@ import com.academymanager.core.ui.components.GlassCard
 import com.academymanager.core.ui.components.GlassPalette
 import com.academymanager.core.ui.components.LightGlassBackdrop
 import com.academymanager.core.ui.components.glassTextFieldColors
+import com.academymanager.domain.repository.OperationsRepository
 import kotlinx.coroutines.launch
+import org.koin.compose.koinInject
 
 data class DropoutStudentItem(
     val id: String,
@@ -85,39 +87,62 @@ data class DropoutStudentItem(
 
 @Composable
 fun DropoutPoolScreen(onBack: () -> Unit) {
-    val dropouts = remember {
-        mutableStateListOf(
-            DropoutStudentItem(
-                id = "d1",
-                name = "Syed Maaz Elahi",
-                phone = "7353591662",
-                dropoutDateMillis = currentTimeMillis(),
-                reason = "Moved out of city"
-            )
-        )
-    }
+    val dropouts = remember { mutableStateListOf<DropoutStudentItem>() }
     var showAddScreen by remember { mutableStateOf(false) }
     var sortNewestFirst by remember { mutableStateOf(true) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val platformNavigator = rememberPlatformNavigator()
+    val operationsRepository: OperationsRepository = koinInject()
+
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        operationsRepository.getCollectionItems("default_academy", "dropouts").onSuccess { items ->
+            dropouts.clear()
+            items.forEach { m ->
+                dropouts.add(
+                    DropoutStudentItem(
+                        id = (m["id"] as? String).orEmpty().ifBlank { randomUuid() },
+                        name = (m["fullName"] as? String).orEmpty(),
+                        phone = (m["phone"] as? String).orEmpty(),
+                        dropoutDateMillis = currentTimeMillis(),
+                        reason = (m["reason"] as? String).orEmpty()
+                    )
+                )
+            }
+        }
+    }
 
     if (showAddScreen) {
         AddDropoutScreen(
             onBack = { showAddScreen = false },
             onAdd = { name, phone, dateMillis, reason ->
-                dropouts.add(
-                    0,
-                    DropoutStudentItem(
-                        id = randomUuid(),
-                        name = name.trim(),
-                        phone = phone.trim(),
-                        dropoutDateMillis = dateMillis,
-                        reason = reason.trim()
+                val payload = buildMap<String, Any> {
+                    put("fullName", name.trim())
+                    if (phone.isNotBlank()) put("phone", phone.trim())
+                    put("dropoutDate", dateMillis.toFormattedDate("yyyy-MM-dd"))
+                    if (reason.isNotBlank()) put("reason", reason.trim())
+                }
+                scope.launch {
+                    operationsRepository.addCollectionItem("default_academy", "dropouts", payload).fold(
+                        onSuccess = { newId ->
+                            dropouts.add(
+                                0,
+                                DropoutStudentItem(
+                                    id = newId.ifBlank { randomUuid() },
+                                    name = name.trim(),
+                                    phone = phone.trim(),
+                                    dropoutDateMillis = dateMillis,
+                                    reason = reason.trim()
+                                )
+                            )
+                            showAddScreen = false
+                            snackbarHostState.showSnackbar("${name.trim()} added to Dropout Pool")
+                        },
+                        onFailure = { e ->
+                            snackbarHostState.showSnackbar(e.message ?: "Failed to add dropout")
+                        }
                     )
-                )
-                showAddScreen = false
-                scope.launch { snackbarHostState.showSnackbar("${name.trim()} added to Dropout Pool") }
+                }
             }
         )
         return

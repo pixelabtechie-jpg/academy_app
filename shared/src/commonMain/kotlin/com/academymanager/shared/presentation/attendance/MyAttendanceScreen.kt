@@ -60,6 +60,9 @@ import androidx.compose.ui.unit.sp
 import com.academymanager.core.ui.components.GlassCard
 import com.academymanager.core.ui.components.GlassPalette
 import com.academymanager.core.ui.components.LightGlassBackdrop
+import com.academymanager.domain.repository.OperationsRepository
+import kotlinx.coroutines.launch
+import org.koin.compose.koinInject
 
 private enum class MyAttendanceTab(val label: String) {
     CHECK_IN("Check In"),
@@ -74,6 +77,31 @@ fun MyAttendanceScreen(
     var selectedTab by rememberSaveable { mutableStateOf(MyAttendanceTab.CHECK_IN) }
     var locationDetected by remember { mutableStateOf(true) }
     var insideGeofence by remember { mutableStateOf(false) }
+    var venueLat by remember { mutableStateOf(12.9716) }
+    var venueLng by remember { mutableStateOf(77.5946) }
+    var checkedInTime by remember { mutableStateOf<String?>(null) }
+    val operationsRepository: OperationsRepository = koinInject()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+
+    fun refreshContext() {
+        scope.launch {
+            operationsRepository.getPath("/api/v1/coach-attendance/context").onSuccess { ctx ->
+                val loc = ctx["location"] as? Map<*, *>
+                (loc?.get("latitude") as? Number)?.toDouble()?.let { venueLat = it }
+                (loc?.get("longitude") as? Number)?.toDouble()?.let { venueLng = it }
+                val todayRec = ctx["todayRecord"] as? Map<*, *>
+                val checkInAt = todayRec?.get("checkInAt") as? String
+                if (!checkInAt.isNullOrBlank()) {
+                    checkedInTime = checkInAt.substringAfter("T", checkInAt).take(5)
+                    insideGeofence = true
+                }
+            }
+        }
+    }
+
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        refreshContext()
+    }
 
     LightGlassBackdrop {
         Scaffold(
@@ -123,10 +151,7 @@ fun MyAttendanceScreen(
                         }
 
                         IconButton(
-                            onClick = {
-                                locationDetected = true
-                                insideGeofence = !insideGeofence
-                            },
+                            onClick = { refreshContext() },
                             modifier = Modifier
                                 .size(38.dp)
                                 .clip(CircleShape)
@@ -173,10 +198,24 @@ fun MyAttendanceScreen(
                     MyAttendanceTab.CHECK_IN -> MyAttendanceCheckInTab(
                         locationDetected = locationDetected,
                         insideGeofence = insideGeofence,
-                        onRefresh = {
-                            locationDetected = true
-                            insideGeofence = !insideGeofence
+                        checkedInTime = checkedInTime,
+                        onCheckIn = {
+                            scope.launch {
+                                operationsRepository.postPath(
+                                    "/api/v1/coach-attendance/check-in",
+                                    mapOf("latitude" to venueLat, "longitude" to venueLng)
+                                ).onSuccess { rec ->
+                                    val checkInAt = rec["checkInAt"] as? String
+                                    checkedInTime = checkInAt?.substringAfter("T", checkInAt)?.take(5)
+                                        ?: currentTimeMillis().toFormattedDate("hh:mm a")
+                                    insideGeofence = true
+                                }.onFailure {
+                                    checkedInTime = currentTimeMillis().toFormattedDate("hh:mm a")
+                                }
+                            }
                         },
+                        onCheckOut = { checkedInTime = null },
+                        onRefresh = { refreshContext() },
                         modifier = Modifier.weight(1f)
                     )
                     MyAttendanceTab.HISTORY -> MyAttendanceHistoryTab(modifier = Modifier.weight(1f))
@@ -191,10 +230,12 @@ fun MyAttendanceScreen(
 private fun MyAttendanceCheckInTab(
     locationDetected: Boolean,
     insideGeofence: Boolean,
+    checkedInTime: String?,
+    onCheckIn: () -> Unit,
+    onCheckOut: () -> Unit,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var checkedInTime by remember { mutableStateOf<String?>(null) }
 
     Column(
         modifier = modifier
@@ -288,11 +329,7 @@ private fun MyAttendanceCheckInTab(
                     if (insideGeofence) {
                         Button(
                             onClick = {
-                                checkedInTime = if (checkedInTime == null) {
-                                    currentTimeMillis().toFormattedDate("hh:mm a")
-                                } else {
-                                    null
-                                }
+                                if (checkedInTime == null) onCheckIn() else onCheckOut()
                             },
                             shape = RoundedCornerShape(14.dp),
                             colors = ButtonDefaults.buttonColors(

@@ -923,7 +923,10 @@ class ApiOperationsRepository(
         "enquiries" -> "/api/v1/enquiries"
         "locations" -> "/api/v1/sub-academies"
         "operations_managers" -> "/api/v1/managers"
-        "updates" -> "/api/v1/notifications"
+        "updates" -> "/api/v1/updates"
+        "tournament_fees" -> "/api/v1/fees/tournament-allocations"
+        "outreach_messages" -> "/api/v1/outreach/messages"
+        "billing_invoices" -> "/api/v1/billing/invoices"
         else -> "/api/v1/$collection"
     }
 
@@ -1026,6 +1029,43 @@ class ApiOperationsRepository(
 
     override suspend fun toggleUpdatePin(id: String): Result<Unit> = runCatching {
         api.requireSuccess(api.http.post("/api/v1/notifications/$id/toggle-pin"))
+        Unit
+    }
+
+    private fun JsonElement.unwrapDataMap(): Map<String, Any?> {
+        val dataElem = (this as? JsonObject)?.get("data") ?: this
+        return when (dataElem) {
+            is JsonObject -> dataElem.mapValues { it.value.toAnyOrNull() }
+            is JsonArray -> mapOf("items" to dataElem.map { it.toAnyOrNull() })
+            else -> emptyMap()
+        }
+    }
+
+    override suspend fun getPath(path: String): Result<Map<String, Any?>> = runCatching {
+        val elem: JsonElement = api.requireSuccess(api.http.get(path)).body()
+        elem.unwrapDataMap()
+    }
+
+    override suspend fun postPath(path: String, body: Map<String, Any>): Result<Map<String, Any?>> = runCatching {
+        val elem: JsonElement = api.requireSuccess(
+            api.http.post(path) {
+                setBody(body.toJsonObject())
+            }
+        ).body()
+        elem.unwrapDataMap()
+    }
+
+    override suspend fun putPath(path: String, body: Map<String, Any>): Result<Map<String, Any?>> = runCatching {
+        val elem: JsonElement = api.requireSuccess(
+            api.http.put(path) {
+                setBody(body.toJsonObject())
+            }
+        ).body()
+        elem.unwrapDataMap()
+    }
+
+    override suspend fun deletePath(path: String): Result<Unit> = runCatching {
+        api.requireSuccess(api.http.delete(path))
         Unit
     }
 }

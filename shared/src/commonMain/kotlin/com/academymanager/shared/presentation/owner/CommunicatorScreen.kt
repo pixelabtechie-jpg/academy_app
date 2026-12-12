@@ -55,6 +55,9 @@ import androidx.compose.ui.unit.sp
 import com.academymanager.core.ui.components.GlassCard
 import com.academymanager.core.ui.components.GlassPalette
 import com.academymanager.core.ui.components.LightGlassBackdrop
+import com.academymanager.domain.repository.OperationsRepository
+import kotlinx.coroutines.launch
+import org.koin.compose.koinInject
 import kotlinx.coroutines.launch
 
 private val EmeraldSuccess = Color(0xFF10B981)
@@ -70,19 +73,31 @@ private data class CommunicatorHistoryItem(
 @Composable
 fun CommunicatorScreen(onBack: () -> Unit) {
     var selectedTab by remember { mutableIntStateOf(0) } // 0 = Templates, 1 = History
-    var usedMessages by remember { mutableIntStateOf(23) }
+    var usedMessages by remember { mutableIntStateOf(0) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val operationsRepository: OperationsRepository = koinInject()
 
-    val history = remember {
-        mutableStateListOf(
-            CommunicatorHistoryItem("c1", "T.Maria jaison", "8095194129", "₹4316.67", "02 Dec"),
-            CommunicatorHistoryItem("c2", "Trivikram", "9844308053", "₹3000.00", "01 Dec"),
-            CommunicatorHistoryItem("c3", "Aqueel khan", "9972567639", "₹3000.00", "01 Dec"),
-            CommunicatorHistoryItem("c4", "Guhan Arya Yadav N", "9844455813", "₹3500.00", "01 Dec"),
-            CommunicatorHistoryItem("c5", "Varshil sinha", "9591259854", "₹3500.00", "01 Dec"),
-            CommunicatorHistoryItem("c6", "Gowtham kumar", "8867926637", "₹2500.00", "01 Dec")
-        )
+    val history = remember { mutableStateListOf<CommunicatorHistoryItem>() }
+
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        operationsRepository.getPath("/api/v1/outreach/summary").onSuccess { s ->
+            (s["usedThisMonth"] as? Number)?.toInt()?.let { usedMessages = it }
+        }
+        operationsRepository.getCollectionItems("default_academy", "outreach_messages").onSuccess { items ->
+            history.clear()
+            items.forEach { m ->
+                history.add(
+                    CommunicatorHistoryItem(
+                        id = (m["id"] as? String).orEmpty().ifBlank { "${history.size}" },
+                        name = (m["recipientName"] as? String).orEmpty(),
+                        phone = (m["recipientPhone"] as? String).orEmpty(),
+                        amount = (m["status"] as? String).orEmpty().ifBlank { "SENT" },
+                        date = (m["createdAt"] as? String)?.take(10).orEmpty()
+                    )
+                )
+            }
+        }
     }
 
     val templates = remember {

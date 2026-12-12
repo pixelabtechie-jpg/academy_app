@@ -67,7 +67,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.academymanager.core.ui.components.GlassCard
 import com.academymanager.core.ui.components.GlassPalette
+import com.academymanager.domain.repository.OperationsRepository
 import com.academymanager.shared.presentation.dashboard.DashboardUiState
+import org.koin.compose.koinInject
 
 private val ReportEmerald = Color(0xFF059669)
 private val ReportRed = Color(0xFFDC2626)
@@ -141,6 +143,20 @@ fun ReportsTabContent(
     onExportClick: (String) -> Unit
 ) {
     var selectedCenter by remember { mutableStateOf<CenterReportData?>(null) }
+    val operationsRepository: OperationsRepository = koinInject()
+    var liveAttendancePercent by remember { mutableStateOf<Int?>(null) }
+    var liveCollectedTotal by remember { mutableStateOf<Double?>(null) }
+    var livePendingTotal by remember { mutableStateOf<Double?>(null) }
+
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        operationsRepository.getPath("/api/v1/attendance/reports").onSuccess { res ->
+            (res["attendancePercentage"] as? Number)?.toDouble()?.toInt()?.let { liveAttendancePercent = it }
+        }
+        operationsRepository.getPath("/api/v1/fees/kpis").onSuccess { res ->
+            (res["collectedThisMonth"] as? Number)?.toDouble()?.let { liveCollectedTotal = it }
+            (res["totalOutstanding"] as? Number)?.toDouble()?.let { livePendingTotal = it }
+        }
+    }
 
     val centers = remember {
         listOf(

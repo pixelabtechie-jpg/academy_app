@@ -59,6 +59,9 @@ import com.academymanager.core.ui.components.GlassCard
 import com.academymanager.core.ui.components.GlassPalette
 import com.academymanager.core.ui.components.LightGlassBackdrop
 import com.academymanager.core.ui.components.glassTextFieldColors
+import com.academymanager.domain.repository.OperationsRepository
+import kotlinx.coroutines.launch
+import org.koin.compose.koinInject
 
 private val CrimsonError = Color(0xFFDC2626)
 
@@ -96,6 +99,25 @@ fun SkillManagementScreen(onBack: () -> Unit) {
     val currentCategories = categoriesBySport.getOrPut(selectedSport) { mutableStateListOf() }
     val totalSkills = currentCategories.sumOf { it.skills.size }
     var newCategoryName by remember { mutableStateOf("") }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val operationsRepository: OperationsRepository = koinInject()
+
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        operationsRepository.getCollectionItems("default_academy", "skills").onSuccess { items ->
+            if (items.isNotEmpty()) {
+                val grouped = items.groupBy { (it["sport"] as? String).orEmpty().ifBlank { "Cricket" } }
+                grouped.forEach { (sport, sportItems) ->
+                    val cats = categoriesBySport.getOrPut(sport) { mutableStateListOf() }
+                    cats.clear()
+                    sportItems.groupBy { (it["category"] as? String).orEmpty().ifBlank { "General" } }
+                        .forEach { (catName, catItems) ->
+                            val names = catItems.mapNotNull { (it["name"] as? String)?.takeIf(String::isNotBlank) }.toMutableList()
+                            cats.add(SkillCategory("${sport}_$catName", catName, names))
+                        }
+                }
+            }
+        }
+    }
 
     LightGlassBackdrop {
         Scaffold(
@@ -240,8 +262,21 @@ fun SkillManagementScreen(onBack: () -> Unit) {
                                     IconButton(
                                         onClick = {
                                             if (addSkillInput.isNotBlank()) {
-                                                cat.skills.add(addSkillInput.trim())
+                                                val skillName = addSkillInput.trim()
+                                                cat.skills.add(skillName)
                                                 addSkillInput = ""
+                                                scope.launch {
+                                                    operationsRepository.addCollectionItem(
+                                                        "default_academy",
+                                                        "skills",
+                                                        mapOf(
+                                                            "sport" to selectedSport,
+                                                            "category" to cat.name,
+                                                            "name" to skillName,
+                                                            "maxRating" to 5
+                                                        )
+                                                    )
+                                                }
                                             }
                                         },
                                         modifier = Modifier

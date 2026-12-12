@@ -1,341 +1,82 @@
+Academy Manager - Missing Backend APIs & Missing Backend Payloads Report
+Source Swagger Spec: http://localhost:8083/swagger-ui/index.html (/v3/api-docs, 434 endpoints)
+Updated: 2026-12-12
 
 ====================================================================
- DROPOUT POOL
+PART 1: MISSING BACKEND APIS (ENDPOINTS NOT IN BACKEND)
 ====================================================================
-Available in backend:
-  - POST /api/v1/students/bulk-status (can change student status)
+1. AUTHENTICATION (PHONE OTP)
+   - POST /api/v1/auth/otp/send      (Send 6-digit SMS/WhatsApp OTP to phone number)
+   - POST /api/v1/auth/otp/verify    (Verify OTP and return JWT access/refresh tokens + user profile)
 
-Missing APIs:
-  1) GET /api/v1/dropouts
-       Roles: Owner, Coach
-       Description: List dropout students with dropout date & reason.
-       Query Params: ?sort=newest|oldest&page=0&size=50
-       Response Payload:
-       {
-         "success": true,
-         "data": {
-           "items": [
-             {
-               "id": "uuid",
-               "studentId": "uuid",
-               "name": "Syed Maaz Elahi",
-               "phone": "7353591662",
-               "dropoutDate": "2026-12-01",
-               "reason": "Moved out of city"
-             }
-           ]
-         }
-       }
+2. QR ATTENDANCE (DISPLAY & STUDENT SCAN)
+   - GET  /api/v1/attendance/qr/{batchId}   (Generate rotating QR token for batch display)
+   - POST /api/student/attendance/qr-scan   (Student submits scanned QR token to mark Present/Late)
 
-  2) POST /api/v1/dropouts
-       Roles: Owner, Coach
-       Description: Mark student as dropout with reason & effective date.
-       Request Payload:
-       {
-         "studentId": "uuid", // optional if adding walk-in/manual entry
-         "name": "Syed Maaz Elahi",
-         "phone": "7353591662",
-         "dropoutDate": "2026-12-01",
-         "reason": "Moved out of city"
-       }
+3. COACH CHECK-OUT (MY ATTENDANCE)
+   - POST /api/v1/coach-attendance/check-out (Backend only has /check-in; no check-out endpoint or checkOutAt field)
 
-  3) POST /api/v1/dropouts/{id}/restore
-       Roles: Owner, Coach
-       Description: Reactivate dropout student back into active batch.
-       Request Payload:
-       {
-         "batchId": "uuid" // optional target batch to re-enroll into
-       }
+4. HELP & FAQ
+   - No /api/v1/help or /api/v1/faq endpoints (currently static in HelpFaqScreen.kt)
+
+5. ACADEMY SEAL / SIGNATURE UPLOAD
+   - POST /api/v1/settings/seal (Backend only has /api/v1/settings/logo; no seal/signature upload)
+
+6. RFID CARD ASSIGNMENT (STUDENTS & COACHES)
+   - No RFID assignment endpoints or fields for students/coaches
+
+7. BACKEND 500 ERRORS OBSERVED DURING TESTING
+   - POST /api/v1/students (returns 500 INTERNAL_ERROR with valid StudentUpsertRequest payload)
+   - POST /api/v1/auth/login for coach@demo.academy (returns 500 INTERNAL_ERROR)
 
 ====================================================================
- BILLING PAUSES (STUDENT DETAILS)
+PART 2: PAYLOAD FIELDS APP NEEDS THAT ARE NOT AVAILABLE IN BACKEND
 ====================================================================
-Available in backend:
-  - POST /api/v1/students/{studentId}/adjust-dues
-  - POST /api/v1/fees/students/{studentId}/adjustments
 
-Missing APIs:
-  1) GET /api/v1/students/{studentId}/billing-pauses
-       Roles: Owner, Parent, Student
-       Description: List paused billing month ranges for a student.
-       Response Payload:
-       {
-         "success": true,
-         "data": [
-           {
-             "id": "uuid",
-             "fromMonth": "2026-08",
-             "resumeMonth": "2026-10",
-             "pausedMonths": ["2026-08", "2026-09"],
-             "reason": "Out of station / injury"
-           }
-         ]
-       }
+1. ACADEMY SETTINGS (PUT /api/v1/settings -> UpdateSettingsRequest / SettingsResponse)
+   App needs/collects in AcademySettingsScreen.kt:
+     - dueDay (int) — Monthly Fee Due Day (1..28) not in UpdateSettingsRequest or SettingsResponse
+     - sports (List<String>) — Enabled academy sports list not in UpdateSettingsRequest or SettingsResponse
 
-  2) POST /api/v1/students/{studentId}/billing-pauses
-       Roles: Owner
-       Description: Save first month NOT billed, resumed month, and reason.
-       Request Payload:
-       {
-         "fromMonth": "2026-08",
-         "resumeMonth": "2026-10",
-         "reason": "Out of station / injury"
-       }
+2. STUDENTS (POST/PUT /api/v1/students -> StudentUpsertRequest / StudentResponse)
+   App needs/collects in AddEditStudentScreen.kt & StudentDetailScreen.kt:
+     - alternatePhone (string) — Alternate phone number not in StudentUpsertRequest or StudentResponse
+     - photoUrl (string) — Student profile photo URL not in StudentUpsertRequest or StudentResponse
+     - rfidUid (string) — RFID card UID not in StudentUpsertRequest or StudentResponse
+     - coachNotes (List<String> / string) — Coach notes not in StudentResponse (no dedicated notes field/endpoint)
 
-  3) DELETE /api/v1/students/{studentId}/billing-pauses/{pauseId}
-       Roles: Owner
-       Description: Remove a scheduled or active billing pause range.
-       Request Payload: None (path params: studentId, pauseId)
+3. COACHES (POST/PUT /api/v1/coaches -> CoachUpsertRequest / CoachResponse)
+   App needs/collects in ManageCoachesScreen.kt & Coach.kt:
+     - salary (number) — Coach monthly salary not in CoachUpsertRequest or CoachResponse
+     - rfidUid (string) — Coach RFID card UID not in CoachUpsertRequest or CoachResponse
+     - assignedLocationIds (List<uuid>) / allLocations (boolean) — Multi-location assignment not in CoachUpsertRequest (only single subAcademyId)
 
-====================================================================
- SKILL MANAGEMENT & STUDENT ASSESSMENTS / PROGRESS
-====================================================================
-Available in backend:
-  - GET /api/student/performance
-  - GET /api/parent/students/{studentId}/performance
+4. OPERATIONS MANAGERS (POST/PUT /api/v1/managers -> CreateManagerRequest / UpdateManagerRequest)
+   App needs/collects in OperationsManagersScreen.kt:
+     - allLocations (boolean) — "Access all locations" toggle not in CreateManagerRequest / UpdateManagerRequest
+     - assignedLocationIds / assignedLocations (List<uuid/string>) — Multi-branch assignment not in CreateManagerRequest / UpdateManagerRequest (only single subAcademyId)
 
-Missing APIs:
-  1) GET /api/v1/skills
-       Roles: Owner, Coach
-       Description: List academy skill categories & parameters grouped by sport.
-       Query Params: ?sport=Cricket
-       Response Payload:
-       {
-         "success": true,
-         "data": [
-           {
-             "id": "uuid",
-             "sport": "Cricket",
-             "categoryName": "Batting",
-             "skills": ["Straight Drive", "Cover Drive", "Pull Shot"]
-           }
-         ]
-       }
+5. ACADEMY UPDATES (POST/PUT /api/v1/updates -> UpdateRequest / UpdateDto)
+   App needs/collects in AcademyUpdatesScreen.kt:
+     - youtubeUrl (string) — YouTube video link is on CreateNotificationRequest, but missing from UpdateRequest & UpdateDto
+     - audience (string) — Target audience ("Entire academy", "Coaches", "Parents", etc.) missing from UpdateRequest & UpdateDto
+     - status = "DRAFT" — UpdateRequest.status only allows PUBLISHED | ARCHIVED (no DRAFT status)
 
-  2) POST /api/v1/skills
-       Roles: Owner, Coach
-       Description: Create a skill category or add skill parameter.
-       Request Payload:
-       {
-         "sport": "Cricket",
-         "categoryName": "Batting",
-         "skills": ["Straight Drive", "Cover Drive"]
-       }
+6. SKILL MANAGEMENT (POST /api/v1/skills -> SkillRequest)
+   App needs/collects in SkillManagementScreen.kt:
+     - Ability to create a standalone Skill Category without a skill item (SkillRequest requires both "category" and "name")
 
-  3) PUT /api/v1/skills/{skillId}
-       Roles: Owner, Coach
-       Description: Update skill category name or parameter list.
-       Request Payload:
-       {
-         "sport": "Cricket",
-         "categoryName": "Batting",
-         "skills": ["Straight Drive", "Cover Drive", "Sweep"]
-       }
+7. EDIT PROFILE (PUT /api/v1/users/{userId} -> UpdateUserRequest / UserResponse)
+   App needs/collects in EditProfileScreen.kt:
+     - dateOfBirth (date) — Date of Birth field not in UpdateUserRequest or UserResponse
+     - email (string) — Email update not supported in UpdateUserRequest
 
-  4) DELETE /api/v1/skills/{skillId}
-       Roles: Owner, Coach
-       Description: Delete skill category/parameter.
-       Request Payload: None (path param: skillId)
+8. MY ATTENDANCE (POST /api/v1/coach-attendance/check-in -> CoachAttendanceRecord)
+   App needs/displays in MyAttendanceScreen.kt:
+     - checkOutAt (date-time) — Check-out timestamp not in CoachAttendanceRecord
 
-  5) GET /api/v1/students/{studentId}/assessments
-       Roles: Owner, Coach, Student, Parent
-       Description: List coach skill assessments for a student.
-       Response Payload:
-       {
-         "success": true,
-         "data": [
-           {
-             "id": "uuid",
-             "assessedAt": "2026-12-01T10:00:00Z",
-             "coachName": "Coach Rahul",
-             "overallRating": 4.2,
-             "notes": "Improved footwork",
-             "ratings": [
-               { "skillName": "Cover Drive", "score": 4, "maxScore": 5 }
-             ]
-           }
-         ]
-       }
-
-  6) POST /api/v1/students/{studentId}/assessments
-       Roles: Owner, Coach
-       Description: Submit new skill assessment / rating / notes for a student.
-       Request Payload:
-       {
-         "notes": "Improved footwork and timing",
-         "ratings": [
-           { "skillId": "uuid", "skillName": "Cover Drive", "score": 4, "maxScore": 5 }
-         ]
-       }
-
-====================================================================
- STUDENT CERTIFICATES
-====================================================================
-Missing APIs:
-  1) GET /api/v1/students/{studentId}/certificates
-       Roles: Owner, Coach
-       Description: List certificates awarded to a student.
-       Response Payload:
-       {
-         "success": true,
-         "data": [
-           {
-             "id": "uuid",
-             "title": "Participation Certificate",
-             "category": "Tournament",
-             "issuedDate": "2026-12-01",
-             "fileUrl": "https://..."
-           }
-         ]
-       }
-
-  2) POST /api/v1/students/{studentId}/certificates
-       Roles: Owner, Coach
-       Description: Upload/award certificate to student (multipart or JSON with file URL).
-       Request Payload:
-       {
-         "title": "Best Bowler - Winter Camp",
-         "category": "Achievement",
-         "issuedDate": "2026-12-01",
-         "notes": "Awarded for U-14 camp",
-         "fileUrl": "https://..." // or multipart/form-data file upload
-       }
-
-  3) DELETE /api/v1/students/{studentId}/certificates/{certificateId}
-       Roles: Owner, Coach
-       Description: Delete a certificate.
-       Request Payload: None (path params: studentId, certificateId)
-
-  4) GET /api/student/certificates
-       Roles: Student
-       Description: List certificates awarded to the logged-in student.
-       Request Payload: None
-
-  5) GET /api/parent/students/{studentId}/certificates
-       Roles: Parent
-       Description: List certificates awarded to a linked child.
-       Request Payload: None (path param: studentId)
-
-====================================================================
- BATCH SIGNUPS (ENROLLMENT REQUESTS)
-====================================================================
-Missing APIs:
-  1) GET /api/v1/batch-signups
-       Roles: Owner, Coach
-       Description: List batch signup requests filtered by status (BatchSignupsScreen).
-       Query Params: ?status=PENDING|ENROLLED|REJECTED&search=
-
-  2) POST /api/v1/batch-signups/{id}/approve
-       Roles: Owner, Coach
-       Description: Approve a pending batch signup request and enroll student.
-       Request Payload:
-       {
-         "notes": "Approved for morning batch"
-       }
-
-  3) POST /api/v1/batch-signups/{id}/reject
-       Roles: Owner, Coach
-       Description: Reject a pending batch signup request.
-       Request Payload:
-       {
-         "reason": "Batch capacity full"
-       }
-
-====================================================================
- ACADEMY UPDATES / SOCIAL FEED
-====================================================================
-Available in backend:
-  - GET/POST/DELETE /api/v1/notifications
-  - POST /api/v1/notifications/{notificationId}/like
-  - POST /api/v1/notifications/{notificationId}/toggle-pin
-
-Missing APIs:
-  1) GET /api/v1/updates
-        Roles: Owner, Coach, Student, Parent
-        Description: List academy updates filterable by status (Active/Expired/Archived), category, and search.
-        Query Params: ?status=PUBLISHED&type=Academy+News&search=
-
-  2) POST /api/v1/updates
-        Roles: Owner, Coach
-        Description: Create academy update with category, expiry, pinned/important flags, and optional image.
-        Request Payload:
-        {
-          "type": "Academy News", // "Announcement" | "Academy News" | "Achievement" | "Event"
-          "title": "Weekend practice match highlights",
-          "description": "Squad lineup and match timings...",
-          "status": "PUBLISHED", // "PUBLISHED" | "ARCHIVED"
-          "isPinned": true,
-          "isImportant": true,
-          "expiresAt": "2026-12-31", // optional
-          "imageUrl": "https://..."   // optional
-        }
-
-  3) PUT /api/v1/updates/{id}
-        Roles: Owner, Coach
-        Description: Edit an academy update (or toggle pin/archive).
-        Request Payload: Same fields as POST /api/v1/updates
-
-  4) DELETE /api/v1/updates/{id}
-        Roles: Owner, Coach
-        Description: Delete an academy update.
-        Request Payload: None (path param: id)
-
-====================================================================
- FEEDBACK
-====================================================================
-Missing APIs:
-  1) GET /api/v1/feedback
-        Roles: Owner, Coach, Student, Parent
-        Description: List user's submitted feedback & status.
-        Response Payload:
-        {
-          "success": true,
-          "data": [
-            {
-              "id": "uuid",
-              "type": "General",
-              "rating": 5,
-              "subject": "Great attendance flow",
-              "message": "QR check-in is fast",
-              "status": "REVIEWED",
-              "createdAt": "2026-12-10T09:00:00Z"
-            }
-          ]
-        }
-
-  2) POST /api/v1/feedback
-        Roles: Owner, Coach, Student, Parent
-        Description: Submit feedback: type, rating, subject, message.
-        Request Payload:
-        {
-          "type": "General", // "General" | "Bug" | "Feature Request"
-          "rating": 5,
-          "subject": "App Experience",
-          "message": "Love the new dashboard!"
-        }
-
-====================================================================
- REPORTS (CENTER PERFORMANCE DETAIL)
-====================================================================
-Available in backend:
-  - GET /api/v1/dashboard/summary
-  - GET /api/v1/reports/analytics
-
-Missing APIs:
-  1) GET /api/v1/reports/centers/{centerId}
-        Roles: Owner
-        Description: Per-center Overview, Revenue, Batches, Students breakdown (ReportsScreen).
-        Query Params: ?period=2026-12
-        Response Payload:
-        {
-          "success": true,
-          "data": {
-            "centerId": "uuid",
-            "centerName": "Main Ground",
-            "totalStudents": 64,
-            "activeBatches": 6,
-            "monthlyRevenue": 125000.0,
-            "collectionRatePercent": 88.5,
-            "attendanceRatePercent": 91.0
-          }
-        }
+9. REPORTS (ReportsScreen.kt -> AttendanceReportDto / FeeKpisResponse)
+   App needs/displays in ReportsScreen.kt:
+     - Profit & Loss breakdown (income, otherIncome, expenses, netProfit) not in FeeKpisResponse
+     - Per-coach fee collection breakdown (collected & pending per coach) not in FeeKpisResponse or AttendanceReportDto
+     - Per-center (sub-academy) fee & attendance breakdown in one report response

@@ -171,17 +171,18 @@ class AcademyUpdatesViewModel constructor(
 
     private fun Map<String, Any?>.toUpdateItem(): AcademyUpdateItem? {
         val id = (this["id"] as? String)?.takeIf { it.isNotBlank() } ?: return null
-        val rawType = (this["updateType"] as? String).orEmpty()
+        val rawCategory = (this["category"] as? String ?: this["updateType"] as? String).orEmpty()
+        val rawStatus = (this["status"] as? String).orEmpty().uppercase()
         return AcademyUpdateItem(
             id = id,
-            type = rawType.lowercase().split('_', ' ').filter { it.isNotBlank() }
+            type = rawCategory.lowercase().split('_', ' ').filter { it.isNotBlank() }
                 .joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }
                 .ifBlank { "Announcement" },
             title = (this["title"] as? String).orEmpty(),
-            description = (this["message"] as? String).orEmpty(),
+            description = (this["body"] as? String ?: this["message"] as? String).orEmpty(),
             youtubeLink = (this["youtubeUrl"] as? String).orEmpty(),
             audience = (this["audience"] as? String)?.takeIf { it.isNotBlank() } ?: "Entire academy",
-            status = UpdatePostStatus.PUBLISHED,
+            status = if (rawStatus == "ARCHIVED") UpdatePostStatus.ARCHIVED else UpdatePostStatus.PUBLISHED,
             isPinned = this["pinned"] as? Boolean ?: false,
             isImportant = this["important"] as? Boolean ?: false,
             dateLabel = isoToDisplayDate(this["createdAt"] as? String)
@@ -195,15 +196,23 @@ class AcademyUpdatesViewModel constructor(
         return "$d/$m/$y"
     }
 
+    private fun normalizeUpdateCategory(raw: String): String {
+        val upper = raw.trim().uppercase()
+        return when {
+            "NEWS" in upper -> "NEWS"
+            "ACHIEV" in upper -> "ACHIEVEMENT"
+            "EVENT" in upper || "TOURNAMENT" in upper -> "EVENT"
+            else -> "ANNOUNCEMENT"
+        }
+    }
+
     private fun AcademyUpdateItem.toPayload(): Map<String, Any> = buildMap {
+        put("category", normalizeUpdateCategory(type))
         put("title", title)
-        put("message", description.ifBlank { title })
-        put("updateType", type.trim().uppercase().replace(' ', '_'))
-        put("audience", audience)
+        put("body", description.ifBlank { title })
+        put("status", if (status == UpdatePostStatus.ARCHIVED) "ARCHIVED" else "PUBLISHED")
         put("pinned", isPinned)
         put("important", isImportant)
-        if (youtubeLink.isNotBlank()) put("youtubeUrl", youtubeLink)
-        if (uuidRegex.matches(academyId)) put("academyId", academyId)
     }
 
     fun getUpdateById(id: String?): AcademyUpdateItem? =
@@ -230,36 +239,41 @@ class AcademyUpdatesViewModel constructor(
                 }
                 return@launch
             }
-            // Publish first; only remove the old version once the new one exists.
-            operationsRepository.addCollectionItem(academyId, "updates", saved.toPayload())
-                .onSuccess { newId ->
-                    if (wasOnServer) {
-                        operationsRepository.deleteCollectionItem(academyId, "updates", tempId)
-                            .onFailure { e -> _errorMessage.value = e.message ?: "Saved, but the old version could not be removed" }
+            if (wasOnServer) {
+                operationsRepository.updateCollectionItem(academyId, "updates", tempId, saved.toPayload())
+                    .onSuccess { loadUpdates() }
+                    .onFailure { e ->
+                        _errorMessage.value = e.message ?: "Failed to update post"
+                        _updates.update { list -> list.map { if (it.id == tempId) previous!! else it } }
                     }
-                    if (newId.isNotBlank()) {
-                        _updates.update { list -> list.map { if (it.id == tempId) it.copy(id = newId) else it } }
+            } else {
+                operationsRepository.addCollectionItem(academyId, "updates", saved.toPayload())
+                    .onSuccess { newId ->
+                        if (newId.isNotBlank()) {
+                            _updates.update { list -> list.map { if (it.id == tempId) it.copy(id = newId) else it } }
+                        }
+                        loadUpdates()
                     }
-                    loadUpdates()
-                }
-                .onFailure { e ->
-                    _errorMessage.value = e.message ?: "Failed to publish update"
-                    _updates.update { list ->
-                        if (previous != null) list.map { if (it.id == tempId) previous else it }
-                        else list.filterNot { it.id == tempId }
+                    .onFailure { e ->
+                        _errorMessage.value = e.message ?: "Failed to publish update"
+                        _updates.update { list ->
+                            if (previous != null) list.map { if (it.id == tempId) previous else it }
+                            else list.filterNot { it.id == tempId }
+                        }
                     }
-                }
+            }
         }
     }
 
     fun togglePin(id: String) {
         val current = _updates.value.firstOrNull { it.id == id } ?: return
-        _updates.update { list -> list.map { if (it.id == id) it.copy(isPinned = !it.isPinned) else it } }
+        val toggled = current.copy(isPinned = !current.isPinned)
+        _updates.update { list -> list.map { if (it.id == id) toggled else it } }
         if (current.status != UpdatePostStatus.PUBLISHED || !uuidRegex.matches(id)) return
         viewModelScope.launch {
-            operationsRepository.toggleUpdatePin(id).onFailure { e ->
+            operationsRepository.updateCollectionItem(academyId, "updates", id, toggled.toPayload()).onFailure { e ->
                 _errorMessage.value = e.message ?: "Failed to pin update"
-                _updates.update { list -> list.map { if (it.id == id) it.copy(isPinned = current.isPinned) else it } }
+                _updates.update { list -> list.map { if (it.id == id) current else it } }
             }
         }
     }

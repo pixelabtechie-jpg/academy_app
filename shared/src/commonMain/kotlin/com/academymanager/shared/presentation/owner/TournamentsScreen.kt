@@ -68,6 +68,8 @@ import androidx.compose.ui.unit.sp
 import com.academymanager.core.ui.components.GlassCard
 import com.academymanager.core.ui.components.GlassPalette
 import com.academymanager.core.ui.components.LightGlassBackdrop
+import com.academymanager.domain.repository.OperationsRepository
+import org.koin.compose.koinInject
 import com.academymanager.core.ui.components.glassTextFieldColors
 import kotlinx.coroutines.launch
 
@@ -90,39 +92,50 @@ data class TournamentEventItem(
 
 @Composable
 fun TournamentsScreen(onBack: () -> Unit) {
-    val tournaments = remember {
-        listOf(
-            TournamentEventItem(
-                "t1", "4th anniversary Deluxe Badminton Tournament 2026", "Badminton",
-                "Deluxe Badminton Courts, Salunke Vihar Rd, Pune", "Deluxe Badminton Courts",
-                "29 Aug 2026 — 30 Aug 2026", "Upcoming", TournamentRegMode.CLOSED, "🏸"
-            ),
-            TournamentEventItem(
-                "t2", "BLATIXS SMASH CUP 1.0 — Independence Day Edition 2026", "Badminton",
-                "BLATIXS TRAAACK (NIBM)", "BLATIXS TRAAACK",
-                "15 Aug 2026 — 16 Aug 2026", "Upcoming", TournamentRegMode.INDIVIDUAL_OPEN, "🏸"
-            ),
-            TournamentEventItem(
-                "t3", "Blues Football Academy U11", "Football",
-                "Patels inn RT nagar", "Blues Football Academy",
-                "17 Oct 2026 — 17 Oct 2026", "Upcoming", TournamentRegMode.TEAM_OPEN, "⚽"
-            ),
-            TournamentEventItem(
-                "t4", "INTERNAL BADMINTON TOURNAMENT", "Badminton",
-                "Badminton360 Arena", "Badminton360",
-                "05 Sep 2026 — 06 Sep 2026", "Upcoming", TournamentRegMode.INDIVIDUAL_OPEN, "🏸"
-            ),
-            TournamentEventItem(
-                "t5", "Karthicks Championship 2026", "Football",
-                "Blush Sports Center", "Blush Sports Center",
-                "22 Nov 2026 — 23 Nov 2026", "Upcoming", TournamentRegMode.TEAM_OPEN, "⚽"
-            ),
-            TournamentEventItem(
-                "t6", "Test Badminton tournament 2026", "Badminton",
-                "Blush Arena", "Blush Sports Center",
-                "29 Aug 2026 — 30 Aug 2026", "Upcoming", TournamentRegMode.INDIVIDUAL_OPEN, "🏸"
-            )
-        )
+    val tournaments = remember { androidx.compose.runtime.mutableStateListOf<TournamentEventItem>() }
+    val operationsRepository: OperationsRepository = koinInject()
+
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        operationsRepository.getCollectionItems("default_academy", "tournaments").onSuccess { items ->
+            tournaments.clear()
+            items.forEach { m ->
+                val sport = (m["sport"] as? String).orEmpty().ifBlank { "Sports" }
+                val start = (m["tournamentDate"] as? String).orEmpty()
+                val end = (m["tournamentEndDate"] as? String).orEmpty().ifBlank { start }
+                val regOpen = m["registrationOpen"] as? Boolean ?: false
+                val mode = (m["participationMode"] as? String).orEmpty().uppercase()
+                val regMode = when {
+                    !regOpen -> TournamentRegMode.CLOSED
+                    mode == "TEAM" -> TournamentRegMode.TEAM_OPEN
+                    else -> TournamentRegMode.INDIVIDUAL_OPEN
+                }
+                val rawStatus = (m["status"] as? String).orEmpty().uppercase()
+                val filterStatus = when (rawStatus) {
+                    "LIVE", "ONGOING", "IN_PROGRESS" -> "Live"
+                    "COMPLETED", "PAST", "CLOSED" -> "Past"
+                    else -> "Upcoming"
+                }
+                val emoji = when {
+                    sport.contains("badminton", true) -> "🏸"
+                    sport.contains("football", true) -> "⚽"
+                    sport.contains("cricket", true) -> "🏏"
+                    else -> "🏆"
+                }
+                tournaments.add(
+                    TournamentEventItem(
+                        id = (m["id"] as? String).orEmpty(),
+                        title = (m["name"] as? String).orEmpty(),
+                        sport = sport,
+                        venue = (m["venue"] as? String).orEmpty().ifBlank { (m["city"] as? String).orEmpty() },
+                        host = (m["academyName"] as? String).orEmpty(),
+                        dates = if (start.isNotBlank()) "$start — $end" else "",
+                        statusFilter = filterStatus,
+                        regMode = regMode,
+                        emoji = emoji
+                    )
+                )
+            }
+        }
     }
 
     var searchQuery by remember { mutableStateOf("") }

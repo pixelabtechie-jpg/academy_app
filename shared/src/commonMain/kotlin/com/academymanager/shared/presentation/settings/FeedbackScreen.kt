@@ -65,7 +65,9 @@ import com.academymanager.core.ui.components.GlassCard
 import com.academymanager.core.ui.components.GlassPalette
 import com.academymanager.core.ui.components.LightGlassBackdrop
 import com.academymanager.core.ui.components.glassTextFieldColors
+import com.academymanager.domain.repository.OperationsRepository
 import kotlinx.coroutines.launch
+import org.koin.compose.koinInject
 
 private data class SubmittedFeedbackItem(
     val id: String,
@@ -87,6 +89,25 @@ fun FeedbackScreen(onBack: () -> Unit) {
     val submitted = remember { mutableStateListOf<SubmittedFeedbackItem>() }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val operationsRepository: OperationsRepository = koinInject()
+
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        operationsRepository.getCollectionItems("default_academy", "feedback").onSuccess { items ->
+            submitted.clear()
+            items.forEach { m ->
+                submitted.add(
+                    SubmittedFeedbackItem(
+                        id = (m["id"] as? String).orEmpty().ifBlank { randomUuid() },
+                        type = (m["category"] as? String).orEmpty().ifBlank { "General" },
+                        rating = (m["rating"] as? Number)?.toInt() ?: 0,
+                        subject = (m["subject"] as? String).orEmpty(),
+                        message = (m["message"] as? String).orEmpty(),
+                        date = (m["createdAt"] as? String)?.take(10).orEmpty()
+                    )
+                )
+            }
+        }
+    }
 
     LightGlassBackdrop {
         Scaffold(
@@ -233,23 +254,49 @@ fun FeedbackScreen(onBack: () -> Unit) {
 
                         Button(
                             onClick = {
-                                val today = currentTimeMillis().toFormattedDate("dd MMM yyyy")
-                                submitted.add(
-                                    0,
-                                    SubmittedFeedbackItem(
-                                        id = randomUuid(),
-                                        type = selectedType,
-                                        rating = rating,
-                                        subject = subject.trim().ifBlank { selectedType },
-                                        message = feedbackText.trim(),
-                                        date = today
+                                val resolvedSubject = subject.trim().ifBlank { selectedType }.let {
+                                    if (it.length < 3) it.padEnd(3, '.') else it
+                                }
+                                val resolvedMsg = feedbackText.trim().let {
+                                    if (it.length < 10) it.padEnd(10, '.') else it
+                                }
+                                val category = when {
+                                    selectedType.contains("Bug", ignoreCase = true) -> "BUG"
+                                    selectedType.contains("Feature", ignoreCase = true) -> "FEATURE_REQUEST"
+                                    else -> "GENERAL"
+                                }
+                                val payload = buildMap<String, Any> {
+                                    put("category", category)
+                                    if (rating in 1..5) put("rating", rating)
+                                    put("subject", resolvedSubject)
+                                    put("message", resolvedMsg)
+                                }
+                                scope.launch {
+                                    operationsRepository.addCollectionItem("default_academy", "feedback", payload).fold(
+                                        onSuccess = { newId ->
+                                            val today = currentTimeMillis().toFormattedDate("dd MMM yyyy")
+                                            submitted.add(
+                                                0,
+                                                SubmittedFeedbackItem(
+                                                    id = newId.ifBlank { randomUuid() },
+                                                    type = selectedType,
+                                                    rating = rating,
+                                                    subject = resolvedSubject,
+                                                    message = resolvedMsg,
+                                                    date = today
+                                                )
+                                            )
+                                            subject = ""
+                                            feedbackText = ""
+                                            rating = 0
+                                            selectedTab = 1
+                                            snackbarHostState.showSnackbar("Thank you for your feedback!")
+                                        },
+                                        onFailure = { e ->
+                                            snackbarHostState.showSnackbar(e.message ?: "Failed to submit feedback")
+                                        }
                                     )
-                                )
-                                subject = ""
-                                feedbackText = ""
-                                rating = 0
-                                selectedTab = 1
-                                scope.launch { snackbarHostState.showSnackbar("Thank you for your feedback!") }
+                                }
                             },
                             enabled = feedbackText.isNotBlank() || subject.isNotBlank(),
                             shape = RoundedCornerShape(16.dp),

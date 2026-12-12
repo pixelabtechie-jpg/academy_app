@@ -42,6 +42,9 @@ import androidx.compose.ui.unit.sp
 import com.academymanager.core.ui.components.GlassCard
 import com.academymanager.core.ui.components.GlassPalette
 import com.academymanager.core.ui.components.LightGlassBackdrop
+import com.academymanager.domain.repository.OperationsRepository
+import kotlinx.coroutines.launch
+import org.koin.compose.koinInject
 
 private val CrimsonError = Color(0xFFDC2626)
 
@@ -57,7 +60,7 @@ private data class SubscriptionAddOn(
 @Composable
 fun SubscriptionScreen(onBack: () -> Unit) {
     val addOns = remember {
-        listOf(
+        androidx.compose.runtime.mutableStateListOf(
             SubscriptionAddOn("rfid", "RFID Attendance", "Tap-card auto-attendance, device management", 0, 0),
             SubscriptionAddOn("wa", "WhatsApp Pro", "Template messaging, auto-reminders, 500 msgs included", 399, 399, "Includes 500 messages/mo · ₹0.50/extra"),
             SubscriptionAddOn("tourn", "Tournaments", "Draws, live scoring, certificates, fixtures", 499, 451),
@@ -69,7 +72,34 @@ fun SubscriptionScreen(onBack: () -> Unit) {
         )
     }
 
-    val enabledIds = remember { mutableStateMapOf("wa" to true) }
+    val enabledIds = remember { mutableStateMapOf<String, Boolean>() }
+    val operationsRepository: OperationsRepository = koinInject()
+
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        operationsRepository.getPath("/api/v1/billing/addons").onSuccess { res ->
+            val items = res["items"] as? List<*> ?: return@onSuccess
+            if (items.isNotEmpty()) {
+                addOns.clear()
+                enabledIds.clear()
+                items.filterIsInstance<Map<*, *>>().forEach { m ->
+                    val key = (m["addonKey"] as? String ?: m["key"] as? String ?: m["id"] as? String).orEmpty()
+                    if (key.isNotBlank()) {
+                        val price = (m["monthlyPrice"] as? Number)?.toInt() ?: (m["price"] as? Number)?.toInt() ?: 0
+                        addOns.add(
+                            SubscriptionAddOn(
+                                id = key,
+                                name = (m["name"] as? String).orEmpty().ifBlank { key },
+                                description = (m["description"] as? String).orEmpty(),
+                                pricePerMonth = price,
+                                proratedPrice = price
+                            )
+                        )
+                        enabledIds[key] = m["enabled"] as? Boolean ?: m["active"] as? Boolean ?: false
+                    }
+                }
+            }
+        }
+    }
     val activeAddOnCount = enabledIds.values.count { it }
     val addOnsTotal = addOns.filter { enabledIds[it.id] == true }.sumOf { it.pricePerMonth }
     val estimatedTotal = ((449 + addOnsTotal) * 1.18).toInt()
