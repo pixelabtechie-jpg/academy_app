@@ -114,13 +114,13 @@ fun BatchListScreen(
     }
 
     val distinctLocations = remember(state.batches) {
-        listOf("All Locations") + state.batches.map { it.courtId }.filter { it.isNotBlank() }.distinct()
+        listOf("All Locations") + state.batches.map { it.branchName }.filter { it.isNotBlank() }.distinct()
     }
 
     val displayedBatches = remember(state.filteredBatches, selectedLocation, selectedTimeSlot) {
         state.filteredBatches.filter { batch ->
             val matchesLocation = selectedLocation == "All Locations" ||
-                batch.courtId.equals(selectedLocation, ignoreCase = true)
+                batch.branchName.equals(selectedLocation, ignoreCase = true)
             val startUpper = batch.schedule.startTime.uppercase()
             val matchesTime = when (selectedTimeSlot) {
                 "Morning" -> startUpper.contains("AM")
@@ -534,10 +534,10 @@ private fun BatchGlassListCard(
                         text = coachName ?: "Coach",
                         modifier = Modifier.weight(1f, fill = false)
                     )
-                    if (batch.courtId.isNotBlank()) {
+                    if (batch.branchName.isNotBlank()) {
                         MetaTag(
                             icon = Icons.Default.LocationOn,
-                            text = batch.courtId,
+                            text = batch.branchName,
                             modifier = Modifier.weight(1f, fill = false)
                         )
                     }

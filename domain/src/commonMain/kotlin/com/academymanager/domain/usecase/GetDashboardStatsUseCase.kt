@@ -6,6 +6,7 @@ import com.academymanager.domain.repository.FeeRepository
 import com.academymanager.domain.repository.StudentRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.catch
 
 data class DashboardStats(
     val totalStudents: Int = 0,
@@ -21,17 +22,17 @@ class GetDashboardStatsUseCase(
     private val feeRepository: FeeRepository
 ) {
     operator fun invoke(academyId: String): Flow<DashboardStats> {
+        // One list being unavailable (for example, no permission) must not blank the other counts.
         return combine(
-            studentRepository.getStudents(academyId),
-            batchRepository.getBatches(academyId),
-            feeRepository.getFeeInvoicesByStatus(academyId, FeeStatus.PENDING),
-            feeRepository.getFeeInvoicesByStatus(academyId, FeeStatus.OVERDUE)
-        ) { students, batches, pendingInvoices, overdueInvoices ->
+            studentRepository.getStudents(academyId).catch { emit(emptyList()) },
+            batchRepository.getBatches(academyId).catch { emit(emptyList()) },
+            feeRepository.getFeeInvoices(academyId).catch { emit(emptyList()) }
+        ) { students, batches, invoices ->
             DashboardStats(
                 totalStudents = students.size,
                 totalBatches = batches.size,
-                pendingFees = pendingInvoices.size,
-                overdueFees = overdueInvoices.size,
+                pendingFees = invoices.count { it.status == FeeStatus.PENDING },
+                overdueFees = invoices.count { it.status == FeeStatus.OVERDUE },
                 todayBatchCount = batches.size
             )
         }

@@ -25,7 +25,6 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import com.academymanager.core.common.daysAgoMillis
-import com.academymanager.core.common.isSameDay
 import com.academymanager.core.common.startOfCurrentMonthMillis
 
 data class AttendanceMarkingUiState(
@@ -34,7 +33,11 @@ data class AttendanceMarkingUiState(
     val batch: Batch? = null,
     val students: List<Student> = emptyList(),
     val selectedDateMillis: Long = currentTimeMillis(),
+    /** Only students who are marked; anyone missing here hasn't been marked for the selected date. */
     val attendanceMap: Map<String, AttendanceStatus> = emptyMap(),
+    val remarksMap: Map<String, String> = emptyMap(),
+    /** False until the selected date's attendance has loaded; saving before that could overwrite it. */
+    val isDateLoaded: Boolean = false,
     val existingSessionId: String? = null,
     val saveSuccess: Boolean = false,
     val error: String? = null
@@ -118,7 +121,7 @@ class AttendanceViewModel constructor(
     val historyState: StateFlow<AttendanceHistoryUiState> = _historyState.asStateFlow()
 
     private var cachedAcademyId: String? = null
-    private var cachedSessions: List<AttendanceSession> = emptyList()
+    private var dateJob: Job? = null
     private var markingJob: Job? = null
 
     init {
@@ -154,12 +157,7 @@ class AttendanceViewModel constructor(
                 return@launch
             }
 
-            combine(
-                studentRepository.getStudentsByBatch(academyId, batchId),
-                attendanceRepository.getAttendanceSessions(academyId, batchId)
-            ) { students, sessions ->
-                students to sessions
-            }
+            studentRepository.getStudentsByBatch(academyId, batchId)
                 .catch { e ->
                     _markingState.update {
                         it.copy(
@@ -168,40 +166,57 @@ class AttendanceViewModel constructor(
                         )
                     }
                 }
-                .collect { (students, sessions) ->
-                    cachedSessions = sessions
-                    val sortedStudents = students.sortedBy { it.name.lowercase() }
-                    val selectedDate = _markingState.value.selectedDateMillis
-                    val existingSession = findSessionForDate(sessions, selectedDate)
-                    val initialMap = buildAttendanceMap(sortedStudents, existingSession)
-
+                .collect { students ->
                     _markingState.update {
-                        it.copy(
-                            isLoading = false,
-                            batch = batch,
-                            students = sortedStudents,
-                            attendanceMap = initialMap,
-                            existingSessionId = existingSession?.id,
-                            error = null
-                        )
+                        it.copy(batch = batch, students = students.sortedBy { s -> s.name.lowercase() })
                     }
+                    loadDate(academyId, batchId, _markingState.value.selectedDateMillis)
+                    _markingState.update { it.copy(isLoading = false) }
                 }
         }
     }
 
     fun onDateSelected(dateMillis: Long) {
-        val students = _markingState.value.students
-        val existingSession = findSessionForDate(cachedSessions, dateMillis)
-        val updatedMap = buildAttendanceMap(students, existingSession)
-
+        val batchId = _markingState.value.batch?.id
         _markingState.update {
             it.copy(
                 selectedDateMillis = dateMillis,
-                attendanceMap = updatedMap,
-                existingSessionId = existingSession?.id,
-                saveSuccess = false
+                attendanceMap = emptyMap(),
+                remarksMap = emptyMap(),
+                existingSessionId = null,
+                isDateLoaded = false,
+                saveSuccess = false,
+                error = null
             )
         }
+        if (batchId == null) return
+        dateJob?.cancel()
+        dateJob = viewModelScope.launch { loadDate(resolveAcademyId(), batchId, dateMillis) }
+    }
+
+    private suspend fun loadDate(academyId: String, batchId: String, dateMillis: Long) {
+        val result = attendanceRepository.getSessionForDate(academyId, batchId, dateMillis)
+        // A newer date may have been picked while this one was loading.
+        if (_markingState.value.selectedDateMillis != dateMillis) return
+        result
+            .onSuccess { session ->
+                _markingState.update {
+                    it.copy(
+                        attendanceMap = session.records.associate { r -> r.studentId to r.status },
+                        remarksMap = session.records.associate { r -> r.studentId to r.remarks },
+                        existingSessionId = session.id.ifBlank { null },
+                        isDateLoaded = true
+                    )
+                }
+            }
+            .onFailure { e ->
+                _markingState.update {
+                    it.copy(
+                        isDateLoaded = false,
+                        error = "Couldn't load attendance for this date. ${e.message.orEmpty()}".trim()
+                    )
+                }
+            }
     }
 
     fun markStudentStatus(studentId: String, status: AttendanceStatus) {
@@ -226,10 +241,7 @@ class AttendanceViewModel constructor(
         _markingState.update { state ->
             val updated = state.attendanceMap.toMutableMap()
             state.students.forEach { student ->
-                val current = updated[student.id]
-                if (current == null || current == AttendanceStatus.ABSENT) {
-                    updated[student.id] = AttendanceStatus.ABSENT
-                }
+                if (updated[student.id] == null) updated[student.id] = AttendanceStatus.ABSENT
             }
             state.copy(attendanceMap = updated, saveSuccess = false)
         }
@@ -239,6 +251,16 @@ class AttendanceViewModel constructor(
         val currentState = _markingState.value
         val batch = currentState.batch ?: return
         if (currentState.students.isEmpty() || currentState.isSaving) return
+        if (!currentState.isDateLoaded) {
+            _markingState.update {
+                it.copy(error = "This date's attendance hasn't loaded yet. Pick the date again to retry.")
+            }
+            return
+        }
+        if (currentState.attendanceMap.isEmpty()) {
+            _markingState.update { it.copy(error = "Mark at least one student before saving.") }
+            return
+        }
 
         viewModelScope.launch {
             _markingState.update { it.copy(isSaving = true, error = null, saveSuccess = false) }
@@ -250,11 +272,15 @@ class AttendanceViewModel constructor(
                 return@launch
             }
 
-            val records = currentState.students.map { student ->
-                AttendanceRecord(
-                    studentId = student.id,
-                    status = currentState.attendanceMap[student.id] ?: AttendanceStatus.PRESENT
-                )
+            // Students nobody marked stay unmarked instead of being counted as present.
+            val records = currentState.students.mapNotNull { student ->
+                currentState.attendanceMap[student.id]?.let { status ->
+                    AttendanceRecord(
+                        studentId = student.id,
+                        status = status,
+                        remarks = currentState.remarksMap[student.id].orEmpty()
+                    )
+                }
             }
 
             val session = AttendanceSession(
@@ -339,22 +365,5 @@ class AttendanceViewModel constructor(
 
     fun setHistoryFilter(filter: HistoryFilter) {
         _historyState.update { it.copy(selectedFilter = filter) }
-    }
-
-    private fun findSessionForDate(
-        sessions: List<AttendanceSession>,
-        targetMillis: Long
-    ): AttendanceSession? = sessions.firstOrNull { session ->
-        isSameDay(targetMillis, session.date)
-    }
-
-    private fun buildAttendanceMap(
-        students: List<Student>,
-        existingSession: AttendanceSession?
-    ): Map<String, AttendanceStatus> {
-        val existingRecords = existingSession?.records?.associate { it.studentId to it.status }.orEmpty()
-        return students.mapNotNull { student ->
-            existingRecords[student.id]?.let { student.id to it }
-        }.toMap()
     }
 }

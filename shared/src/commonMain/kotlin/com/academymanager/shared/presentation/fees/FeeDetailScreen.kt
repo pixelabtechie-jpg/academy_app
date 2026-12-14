@@ -121,11 +121,11 @@ fun FeeDetailScreen(
                             },
                             sheetState = sheetState
                         ) {
-                            MockPaymentBottomSheetContent(
+                            RecordPaymentSheetContent(
                                 amount = state.invoice.amount,
                                 paymentState = state.paymentState,
-                                onConfirmPay = { method ->
-                                    viewModel.processMockPayment(state.invoice.id, method)
+                                onConfirmPay = { method, reference ->
+                                    viewModel.recordPayment(state.invoice.id, method, reference)
                                 },
                                 onRetry = {
                                     viewModel.resetPaymentState()
@@ -309,10 +309,10 @@ private fun DetailRow(label: String, value: String) {
 }
 
 @Composable
-private fun MockPaymentBottomSheetContent(
+private fun RecordPaymentSheetContent(
     amount: Double,
     paymentState: PaymentState,
-    onConfirmPay: (PaymentMethod) -> Unit,
+    onConfirmPay: (PaymentMethod, reference: String) -> Unit,
     onRetry: () -> Unit,
     onDone: () -> Unit
 ) {
@@ -416,7 +416,7 @@ private fun MockPaymentBottomSheetContent(
                         Spacer(modifier = Modifier.height(4.dp))
 
                         Button(
-                            onClick = { onConfirmPay(selectedMethod) },
+                            onClick = { onConfirmPay(selectedMethod, referenceNote.trim()) },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(50.dp)
@@ -494,11 +494,6 @@ private fun MockPaymentBottomSheetContent(
                             text = "${formatInr(amount)} paid via ${state.method.label}",
                             style = MaterialTheme.typography.bodyLarge,
                             fontWeight = FontWeight.Medium
-                        )
-                        Text(
-                            text = "Ref: ${state.transactionRef}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Button(

@@ -20,23 +20,17 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Phone
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -60,7 +54,6 @@ import com.academymanager.domain.model.UserRole
 @Composable
 fun PhoneInputScreen(
     onOtpSent: (String) -> Unit,
-    onNavigateToRoleSelection: () -> Unit,
     onAuthSuccess: (UserRole) -> Unit,
     viewModel: AuthViewModel = koinViewModel()
 ) {
@@ -69,13 +62,10 @@ fun PhoneInputScreen(
     val focusManager = LocalFocusManager.current
 
     var phoneNumber by rememberSaveable { mutableStateOf("") }
-    var showDevPinDialog by rememberSaveable { mutableStateOf(false) }
-    var devPin by rememberSaveable { mutableStateOf("123456") }
 
     LaunchedEffect(uiState) {
         when (val state = uiState) {
             is AuthUiState.OtpSent -> onOtpSent(state.verificationId)
-            is AuthUiState.RoleSelection -> onNavigateToRoleSelection()
             is AuthUiState.Success -> onAuthSuccess(state.role)
             else -> Unit
         }
@@ -245,86 +235,6 @@ fun PhoneInputScreen(
                     }
                 }
             }
-
-            Spacer(modifier = Modifier.height(28.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                HorizontalDivider(modifier = Modifier.weight(1f))
-                Text(
-                    text = "  OR  ",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
-                )
-                HorizontalDivider(modifier = Modifier.weight(1f))
-            }
-
-            Spacer(modifier = Modifier.height(20.dp))
-
-            OutlinedButton(
-                onClick = { showDevPinDialog = true },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp),
-                enabled = !isSending,
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.outlinedButtonColors(
-                    contentColor = MaterialTheme.colorScheme.primary
-                )
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Lock,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "Dev Login (123456)",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
         }
-    }
-
-    if (showDevPinDialog) {
-        AlertDialog(
-            onDismissRequest = { showDevPinDialog = false },
-            title = { Text("Dev Bypass Login") },
-            text = {
-                Column {
-                    Text(
-                        text = "Enter the development PIN (123456) to skip OTP verification.",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    OutlinedTextField(
-                        value = devPin,
-                        onValueChange = { devPin = it.filter { ch -> ch.isDigit() }.take(6) },
-                        label = { Text("Dev PIN") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showDevPinDialog = false
-                        viewModel.devBypassLogin(devPin)
-                    }
-                ) {
-                    Text("Continue")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDevPinDialog = false }) {
-                    Text("Cancel")
-                }
-            }
-        )
     }
 }

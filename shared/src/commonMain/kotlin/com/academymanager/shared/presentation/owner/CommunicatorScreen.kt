@@ -202,8 +202,8 @@ fun CommunicatorScreen(onBack: () -> Unit) {
                                     }
                                     Spacer(modifier = Modifier.width(12.dp))
                                     Column {
-                                        Text("WhatsApp Connected", fontWeight = FontWeight.Bold, color = GlassPalette.ObsidianBlack)
-                                        Text("Auto-reminders enabled · 3 days before due", fontSize = 11.sp, color = GlassPalette.DarkMuted)
+                                        Text("WhatsApp messages", fontWeight = FontWeight.Bold, color = GlassPalette.ObsidianBlack)
+                                        Text("See what the academy has sent under History", fontSize = 11.sp, color = GlassPalette.DarkMuted)
                                     }
                                 }
                             }
@@ -266,8 +266,7 @@ fun CommunicatorScreen(onBack: () -> Unit) {
                                     Spacer(modifier = Modifier.width(8.dp))
                                     IconButton(
                                         onClick = {
-                                            usedMessages++
-                                            scope.launch { snackbarHostState.showSnackbar("$title sent via WhatsApp") }
+                                            scope.launch { snackbarHostState.showSnackbar("Sending \"$title\" isn't available in the app yet. Nothing was sent.") }
                                         },
                                         modifier = Modifier
                                             .size(36.dp)

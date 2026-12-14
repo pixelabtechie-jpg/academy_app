@@ -10,6 +10,7 @@ import com.academymanager.domain.model.Student
 import com.academymanager.domain.model.UserRole
 import com.academymanager.domain.repository.BatchRepository
 import com.academymanager.domain.repository.CoachRepository
+import com.academymanager.domain.repository.OperationsRepository
 import com.academymanager.domain.repository.StudentRepository
 import com.academymanager.domain.usecase.GetCurrentUserProfileUseCase
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,6 +42,7 @@ data class BatchListUiState(
             val matchesQuery = searchQuery.isBlank() ||
                 batch.name.contains(searchQuery, ignoreCase = true) ||
                 batch.sport.contains(searchQuery, ignoreCase = true) ||
+                batch.branchName.contains(searchQuery, ignoreCase = true) ||
                 batch.courtId.contains(searchQuery, ignoreCase = true) ||
                 (coaches[batch.coachId]?.name?.contains(searchQuery, ignoreCase = true) == true)
             matchesSport && matchesQuery
@@ -57,6 +59,12 @@ data class BatchDetailUiState(
     val isDeleting: Boolean = false,
     val deleteSuccess: Boolean = false,
     val actionMessage: String? = null
+)
+
+data class BatchLocationOption(
+    val id: String,
+    val name: String,
+    val city: String = ""
 )
 
 data class AddEditBatchUiState(
@@ -78,6 +86,7 @@ data class AddEditBatchUiState(
     val capacity: String = "20",
     val feeAmount: String = "",
     val coaches: List<Coach> = emptyList(),
+    val locations: List<BatchLocationOption> = emptyList(),
     val validationError: String? = null,
     val saveSuccess: Boolean = false,
     val error: String? = null
@@ -87,6 +96,7 @@ class BatchViewModel constructor(
     private val batchRepository: BatchRepository,
     private val coachRepository: CoachRepository,
     private val studentRepository: StudentRepository,
+    private val operationsRepository: OperationsRepository,
     private val getCurrentUserProfileUseCase: GetCurrentUserProfileUseCase
 ) : ViewModel() {
 
@@ -148,9 +158,7 @@ class BatchViewModel constructor(
                 _listState.update { it.copy(isLoading = true, error = null) }
             }
             try {
-                val batches = batchRepository.getBatches(academyId)
-                    .catch { emit(emptyList()) }
-                    .firstOrNull() ?: emptyList()
+                val batches = batchRepository.getBatches(academyId).firstOrNull() ?: emptyList()
 
                 val coachesList = coachRepository.getCoaches(academyId)
                     .catch { emit(emptyList()) }
@@ -321,18 +329,36 @@ class BatchViewModel constructor(
             } else {
                 emptyList()
             }
+            val locationsList = if (academyId.isNotBlank()) {
+                operationsRepository.getCollectionItems(academyId, "locations")
+                    .getOrDefault(emptyList())
+                    .mapNotNull { item ->
+                        val id = (item["id"] as? String)?.trim().orEmpty()
+                        val name = (item["name"] as? String)?.trim().orEmpty()
+                        if (id.isBlank() || name.isBlank()) return@mapNotNull null
+                        BatchLocationOption(
+                            id = id,
+                            name = name,
+                            city = (item["city"] as? String)?.trim().orEmpty()
+                        )
+                    }
+            } else {
+                emptyList()
+            }
 
             if (batchId.isNullOrBlank()) {
                 _formState.value = AddEditBatchUiState(
                     isEditMode = false,
-                    coaches = coachesList
+                    coaches = coachesList,
+                    locations = locationsList
                 )
             } else {
                 _formState.value = AddEditBatchUiState(
                     isLoading = true,
                     isEditMode = true,
                     batchId = batchId,
-                    coaches = coachesList
+                    coaches = coachesList,
+                    locations = locationsList
                 )
                 batchRepository.getBatch(academyId, batchId)
                     .onSuccess { batch ->
@@ -351,6 +377,7 @@ class BatchViewModel constructor(
                                 capacity = batch.capacity.toString(),
                                 feeAmount = if (batch.feeAmount > 0) batch.feeAmount.toInt().toString() else "",
                                 coaches = coachesList,
+                                locations = locationsList,
                                 error = null
                             )
                         }

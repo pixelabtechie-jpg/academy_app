@@ -388,7 +388,7 @@ private fun TournamentDetailView(
                         }
                         IconButton(
                             onClick = {
-                                scope.launch { snackbarHostState.showSnackbar("Tournament link copied to share") }
+                                scope.launch { snackbarHostState.showSnackbar("Sharing tournaments isn't available in the app yet.") }
                             },
                             modifier = Modifier
                                 .size(36.dp)
@@ -568,7 +568,7 @@ private fun TournamentDetailView(
                                     )
                                     Button(
                                         onClick = {
-                                            scope.launch { snackbarHostState.showSnackbar("Registration submitted for $fullName (₹$totalPayable)") }
+                                            scope.launch { snackbarHostState.showSnackbar("Registering in the app isn't available yet. Nothing was submitted.") }
                                         },
                                         enabled = fullName.isNotBlank() && phone.length >= 10 && selectedEvents.isNotEmpty(),
                                         shape = RoundedCornerShape(14.dp),
@@ -662,7 +662,7 @@ private fun TournamentDetailView(
 
                                     Button(
                                         onClick = {
-                                            scope.launch { snackbarHostState.showSnackbar("Team \"$teamName\" registered!") }
+                                            scope.launch { snackbarHostState.showSnackbar("Registering in the app isn't available yet. Nothing was submitted.") }
                                         },
                                         enabled = teamName.isNotBlank() && managerName.isNotBlank() && managerPhone.length >= 10,
                                         shape = RoundedCornerShape(14.dp),

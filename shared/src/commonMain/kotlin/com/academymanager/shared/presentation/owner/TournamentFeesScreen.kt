@@ -129,21 +129,11 @@ fun TournamentFeesScreen(
                     )
                 )
             }
-        }
+        }.onFailure { snackbarHostState.showSnackbar(it.message ?: "Couldn't load past allocations") }
     }
 
     val studentOptions = remember(studentListState.students) {
-        studentListState.students.map { Triple(it.id, it.name, it.phone.ifBlank { "9845000000" }) }
-            .ifEmpty {
-                listOf(
-                    Triple("s1", "Abdul Sufian", "9980210356"),
-                    Triple("s2", "AbdulGani", "8095926434"),
-                    Triple("s3", "Aqueel khan", "9972567639"),
-                    Triple("s4", "Charan A & Dharnesh", "9620904301"),
-                    Triple("s5", "Gowtham kumar", "8867926637"),
-                    Triple("s6", "Harshan", "9444146119")
-                )
-            }
+        studentListState.students.map { Triple(it.id, it.name, it.phone) }
     }
 
     if (showReviewDialog) {

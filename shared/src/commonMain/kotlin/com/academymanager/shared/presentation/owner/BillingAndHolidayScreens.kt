@@ -89,6 +89,14 @@ import com.academymanager.core.common.epochMillisForDate
 import com.academymanager.core.common.randomUuid
 import com.academymanager.core.common.toFormattedDate
 import com.academymanager.core.common.yearOfMillis
+import com.academymanager.core.common.isoToLocalLabel
+import com.academymanager.shared.util.amount
+import com.academymanager.shared.util.count
+import com.academymanager.shared.util.lastDayOfMonth
+import com.academymanager.shared.util.prettyCode
+import com.academymanager.shared.util.text
+import com.academymanager.shared.util.today
+import com.academymanager.shared.util.toMonthLabel
 
 private val EmeraldSuccess = Color(0xFF10B981)
 private val CrimsonError = Color(0xFFDC2626)
@@ -96,23 +104,21 @@ private val CrimsonError = Color(0xFFDC2626)
 @Composable
 fun BillingScreen(onBack: () -> Unit) {
     val snackbarHostState = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
     val operationsRepository: OperationsRepository = koinInject()
 
-    val pastBills = remember { androidx.compose.runtime.mutableStateListOf<Triple<String, String, String>>() }
+    var summary by remember { mutableStateOf<Map<String, Any?>?>(null) }
+    var invoices by remember { mutableStateOf<List<Map<String, Any?>>>(emptyList()) }
 
     androidx.compose.runtime.LaunchedEffect(Unit) {
-        operationsRepository.getCollectionItems("default_academy", "billing_invoices").onSuccess { items ->
-            pastBills.clear()
-            items.forEach { m ->
-                val month = (m["billingMonth"] as? String).orEmpty().ifBlank { "Invoice" }
-                val count = (m["studentCount"] as? Number)?.toInt() ?: 0
-                val total = (m["totalAmount"] as? Number)?.toInt() ?: 0
-                val status = (m["status"] as? String).orEmpty().ifBlank { "PENDING" }
-                pastBills.add(Triple(month, "$count students · ₹$total", status))
-            }
-        }
+        operationsRepository.getPath("/api/v1/billing/summary")
+            .onSuccess { summary = it }
+            .onFailure { snackbarHostState.showSnackbar(it.message ?: "Couldn't load billing") }
+        operationsRepository.getCollectionItems("default_academy", "billing_invoices")
+            .onSuccess { invoices = it }
+            .onFailure { snackbarHostState.showSnackbar(it.message ?: "Couldn't load past bills") }
     }
+
+    fun rupees(key: String): String = summary?.let { "₹${it.amount(key).toInt()}" } ?: "—"
 
     LightGlassBackdrop {
         Scaffold(
@@ -189,8 +195,8 @@ fun BillingScreen(onBack: () -> Unit) {
                         Spacer(modifier = Modifier.width(14.dp))
                         Column {
                             Text("YOUR PLAN", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.85f), letterSpacing = 0.8.sp)
-                            Text("₹289/mo · Up to 20 students", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, color = Color.White)
-                            Text("Currently using 21 / 20. Bill scales automatically if you grow.", fontSize = 11.sp, color = Color.White.copy(alpha = 0.85f))
+                            Text("${prettyCode(summary.text("planName")).ifBlank { "—" }} · Up to ${summary.count("maxStudents")} students", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, color = Color.White)
+                            Text("Currently using ${summary.count("activeStudents")} / ${summary.count("maxStudents")}", fontSize = 11.sp, color = Color.White.copy(alpha = 0.85f))
                         }
                     }
 
@@ -214,8 +220,8 @@ fun BillingScreen(onBack: () -> Unit) {
                                     }
                                     Spacer(modifier = Modifier.width(10.dp))
                                     Column {
-                                        Text("December 2026", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = GlassPalette.ObsidianBlack)
-                                        Text("Ongoing · Bill generates on 1st January", fontSize = 11.sp, color = GlassPalette.DarkMuted)
+                                        Text(today().toMonthLabel(), fontWeight = FontWeight.Bold, fontSize = 15.sp, color = GlassPalette.ObsidianBlack)
+                                        Text("Ongoing · Bill generates on the 1st of next month", fontSize = 11.sp, color = GlassPalette.DarkMuted)
                                     }
                                 }
                                 Box(
@@ -229,14 +235,14 @@ fun BillingScreen(onBack: () -> Unit) {
                             }
 
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                BillingMiniStat("21", "Students", EmeraldSuccess, GlassPalette.SuccessTint, Modifier.weight(1f))
-                                BillingMiniStat("₹449", "Base/mo", GlassPalette.PurpleAccent, GlassPalette.PurpleTint, Modifier.weight(1f))
-                                BillingMiniStat("1", "Add-ons", GlassPalette.ElectricBlue, GlassPalette.IceBlue, Modifier.weight(1f))
+                                BillingMiniStat("${summary.count("activeStudents")}", "Students", EmeraldSuccess, GlassPalette.SuccessTint, Modifier.weight(1f))
+                                BillingMiniStat(rupees("baseMonthlyPrice"), "Base/mo", GlassPalette.PurpleAccent, GlassPalette.PurpleTint, Modifier.weight(1f))
+                                BillingMiniStat("${summary.count("activeAddonsCount")}", "Add-ons", GlassPalette.ElectricBlue, GlassPalette.IceBlue, Modifier.weight(1f))
                             }
 
                             Column {
                                 LinearProgressIndicator(
-                                    progress = { 3f / 31f },
+                                    progress = { today().dayOfMonth.toFloat() / today().lastDayOfMonth().dayOfMonth },
                                     color = GlassPalette.ElectricBlue,
                                     trackColor = GlassPalette.Hairline,
                                     modifier = Modifier
@@ -245,7 +251,7 @@ fun BillingScreen(onBack: () -> Unit) {
                                         .clip(RoundedCornerShape(3.dp))
                                 )
                                 Text(
-                                    text = "Day 3 of 31",
+                                    text = "Day ${today().dayOfMonth} of ${today().lastDayOfMonth().dayOfMonth}",
                                     fontSize = 10.sp,
                                     color = GlassPalette.DarkMuted,
                                     modifier = Modifier
@@ -262,16 +268,15 @@ fun BillingScreen(onBack: () -> Unit) {
                                     .padding(12.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                BillingLineRow("Base Plan (31 days)", "₹449")
-                                BillingLineRow("Users: 1 owner · ₹100 + 3 coaches · ₹50", "₹0")
-                                BillingLineRow("WhatsApp Pro (31 days)", "₹399")
+                                BillingLineRow("Base plan", rupees("baseMonthlyPrice"))
+                                BillingLineRow("Add-ons", rupees("addonsTotal"))
                                 HorizontalDivider(color = GlassPalette.Hairline)
-                                BillingLineRow("Subtotal", "₹848")
-                                BillingLineRow("GST @ 18%", "₹153")
+                                BillingLineRow("Subtotal", rupees("subtotal"))
+                                BillingLineRow("GST @ 18%", rupees("gstAmount"))
                                 HorizontalDivider(color = GlassPalette.Hairline)
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                     Text("Estimated total", fontWeight = FontWeight.ExtraBold, color = GlassPalette.ObsidianBlack)
-                                    Text("₹1001", fontWeight = FontWeight.ExtraBold, color = GlassPalette.ElectricBlue)
+                                    Text(rupees("estimatedTotal"), fontWeight = FontWeight.ExtraBold, color = GlassPalette.ElectricBlue)
                                 }
                             }
 
@@ -286,7 +291,7 @@ fun BillingScreen(onBack: () -> Unit) {
                                 Icon(Icons.Default.Info, null, tint = GlassPalette.ElectricBlue, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = "Bill generates on 1st of next month (prorated by days active)",
+                                    text = "Unpaid so far: ${rupees("unpaidTotal")} · Paid so far: ${rupees("totalPaid")}",
                                     fontSize = 11.sp,
                                     color = GlassPalette.ElectricBlue,
                                     fontWeight = FontWeight.SemiBold
@@ -295,82 +300,20 @@ fun BillingScreen(onBack: () -> Unit) {
                         }
                     }
 
-                    // LATEST BILL
-                    Text("LATEST BILL", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = GlassPalette.DarkMuted, letterSpacing = 0.6.sp)
-                    GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp, alpha = 0.90f) {
-                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(GlassPalette.SuccessTint),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(Icons.Default.CheckCircle, null, tint = EmeraldSuccess)
-                                }
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text("November 2026", fontWeight = FontWeight.Bold, color = GlassPalette.ObsidianBlack, fontSize = 15.sp)
-                                    Text("20 students · Base ₹289 + Add-ons ₹399", fontSize = 11.sp, color = GlassPalette.DarkMuted)
-                                }
-                                Column(horizontalAlignment = Alignment.End) {
-                                    Text("₹812", fontWeight = FontWeight.ExtraBold, color = GlassPalette.ObsidianBlack, fontSize = 16.sp)
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(GlassPalette.SuccessTint)
-                                            .padding(horizontal = 8.dp, vertical = 2.dp)
-                                    ) {
-                                        Text("PAID", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = EmeraldSuccess)
-                                    }
-                                }
-                            }
-
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(GlassPalette.SuccessTint)
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(Icons.Default.CheckCircle, null, tint = EmeraldSuccess, modifier = Modifier.size(15.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Paid on 02 Dec 2026", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = EmeraldSuccess)
-                            }
-
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .border(1.dp, GlassPalette.ElectricBlue.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
-                                    .clickable {
-                                        scope.launch { snackbarHostState.showSnackbar("Invoice PDF ready to share") }
-                                    }
-                                    .padding(vertical = 10.dp),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(Icons.Default.Share, null, tint = GlassPalette.ElectricBlue, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Share Invoice", color = GlassPalette.ElectricBlue, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                            }
-                        }
-                    }
-
                     // ALL BILLS
                     Text("ALL BILLS", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = GlassPalette.DarkMuted, letterSpacing = 0.6.sp)
-                    pastBills.forEach { (month, subtitle, status) ->
+                    if (invoices.isEmpty()) {
+                        Text("No bills yet.", fontSize = 13.sp, color = GlassPalette.DarkMuted)
+                    }
+                    invoices.forEach { bill ->
+                        val month = bill.text("billingMonth").ifBlank { "Invoice" }
+                        val status = bill.text("status").ifBlank { "PENDING" }
+                        val isPaid = status.equals("PAID", ignoreCase = true)
+                        val subtitle = "${bill.count("studentCount")} students · ₹${bill.amount("totalAmount").toInt()}" +
+                            if (isPaid) " · paid ${isoToLocalLabel(bill.text("paidAt"))}" else ""
                         GlassCard(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    scope.launch { snackbarHostState.showSnackbar("$month invoice ($status)") }
-                                },
+                                .fillMaxWidth(),
                             cornerRadius = 16.dp,
                             alpha = 0.88f
                         ) {
@@ -384,10 +327,10 @@ fun BillingScreen(onBack: () -> Unit) {
                                     modifier = Modifier
                                         .size(36.dp)
                                         .clip(RoundedCornerShape(10.dp))
-                                        .background(GlassPalette.SuccessTint),
+                                        .background(if (isPaid) GlassPalette.SuccessTint else GlassPalette.WarningTint),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(Icons.Default.CheckCircle, null, tint = EmeraldSuccess, modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Default.CheckCircle, null, tint = if (isPaid) EmeraldSuccess else Color(0xFFD97706), modifier = Modifier.size(18.dp))
                                 }
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
@@ -397,13 +340,11 @@ fun BillingScreen(onBack: () -> Unit) {
                                 Box(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(6.dp))
-                                        .background(GlassPalette.SuccessTint)
+                                        .background(if (isPaid) GlassPalette.SuccessTint else GlassPalette.WarningTint)
                                         .padding(horizontal = 8.dp, vertical = 3.dp)
                                 ) {
-                                    Text(status, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = EmeraldSuccess)
+                                    Text(status, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = if (isPaid) EmeraldSuccess else Color(0xFFD97706))
                                 }
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = GlassPalette.MutedSlate)
                             }
                         }
                     }
@@ -453,7 +394,7 @@ data class AcademyHolidayItem(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HolidayCalendarScreen(onBack: () -> Unit) {
-    var selectedYear by remember { mutableIntStateOf(2026) }
+    var selectedYear by remember { mutableIntStateOf(yearOfMillis(currentTimeMillis())) }
     val holidays = remember { mutableStateListOf<AcademyHolidayItem>() }
     val operationsRepository: OperationsRepository = koinInject()
 
@@ -466,26 +407,7 @@ fun HolidayCalendarScreen(onBack: () -> Unit) {
         return dateMillis(y, m, d)
     }
 
-    fun loadHolidays() {
-        kotlinx.coroutines.MainScope().launch {
-            operationsRepository.getCollectionItems("default_academy", "holidays").onSuccess { items ->
-                holidays.clear()
-                items.forEach { m ->
-                    val typeStr = (m["holidayType"] as? String).orEmpty().uppercase()
-                    val hType = HolidayType.entries.firstOrNull { it.name == typeStr } ?: HolidayType.PUBLIC
-                    holidays.add(
-                        AcademyHolidayItem(
-                            id = (m["id"] as? String).orEmpty().ifBlank { randomUuid() },
-                            name = (m["name"] as? String).orEmpty(),
-                            dateMillis = parseIsoMillis(m["holidayDate"] as? String),
-                            type = hType,
-                            description = (m["description"] as? String).orEmpty()
-                        )
-                    )
-                }
-            }
-        }
-    }
+    val snackbarHostState = remember { SnackbarHostState() }
 
     androidx.compose.runtime.LaunchedEffect(Unit) {
         operationsRepository.getCollectionItems("default_academy", "holidays").onSuccess { items ->
@@ -503,12 +425,11 @@ fun HolidayCalendarScreen(onBack: () -> Unit) {
                     )
                 )
             }
-        }
+        }.onFailure { snackbarHostState.showSnackbar(it.message ?: "Couldn't load holidays") }
     }
 
     var showNewSheet by remember { mutableStateOf(false) }
     var editingHoliday by remember { mutableStateOf<AcademyHolidayItem?>(null) }
-    val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
     val yearHolidays = remember(holidays.toList(), selectedYear) {
@@ -614,7 +535,7 @@ fun HolidayCalendarScreen(onBack: () -> Unit) {
                             .background(GlassPalette.PureWhite.copy(alpha = 0.9f))
                             .border(1.dp, GlassPalette.Hairline, RoundedCornerShape(14.dp))
                             .clickable {
-                                scope.launch { snackbarHostState.showSnackbar("Indian public holidays synced for $selectedYear") }
+                                scope.launch { snackbarHostState.showSnackbar("Importing public holidays isn't available yet. Add them one by one.") }
                             },
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
@@ -697,9 +618,10 @@ fun HolidayCalendarScreen(onBack: () -> Unit) {
                                     Spacer(modifier = Modifier.width(6.dp))
                                     IconButton(
                                         onClick = {
-                                            holidays.removeAll { it.id == item.id }
                                             scope.launch {
                                                 operationsRepository.deleteCollectionItem("default_academy", "holidays", item.id)
+                                                    .onSuccess { holidays.removeAll { it.id == item.id } }
+                                                    .onFailure { snackbarHostState.showSnackbar(it.message ?: "Holiday not deleted") }
                                             }
                                         },
                                         modifier = Modifier
@@ -768,16 +690,31 @@ fun HolidayCalendarScreen(onBack: () -> Unit) {
                 initial = target,
                 onDismiss = { editingHoliday = null },
                 onSave = { name, dateMillis, type, desc ->
-                    val idx = holidays.indexOfFirst { it.id == target.id }
-                    if (idx >= 0) {
-                        holidays[idx] = target.copy(
-                            name = name.trim(),
-                            dateMillis = dateMillis,
-                            type = type,
-                            description = desc.trim()
+                    val payload = buildMap<String, Any> {
+                        put("name", name.trim())
+                        put("holidayDate", dateMillis.toFormattedDate("yyyy-MM-dd"))
+                        put("holidayType", type.name)
+                        if (desc.isNotBlank()) put("description", desc.trim())
+                    }
+                    scope.launch {
+                        operationsRepository.updateCollectionItem("default_academy", "holidays", target.id, payload).fold(
+                            onSuccess = {
+                                val idx = holidays.indexOfFirst { it.id == target.id }
+                                if (idx >= 0) {
+                                    holidays[idx] = target.copy(
+                                        name = name.trim(),
+                                        dateMillis = dateMillis,
+                                        type = type,
+                                        description = desc.trim()
+                                    )
+                                }
+                                editingHoliday = null
+                            },
+                            onFailure = { e ->
+                                snackbarHostState.showSnackbar(e.message ?: "Failed to update holiday")
+                            }
                         )
                     }
-                    editingHoliday = null
                 }
             )
         }

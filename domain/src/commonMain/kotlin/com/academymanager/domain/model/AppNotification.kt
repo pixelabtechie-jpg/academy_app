@@ -8,5 +8,13 @@ data class AppNotification(
     val body: String = "",
     val timestamp: Long = currentTimeMillis(),
     val targetRole: String = "",
-    val academyId: String = ""
+    val academyId: String = "",
+    val channel: String = "IN_APP",
+    val updateType: String = "ANNOUNCEMENT",
+    val pinned: Boolean = false,
+    val important: Boolean = false,
+    val youtubeUrl: String = "",
+    val targetType: String = "",
+    val recipientUserId: String = "",
+    val actionUrl: String = ""
 )

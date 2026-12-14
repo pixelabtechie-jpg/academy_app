@@ -173,7 +173,7 @@ class OperationsManagersViewModel constructor(
                         email = (doc["email"] as? String).orEmpty(),
                         phone = (doc["phone"] as? String).orEmpty(),
                         title = (doc["title"] as? String)?.takeIf { it.isNotBlank() } ?: "Operations Manager",
-                        isActive = (doc["status"] as? String)?.uppercase() != "INACTIVE",
+                        isActive = (doc["status"] as? String)?.uppercase() !in setOf("DISABLED", "INACTIVE"),
                         allLocations = previous?.allLocations ?: true,
                         assignedLocations = previous?.assignedLocations.orEmpty(),
                         permissions = previous?.permissions ?: OperationsManager().permissions
@@ -233,7 +233,8 @@ class OperationsManagersViewModel constructor(
                     put("fullName", name.trim())
                     put("phone", phone.trim())
                     put("title", cleanTitle)
-                    put("status", if (isActive) "ACTIVE" else "INACTIVE")
+                    // The backend has no INACTIVE status for staff accounts.
+                    put("status", if (isActive) "ACTIVE" else "DISABLED")
                 }
                 operationsRepository.updateCollectionItem(ACADEMY, COLLECTION, editingId, payload)
                     .onSuccess {
@@ -276,6 +277,7 @@ class OperationsManagersViewModel constructor(
         _managers.update { list -> list.filterNot { it.id == id } }
         viewModelScope.launch {
             operationsRepository.deleteCollectionItem(ACADEMY, COLLECTION, id)
+                .onSuccess { _message.value = "${before.firstOrNull { it.id == id }?.name ?: "Manager"} removed" }
                 .onFailure { e ->
                     _managers.value = before
                     _message.value = e.message ?: "Failed to remove manager"
@@ -323,7 +325,6 @@ fun OperationsManagersScreen(
                     onClick = {
                         viewModel.removeManager(target.id)
                         managerToRemove = null
-                        scope.launch { snackbarHostState.showSnackbar("${target.name} removed") }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = CrimsonError)
                 ) {

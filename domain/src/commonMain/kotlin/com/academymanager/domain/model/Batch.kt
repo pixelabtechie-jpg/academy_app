@@ -29,7 +29,11 @@ data class Batch(
     val sport: String = "",
     val coachId: String = "",
     val courtId: String = "",
+    val branchName: String = "",
     val schedule: BatchSchedule = BatchSchedule(),
     val capacity: Int = 20,
-    val feeAmount: Double = 0.0
+    val feeAmount: Double = 0.0,
+    val startDate: String = "",
+    val endDate: String = "",
+    val status: String = "ACTIVE"
 )

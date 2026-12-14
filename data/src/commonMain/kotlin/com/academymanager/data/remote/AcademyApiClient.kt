@@ -30,6 +30,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 
 class AcademyApiClient(
     private val tokenStore: TokenStore,
@@ -138,16 +139,25 @@ class AcademyApiClient(
         val raw = runCatching { response.bodyAsText() }.getOrDefault("")
         val msg = runCatching {
             val obj = json.parseToJsonElement(raw) as? JsonObject
-            (obj?.get("message") as? JsonPrimitive)?.content
+            // "Validation failed" alone doesn't tell the user what to fix; the field messages do.
+            val fields = (obj?.get("fieldErrors") as? JsonObject)?.values
+                ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+                ?.filter { it.isNotBlank() }
+                ?.distinct()
+                ?.joinToString("\n")
+            fields?.takeIf { it.isNotBlank() } ?: (obj?.get("message") as? JsonPrimitive)?.contentOrNull
         }.getOrNull()
         error(msg?.takeIf { it.isNotBlank() } ?: "Request failed (${response.status.value})")
     }
 
     suspend fun resolveDefaultSubAcademyId(): String {
         cachedSubAcademyId?.takeIf { it.isNotBlank() }?.let { return it }
-        val resp: ApiResponse<List<BranchDto>> = http.get("/api/v1/sub-academies").body()
-        val id = resp.data?.firstOrNull()?.id?.takeIf { it.isNotBlank() }
-            ?: error("No branch/sub-academy found for this academy")
+        val resp: ApiResponse<List<BranchDto>> = requireSuccess(http.get("/api/v1/sub-academies")).body()
+        // The list is sorted by name and includes closed branches, so never default to one of those.
+        val id = resp.data.orEmpty()
+            .firstOrNull { it.status == null || it.status.equals("ACTIVE", ignoreCase = true) }
+            ?.id?.takeIf { it.isNotBlank() }
+            ?: error("No active branch found for this academy")
         cachedSubAcademyId = id
         return id
     }

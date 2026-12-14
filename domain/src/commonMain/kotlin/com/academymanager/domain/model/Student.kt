@@ -35,3 +35,12 @@ data class Student(
     val studentUsername: String = "",
     val parentUsername: String = ""
 )
+
+/** A newly created student with the sign-in details the backend generated. Passwords are shown only once. */
+data class CreatedStudent(
+    val id: String,
+    val studentLogin: String = "",
+    val studentPassword: String = "",
+    val parentLogin: String = "",
+    val parentPassword: String = ""
+)

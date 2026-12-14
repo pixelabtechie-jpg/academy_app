@@ -1,6 +1,6 @@
 Academy Manager - Missing Backend APIs & Missing Backend Payloads Report
-Source Swagger Spec: http://localhost:8083/swagger-ui/index.html (/v3/api-docs, 434 endpoints)
-Updated: 2026-12-12
+Source Swagger Spec: http://localhost:8083/swagger-ui/index.html (/v3/api-docs, 365 paths, 434 endpoints)
+Updated: 2026-12-14
 
 ====================================================================
 PART 1: MISSING BACKEND APIS (ENDPOINTS NOT IN BACKEND)
@@ -26,8 +26,27 @@ PART 1: MISSING BACKEND APIS (ENDPOINTS NOT IN BACKEND)
    - No RFID assignment endpoints or fields for students/coaches
 
 7. BACKEND 500 ERRORS OBSERVED DURING TESTING
-   - POST /api/v1/students (returns 500 INTERNAL_ERROR with valid StudentUpsertRequest payload)
-   - POST /api/v1/auth/login for coach@demo.academy (returns 500 INTERNAL_ERROR)
+   - Retested 2026-12-14 on a fresh local database: POST /api/v1/students and the coach@demo.academy
+     login both worked. Keep an eye on them, but they no longer reproduce.
+   - The 500s that do reproduce are in Part 3, section B.
+
+8. PUBLIC ENQUIRY FORM
+   - POST /api/v1/enquiries returns 401 without a login. Visitors need a public endpoint
+     (with rate limiting) to send an enquiry from the sign-in screen.
+
+9. OWN PROFILE UPDATE
+   - PUT /api/v1/users/{userId} returns 403 when non-admin users edit themselves.
+     Needed: PUT /api/v1/auth/me (fullName, phone).
+
+10. STAFF ATTENDANCE UNDO
+   - No way to clear a staff mark (back to UNMARKED) once saved.
+
+11. SIGNED WAIVER NOTE (STUDENTS)
+   - No endpoint or field to store a parent's waiver note.
+
+12. HOLIDAY IMPORT (BY YEAR)
+   - POST /api/v1/holidays/import-defaults now exists in the backend (no parameters, returns count),
+     but there is still no endpoint/parameter to import public holidays for a specific year ("Import Indian" by year).
 
 ====================================================================
 PART 2: PAYLOAD FIELDS APP NEEDS THAT ARE NOT AVAILABLE IN BACKEND
@@ -75,8 +94,52 @@ PART 2: PAYLOAD FIELDS APP NEEDS THAT ARE NOT AVAILABLE IN BACKEND
    App needs/displays in MyAttendanceScreen.kt:
      - checkOutAt (date-time) — Check-out timestamp not in CoachAttendanceRecord
 
-9. REPORTS (ReportsScreen.kt -> AttendanceReportDto / FeeKpisResponse)
-   App needs/displays in ReportsScreen.kt:
-     - Profit & Loss breakdown (income, otherIncome, expenses, netProfit) not in FeeKpisResponse
-     - Per-coach fee collection breakdown (collected & pending per coach) not in FeeKpisResponse or AttendanceReportDto
-     - Per-center (sub-academy) fee & attendance breakdown in one report response
+9. REPORTS (GET /api/v1/reports/analytics, GET /api/v1/reports/centers/{centerId})
+   These now cover profit & loss, per-center and per-coach figures, and the app uses them. Still missing:
+     - A weekly period (shortest is 1M)
+     - Fees collected and pending per coach (coachPerformance has attendance only)
+     - Lists of recent payments and pending students in the center report
+
+10. ATTENDANCE SETTINGS (AttendanceSettingsScreen.kt)
+   SettingsResponse only has attendanceMode. The app also collects:
+     - QR rotation time, check-in window, late grace minutes, auto-mark absent, message parents on absence
+
+11. PAYMENTS (POST /api/v1/fees/students/{id}/payments)
+     - receivedOn (date) - payments can only be recorded as received now
+
+12. FEES (FeeResponse)
+     - paidAmount and remainingAmount - a part-paid fee looks the same as an unpaid one in the list
+     - Status is never OVERDUE, so the app has to work it out from dueDate
+
+13. CURRENT USER (GET /api/v1/auth/me)
+     - coachId and studentId - a coach's user id differs from the coachId on batches, so the app
+       needs an extra call to find a coach's own batches
+
+14. STUDENT & PARENT PORTALS (/api/student/..., /api/parent/...)
+     - Coach name and phone, academy contact details, batch days and times
+
+====================================================================
+PART 3: BACKEND BEHAVIOUR TO FIX (ENDPOINTS EXIST)
+====================================================================
+
+A. PRIVACY - FIX FIRST
+   1. GET /api/v1/fees and GET /api/v1/fees/kpis return the whole academy's fees to a PARENT login.
+      Limit both to the parent's own children.
+   2. GET /api/v1/fees has no studentId filter.
+
+B. WRONG STATUS CODES
+   1. Invalid enum or date values return 500; should be 400 with a field message.
+      Example: PUT /api/v1/managers/{id} with status INACTIVE.
+   2. Unknown URLs return 500 (NoResourceFoundException); should be 404.
+   3. URLs the role may not use return 401; should be 403. The app treats 401 as an expired session.
+
+C. PERMISSIONS
+   1. GET /api/v1/holidays returns 403 for managers, coaches, students and parents.
+      They need to read it; only editing should be restricted.
+   2. The demo manager has only DASHBOARD and TOURNAMENTS permissions, so most manager
+      screens return 403. New managers need sensible default view permissions.
+
+D. WRONG FIGURES
+   1. /api/v1/reports/analytics counts the full amount of a part-paid fee as pending.
+      Seen: fee 200, paid 174 -> pending 200, expected 374, 47% collected.
+      /api/v1/reports/centers/{id} gets the same case right: outstanding 26, 87%.

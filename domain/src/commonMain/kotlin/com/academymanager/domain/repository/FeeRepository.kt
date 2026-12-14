@@ -11,5 +11,5 @@ interface FeeRepository {
     suspend fun getFeeInvoice(academyId: String, feeId: String): Result<FeeInvoice>
     suspend fun createFeeInvoice(invoice: FeeInvoice): Result<String>
     suspend fun updateFeeInvoice(academyId: String, invoice: FeeInvoice): Result<Unit>
-    suspend fun markAsPaid(academyId: String, feeId: String): Result<Unit>
+    suspend fun markAsPaid(academyId: String, feeId: String, paymentMethod: String? = null, reference: String? = null): Result<Unit>
 }

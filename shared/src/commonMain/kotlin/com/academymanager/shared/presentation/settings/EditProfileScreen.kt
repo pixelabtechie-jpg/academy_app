@@ -69,6 +69,8 @@ import org.koin.compose.koinInject
 @Composable
 fun EditProfileScreen(onBack: () -> Unit) {
     var userId by remember { mutableStateOf("") }
+    var userStatus by remember { mutableStateOf("ACTIVE") }
+    var subAcademyId by remember { mutableStateOf<String?>(null) }
     var fullName by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
@@ -89,6 +91,8 @@ fun EditProfileScreen(onBack: () -> Unit) {
             fullName = (me["fullName"] as? String).orEmpty()
             email = (me["email"] as? String).orEmpty()
             phone = (me["phone"] as? String).orEmpty()
+            (me["status"] as? String)?.takeIf { it.isNotBlank() }?.let { userStatus = it }
+            (me["subAcademyId"] as? String)?.takeIf { it.isNotBlank() }?.let { subAcademyId = it }
         }
     }
 
@@ -150,14 +154,11 @@ fun EditProfileScreen(onBack: () -> Unit) {
                                                 buildMap {
                                                     put("fullName", fullName.trim())
                                                     if (phone.isNotBlank()) put("phone", phone.trim())
+                                                    put("status", userStatus)
+                                                    subAcademyId?.let { put("subAcademyId", it) }
                                                 }
                                             ).exceptionOrNull()
                                         } else null
-
-                                        if (updateErr != null) {
-                                            snackbarHostState.showSnackbar(updateErr.message ?: "Failed to update profile")
-                                            return@launch
-                                        }
 
                                         if (currentPassword.isNotBlank() || newPassword.isNotBlank()) {
                                             if (newPassword.length < 8) {
@@ -179,8 +180,14 @@ fun EditProfileScreen(onBack: () -> Unit) {
                                             currentPassword = ""
                                             newPassword = ""
                                             confirmPassword = ""
+                                            if (updateErr != null) {
+                                                snackbarHostState.showSnackbar("Password changed, but your details weren't saved: ${updateErr.message ?: "please try again"}")
+                                                return@launch
+                                            }
                                         }
-                                        snackbarHostState.showSnackbar("Profile saved")
+                                        snackbarHostState.showSnackbar(
+                                            if (updateErr == null) "Profile saved" else updateErr.message ?: "Failed to update profile"
+                                        )
                                     }
                                 }
                                 .padding(horizontal = 14.dp, vertical = 7.dp)

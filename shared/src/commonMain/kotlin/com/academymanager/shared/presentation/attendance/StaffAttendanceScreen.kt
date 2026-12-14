@@ -50,18 +50,19 @@ import androidx.lifecycle.viewModelScope
 import com.academymanager.core.ui.components.GlassCard
 import com.academymanager.core.ui.components.GlassPalette
 import com.academymanager.core.ui.components.LightGlassBackdrop
-import com.academymanager.domain.repository.CoachRepository
-import com.academymanager.domain.usecase.GetCurrentUserProfileUseCase
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import com.academymanager.core.common.addDaysToMillis
 import com.academymanager.core.common.currentTimeMillis
 import com.academymanager.core.common.toFormattedDate
+import androidx.compose.runtime.LaunchedEffect
+import com.academymanager.domain.repository.OperationsRepository
+import com.academymanager.shared.util.prettyCode
+import com.academymanager.shared.util.rows
+import com.academymanager.shared.util.text
 
 private val EmeraldSuccess = Color(0xFF10B981)
 private val AmberLate = Color(0xFFF59E0B)
@@ -76,55 +77,86 @@ enum class StaffMark(val code: String) {
 data class StaffMemberItem(
     val id: String,
     val name: String,
-    val role: String
+    val role: String,
+    val roleCode: String = "",
+    val subAcademyId: String = ""
 )
 
+/** Daily staff register, stored by the backend (/api/v1/staff-attendance). */
 class StaffAttendanceViewModel constructor(
-    private val coachRepository: CoachRepository,
-    private val getCurrentUserProfileUseCase: GetCurrentUserProfileUseCase
+    private val operationsRepository: OperationsRepository
 ) : ViewModel() {
 
-    private val defaultStaff = listOf(
-        StaffMemberItem("st_1", "Lokesh", "Coach"),
-        StaffMemberItem("st_2", "Jyothi", "Coach"),
-        StaffMemberItem("st_3", "Arvind. S", "Cricket Coach"),
-        StaffMemberItem("st_4", "Vishal R", "Assistant Coach"),
-        StaffMemberItem("st_5", "Sakthi", "Ops Manager")
-    )
-
-    private val _staff = MutableStateFlow(defaultStaff)
+    private val _staff = MutableStateFlow<List<StaffMemberItem>>(emptyList())
     val staff: StateFlow<List<StaffMemberItem>> = _staff.asStateFlow()
 
-    // Map<DateKey, Map<StaffId, StaffMark>> — none selected by default
+    // Map<DateKey, Map<StaffId, StaffMark>>
     private val _marksByDate = MutableStateFlow<Map<String, Map<String, StaffMark>>>(emptyMap())
     val marksByDate: StateFlow<Map<String, Map<String, StaffMark>>> = _marksByDate.asStateFlow()
 
-    init {
+    private val _isLoading = MutableStateFlow(true)
+    val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
+
+    private val _error = MutableStateFlow<String?>(null)
+    val error: StateFlow<String?> = _error.asStateFlow()
+
+    fun loadDate(dateKey: String) {
         viewModelScope.launch {
-            val profile = getCurrentUserProfileUseCase().firstOrNull()
-            val academyId = profile?.academyId?.takeIf { it.isNotBlank() } ?: "default_academy"
-            coachRepository.getCoaches(academyId)
-                .catch { }
-                .collect { coaches ->
-                    if (coaches.isNotEmpty()) {
-                        val mapped = coaches.map { c ->
-                            StaffMemberItem(c.id, c.name, "Coach")
-                        }
-                        _staff.value = mapped + StaffMemberItem("st_ops", "Sakthi", "Ops Manager")
+            _isLoading.value = true
+            _error.value = null
+            operationsRepository.getPath("/api/v1/staff-attendance?date=$dateKey")
+                .onSuccess { register ->
+                    val rows = register.rows("staff")
+                    _staff.value = rows.map {
+                        StaffMemberItem(
+                            id = it.text("userId"),
+                            name = it.text("staffName"),
+                            role = prettyCode(it.text("staffRole")),
+                            roleCode = it.text("staffRole"),
+                            subAcademyId = it.text("subAcademyId")
+                        )
+                    }
+                    _marksByDate.update { all ->
+                        all + (dateKey to rows.mapNotNull { row ->
+                            StaffMark.entries.firstOrNull { it.name == row.text("status").uppercase() }
+                                ?.let { row.text("userId") to it }
+                        }.toMap())
                     }
                 }
+                .onFailure { _error.value = it.message ?: "Failed to load staff attendance" }
+            _isLoading.value = false
         }
     }
 
     fun setMark(dateKey: String, staffId: String, mark: StaffMark) {
-        _marksByDate.update { all ->
-            val dayMap = all[dateKey].orEmpty().toMutableMap()
-            if (dayMap[staffId] == mark) {
-                dayMap.remove(staffId)
-            } else {
-                dayMap[staffId] = mark
+        val member = _staff.value.firstOrNull { it.id == staffId } ?: return
+        val previous = _marksByDate.value[dateKey]?.get(staffId)
+        // The backend can change a mark but not clear it.
+        if (previous == mark) return
+        showMark(dateKey, staffId, mark)
+        viewModelScope.launch {
+            _error.value = null
+            operationsRepository.postPath(
+                "/api/v1/staff-attendance",
+                buildMap {
+                    put("userId", member.id)
+                    put("staffName", member.name)
+                    put("staffRole", member.roleCode)
+                    if (member.subAcademyId.isNotBlank()) put("subAcademyId", member.subAcademyId)
+                    put("attendanceDate", dateKey)
+                    put("status", mark.name)
+                }
+            ).onFailure {
+                showMark(dateKey, staffId, previous)
+                _error.value = "${member.name} wasn't marked: ${it.message ?: "please try again"}"
             }
-            all + (dateKey to dayMap)
+        }
+    }
+
+    private fun showMark(dateKey: String, staffId: String, mark: StaffMark?) {
+        _marksByDate.update { all ->
+            val day = all[dateKey].orEmpty()
+            all + (dateKey to if (mark == null) day - staffId else day + (staffId to mark))
         }
     }
 }
@@ -136,10 +168,14 @@ fun StaffAttendanceScreen(
 ) {
     val staffList by viewModel.staff.collectAsState()
     val marksByDate by viewModel.marksByDate.collectAsState()
+    val isLoading by viewModel.isLoading.collectAsState()
+    val error by viewModel.error.collectAsState()
     var selectedDateMillis by remember { mutableLongStateOf(currentTimeMillis()) }
 
     val selectedDateKey = remember(selectedDateMillis) { selectedDateMillis.toFormattedDate("yyyy-MM-dd") }
     val currentDayMarks = marksByDate[selectedDateKey].orEmpty()
+
+    LaunchedEffect(selectedDateKey) { viewModel.loadDate(selectedDateKey) }
 
     val presentCount = remember(currentDayMarks) { currentDayMarks.values.count { it == StaffMark.PRESENT } }
     val lateCount = remember(currentDayMarks) { currentDayMarks.values.count { it == StaffMark.LATE } }
@@ -259,6 +295,20 @@ fun StaffAttendanceScreen(
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = GlassPalette.DarkMuted
+                    )
+                }
+
+                val notice = error ?: when {
+                    isLoading && staffList.isEmpty() -> "Loading staff…"
+                    staffList.isEmpty() -> "No active coaches or managers yet."
+                    else -> null
+                }
+                notice?.let {
+                    Text(
+                        text = it,
+                        fontSize = 13.sp,
+                        color = if (error != null) CrimsonError else GlassPalette.DarkMuted,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                     )
                 }
 

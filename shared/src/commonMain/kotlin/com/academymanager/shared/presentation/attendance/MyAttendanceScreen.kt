@@ -6,7 +6,6 @@ import com.academymanager.core.common.toFormattedDate
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,14 +24,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
@@ -63,11 +60,42 @@ import com.academymanager.core.ui.components.LightGlassBackdrop
 import com.academymanager.domain.repository.OperationsRepository
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import com.academymanager.core.common.isoToEpochMillis
+import com.academymanager.core.common.isoToLocalLabel
+import com.academymanager.shared.platform.rememberPlatformLocationFetcher
+import com.academymanager.shared.util.child
+import com.academymanager.shared.util.flag
+import com.academymanager.shared.util.number
+import com.academymanager.shared.util.prettyCode
+import com.academymanager.shared.util.rows
+import com.academymanager.shared.util.text
+import kotlinx.datetime.Clock
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.minus
+import kotlinx.datetime.plus
+import kotlinx.datetime.toLocalDateTime
 
 private enum class MyAttendanceTab(val label: String) {
     CHECK_IN("Check In"),
-    HISTORY("History"),
-    ALL_STAFF("All Staff")
+    HISTORY("History")
+}
+
+private data class DeviceLocation(val latitude: Double, val longitude: Double)
+
+private data class CheckInRecord(
+    val dateMillis: Long,
+    val status: String,
+    val checkInAt: String,
+    val distanceMeters: Double?
+)
+
+private fun Map<*, *>.toCheckInRecord(): CheckInRecord? {
+    val date = isoToEpochMillis(text("attendanceDate")) ?: return null
+    return CheckInRecord(date, text("status"), text("checkInAt"), number("distanceMeters"))
 }
 
 @Composable
@@ -75,33 +103,81 @@ fun MyAttendanceScreen(
     onBack: () -> Unit
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(MyAttendanceTab.CHECK_IN) }
-    var locationDetected by remember { mutableStateOf(true) }
+    var device by remember { mutableStateOf<DeviceLocation?>(null) }
+    var locationError by remember { mutableStateOf<String?>(null) }
     var insideGeofence by remember { mutableStateOf(false) }
-    var venueLat by remember { mutableStateOf(12.9716) }
-    var venueLng by remember { mutableStateOf(77.5946) }
+    var geofenceMessage by remember { mutableStateOf("") }
+    var isBusy by remember { mutableStateOf(true) }
+    var checkInError by remember { mutableStateOf<String?>(null) }
     var checkedInTime by remember { mutableStateOf<String?>(null) }
     val operationsRepository: OperationsRepository = koinInject()
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val locationFetcher = rememberPlatformLocationFetcher()
+    val scope = rememberCoroutineScope()
 
-    fun refreshContext() {
-        scope.launch {
-            operationsRepository.getPath("/api/v1/coach-attendance/context").onSuccess { ctx ->
-                val loc = ctx["location"] as? Map<*, *>
-                (loc?.get("latitude") as? Number)?.toDouble()?.let { venueLat = it }
-                (loc?.get("longitude") as? Number)?.toDouble()?.let { venueLng = it }
-                val todayRec = ctx["todayRecord"] as? Map<*, *>
-                val checkInAt = todayRec?.get("checkInAt") as? String
-                if (!checkInAt.isNullOrBlank()) {
-                    checkedInTime = checkInAt.substringAfter("T", checkInAt).take(5)
-                    insideGeofence = true
-                }
-            }
+    // The server owns the academy's coordinates and radius, so it decides whether the coach is close enough.
+    suspend fun checkDistance(location: DeviceLocation) {
+        operationsRepository.postPath(
+            "/api/v1/coach-attendance/distance-check",
+            mapOf("latitude" to location.latitude, "longitude" to location.longitude)
+        ).onSuccess {
+            insideGeofence = it.flag("withinRadius")
+            geofenceMessage = it.text("message")
+        }.onFailure {
+            insideGeofence = false
+            geofenceMessage = it.message ?: "Couldn't check your distance from the academy."
         }
     }
 
-    androidx.compose.runtime.LaunchedEffect(Unit) {
-        refreshContext()
+    fun refresh() {
+        isBusy = true
+        checkInError = null
+        locationError = null
+        scope.launch {
+            operationsRepository.getPath("/api/v1/coach-attendance/context")
+                .onSuccess { context ->
+                    checkedInTime = isoToLocalLabel(context.child("todayRecord").text("checkInAt"), "hh:mm a")
+                        .ifBlank { null }
+                }
+                .onFailure { checkInError = it.message ?: "Couldn't load your attendance." }
+        }
+        locationFetcher.fetchCurrentLocation(
+            onSuccess = { latitude, longitude ->
+                val location = DeviceLocation(latitude, longitude)
+                device = location
+                scope.launch {
+                    checkDistance(location)
+                    isBusy = false
+                }
+            },
+            onError = {
+                device = null
+                insideGeofence = false
+                locationError = it
+                isBusy = false
+            }
+        )
     }
+
+    fun checkIn() {
+        val location = device ?: return
+        if (isBusy) return
+        isBusy = true
+        checkInError = null
+        scope.launch {
+            operationsRepository.postPath(
+                "/api/v1/coach-attendance/check-in",
+                mapOf("latitude" to location.latitude, "longitude" to location.longitude)
+            ).onSuccess {
+                checkedInTime = isoToLocalLabel(it.text("checkInAt"), "hh:mm a")
+                    .ifBlank { currentTimeMillis().toFormattedDate("hh:mm a") }
+            }.onFailure {
+                checkInError = it.message ?: "Check-in failed. Please try again."
+            }
+            isBusy = false
+        }
+    }
+
+    LaunchedEffect(Unit) { refresh() }
 
     LightGlassBackdrop {
         Scaffold(
@@ -151,7 +227,7 @@ fun MyAttendanceScreen(
                         }
 
                         IconButton(
-                            onClick = { refreshContext() },
+                            onClick = { refresh() },
                             modifier = Modifier
                                 .size(38.dp)
                                 .clip(CircleShape)
@@ -196,30 +272,18 @@ fun MyAttendanceScreen(
 
                 when (selectedTab) {
                     MyAttendanceTab.CHECK_IN -> MyAttendanceCheckInTab(
-                        locationDetected = locationDetected,
+                        locationLabel = device?.let { "${it.latitude.rounded(5)}, ${it.longitude.rounded(5)}" },
+                        locationError = locationError,
+                        isBusy = isBusy,
                         insideGeofence = insideGeofence,
+                        geofenceMessage = geofenceMessage,
                         checkedInTime = checkedInTime,
-                        onCheckIn = {
-                            scope.launch {
-                                operationsRepository.postPath(
-                                    "/api/v1/coach-attendance/check-in",
-                                    mapOf("latitude" to venueLat, "longitude" to venueLng)
-                                ).onSuccess { rec ->
-                                    val checkInAt = rec["checkInAt"] as? String
-                                    checkedInTime = checkInAt?.substringAfter("T", checkInAt)?.take(5)
-                                        ?: currentTimeMillis().toFormattedDate("hh:mm a")
-                                    insideGeofence = true
-                                }.onFailure {
-                                    checkedInTime = currentTimeMillis().toFormattedDate("hh:mm a")
-                                }
-                            }
-                        },
-                        onCheckOut = { checkedInTime = null },
-                        onRefresh = { refreshContext() },
+                        checkInError = checkInError,
+                        onCheckIn = { checkIn() },
+                        onRefresh = { refresh() },
                         modifier = Modifier.weight(1f)
                     )
                     MyAttendanceTab.HISTORY -> MyAttendanceHistoryTab(modifier = Modifier.weight(1f))
-                    MyAttendanceTab.ALL_STAFF -> MyAttendanceAllStaffTab(modifier = Modifier.weight(1f))
                 }
             }
         }
@@ -228,14 +292,18 @@ fun MyAttendanceScreen(
 
 @Composable
 private fun MyAttendanceCheckInTab(
-    locationDetected: Boolean,
+    locationLabel: String?,
+    locationError: String?,
+    isBusy: Boolean,
     insideGeofence: Boolean,
+    geofenceMessage: String,
     checkedInTime: String?,
+    checkInError: String?,
     onCheckIn: () -> Unit,
-    onCheckOut: () -> Unit,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val locationDetected = locationLabel != null
 
     Column(
         modifier = modifier
@@ -266,15 +334,19 @@ private fun MyAttendanceCheckInTab(
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (locationDetected) "Location Detected" else "Location Unavailable",
+                        text = when {
+                            locationDetected -> "Location Detected"
+                            locationError == null -> "Finding your location…"
+                            else -> "Location Unavailable"
+                        },
                         fontWeight = FontWeight.Bold,
                         color = GlassPalette.ObsidianBlack,
                         fontSize = 15.sp
                     )
                     Text(
-                        text = if (locationDetected) "13.02439, 77.60132" else "Could not get location",
+                        text = locationLabel ?: locationError ?: "This can take a few seconds",
                         fontSize = 12.sp,
-                        color = if (locationDetected) GlassPalette.DarkMuted else Color(0xFFDC2626)
+                        color = if (locationError == null) GlassPalette.DarkMuted else Color(0xFFDC2626)
                     )
                 }
                 IconButton(
@@ -301,7 +373,7 @@ private fun MyAttendanceCheckInTab(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = if (insideGeofence) Icons.Default.LocationOn else Icons.Default.Warning,
+                                imageVector = if (insideGeofence || checkedInTime != null) Icons.Default.LocationOn else Icons.Default.Warning,
                                 contentDescription = null,
                                 tint = if (insideGeofence) Color(0xFF10B981) else Color(0xFFEA580C)
                             )
@@ -309,53 +381,83 @@ private fun MyAttendanceCheckInTab(
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = if (insideGeofence) "Inside Academy Geofence" else "Outside academy geofence",
+                                text = when {
+                                    checkedInTime != null -> "Checked in today"
+                                    isBusy -> "Checking your distance…"
+                                    insideGeofence -> "Inside the academy geofence"
+                                    else -> "Can't check in from here"
+                                },
                                 fontWeight = FontWeight.Bold,
                                 color = GlassPalette.ObsidianBlack,
                                 fontSize = 15.sp
                             )
                             Text(
-                                text = if (insideGeofence) {
-                                    checkedInTime?.let { "Checked in at $it" } ?: "Ready to check in"
-                                } else {
-                                    "Move closer to a branch location, then tap the GPS refresh above."
-                                },
+                                text = checkedInTime?.let { "Checked in at $it" } ?: geofenceMessage,
                                 fontSize = 12.sp,
                                 color = GlassPalette.DarkMuted
                             )
                         }
                     }
 
-                    if (insideGeofence) {
+                    if (insideGeofence && checkedInTime == null) {
                         Button(
-                            onClick = {
-                                if (checkedInTime == null) onCheckIn() else onCheckOut()
-                            },
+                            onClick = onCheckIn,
+                            enabled = !isBusy,
                             shape = RoundedCornerShape(14.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = if (checkedInTime == null) GlassPalette.ElectricBlue else Color(0xFFD97706)
+                                containerColor = GlassPalette.ElectricBlue,
+                                contentColor = Color.White
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(48.dp)
                         ) {
-                            Text(
-                                text = if (checkedInTime == null) "Check In Now" else "Check Out",
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold
-                            )
+                            Text("Check In Now", color = Color.White, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
             }
         }
+
+        checkInError?.let {
+            Text(text = it, fontSize = 13.sp, color = Color(0xFFDC2626), fontWeight = FontWeight.SemiBold)
+        }
     }
+}
+
+private fun Double.rounded(decimals: Int): String {
+    var factor = 1.0
+    repeat(decimals) { factor *= 10 }
+    return (kotlin.math.round(this * factor) / factor).toString()
+}
+
+/** The current month and the four before it, as first days. */
+private fun recentMonths(): List<LocalDate> {
+    val today = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
+    val first = LocalDate(today.year, today.monthNumber, 1)
+    return (0..4).map { first.minus(it, DateTimeUnit.MONTH) }
 }
 
 @Composable
 private fun MyAttendanceHistoryTab(modifier: Modifier = Modifier) {
-    val months = remember { listOf("Dec 26", "Nov 26", "Oct 26", "Sep 26", "Aug 26") }
+    val operationsRepository: OperationsRepository = koinInject()
+    val months = remember { recentMonths() }
     var selectedMonth by remember { mutableIntStateOf(0) }
+    var records by remember { mutableStateOf<List<CheckInRecord>>(emptyList()) }
+    var message by remember { mutableStateOf<String?>("Loading…") }
+
+    LaunchedEffect(selectedMonth) {
+        records = emptyList()
+        message = "Loading…"
+        val from = months[selectedMonth]
+        val to = from.plus(1, DateTimeUnit.MONTH).minus(1, DateTimeUnit.DAY)
+        operationsRepository.getPath("/api/v1/coach-attendance/history?from=$from&to=$to")
+            .onSuccess { result ->
+                records = result.rows("items").mapNotNull { it.toCheckInRecord() }.sortedByDescending { it.dateMillis }
+                message = if (records.isEmpty()) "No records for this month" else null
+            }
+            .onFailure { message = it.message ?: "Couldn't load your history." }
+    }
 
     Column(modifier = modifier.fillMaxSize()) {
         LazyRow(
@@ -373,7 +475,7 @@ private fun MyAttendanceHistoryTab(modifier: Modifier = Modifier) {
                         .padding(horizontal = 18.dp, vertical = 12.dp)
                 ) {
                     Text(
-                        text = months[index],
+                        text = isoToLocalLabel(months[index].toString(), "MMM yy"),
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.sp,
                         color = if (isSelected) Color.White else GlassPalette.DarkMuted
@@ -395,22 +497,62 @@ private fun MyAttendanceHistoryTab(modifier: Modifier = Modifier) {
                     .padding(vertical = 14.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly
             ) {
-                HistoryStat("0", "Total Days", GlassPalette.ObsidianBlack)
-                HistoryStat("0", "On-Site", Color(0xFF10B981))
-                HistoryStat("0", "Off-Site", Color(0xFFEA580C))
+                HistoryStat("${records.size}", "Total Days", GlassPalette.ObsidianBlack)
+                HistoryStat("${records.count { it.status == "PRESENT" }}", "Present", Color(0xFF10B981))
+                HistoryStat("${records.count { it.status == "LATE" }}", "Late", Color(0xFFEA580C))
             }
         }
 
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-            contentAlignment = Alignment.Center
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(Icons.Default.DateRange, null, tint = GlassPalette.MutedSlate, modifier = Modifier.size(44.dp))
-                Spacer(modifier = Modifier.height(8.dp))
-                Text("No records for this month", fontWeight = FontWeight.SemiBold, color = GlassPalette.DarkMuted)
+            message?.let {
+                item {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 48.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Icon(Icons.Default.DateRange, null, tint = GlassPalette.MutedSlate, modifier = Modifier.size(44.dp))
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(it, fontWeight = FontWeight.SemiBold, color = GlassPalette.DarkMuted)
+                    }
+                }
+            }
+            items(records) { record ->
+                GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp, alpha = 0.88f) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = record.dateMillis.toFormattedDate("EEE, dd MMM"),
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp,
+                                color = GlassPalette.ObsidianBlack
+                            )
+                            val time = isoToLocalLabel(record.checkInAt, "hh:mm a")
+                            val distance = record.distanceMeters?.let { "${it.toInt()} m from the academy" }
+                            Text(
+                                text = listOfNotNull(time.ifBlank { null }, distance).joinToString(" · "),
+                                fontSize = 12.sp,
+                                color = GlassPalette.DarkMuted
+                            )
+                        }
+                        Text(
+                            text = prettyCode(record.status),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                            color = if (record.status == "PRESENT") Color(0xFF10B981) else Color(0xFFEA580C)
+                        )
+                    }
+                }
             }
         }
     }
@@ -421,74 +563,5 @@ private fun HistoryStat(value: String, label: String, color: Color) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(value, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = color)
         Text(label, fontSize = 11.sp, color = GlassPalette.DarkMuted, fontWeight = FontWeight.SemiBold)
-    }
-}
-
-@Composable
-private fun MyAttendanceAllStaffTab(modifier: Modifier = Modifier) {
-    val locations = remember { listOf("All Locations") }
-    var selectedLoc by remember { mutableStateOf("All Locations") }
-    val todayLabel = remember { currentTimeMillis().toFormattedDate("EEE, MMM d") }
-
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Text(
-            text = "TODAY — $todayLabel",
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Bold,
-            color = GlassPalette.DarkMuted,
-            letterSpacing = 0.6.sp
-        )
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            locations.forEach { loc ->
-                val selected = selectedLoc == loc
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(if (selected) GlassPalette.ElectricBlue else GlassPalette.PureWhite.copy(alpha = 0.88f))
-                        .border(1.dp, if (selected) GlassPalette.ElectricBlue else GlassPalette.Hairline, RoundedCornerShape(50))
-                        .clickable { selectedLoc = loc }
-                        .padding(horizontal = 12.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.LocationOn,
-                        contentDescription = null,
-                        tint = if (selected) Color.White else GlassPalette.ElectricBlue,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text(
-                        text = loc,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (selected) Color.White else GlassPalette.ObsidianBlack
-                    )
-                }
-            }
-        }
-
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-            contentAlignment = Alignment.Center
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(Icons.Default.Person, null, tint = GlassPalette.MutedSlate, modifier = Modifier.size(44.dp))
-                Spacer(modifier = Modifier.height(8.dp))
-                Text("No staff check-ins today", fontWeight = FontWeight.SemiBold, color = GlassPalette.DarkMuted)
-            }
-        }
     }
 }

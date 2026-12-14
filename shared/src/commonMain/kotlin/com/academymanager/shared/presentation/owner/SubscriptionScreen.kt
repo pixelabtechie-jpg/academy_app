@@ -45,6 +45,15 @@ import com.academymanager.core.ui.components.LightGlassBackdrop
 import com.academymanager.domain.repository.OperationsRepository
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.academymanager.shared.util.amount
+import com.academymanager.shared.util.count
+import com.academymanager.shared.util.prettyCode
+import com.academymanager.shared.util.text
 
 private val CrimsonError = Color(0xFFDC2626)
 
@@ -59,24 +68,22 @@ private data class SubscriptionAddOn(
 
 @Composable
 fun SubscriptionScreen(onBack: () -> Unit) {
-    val addOns = remember {
-        androidx.compose.runtime.mutableStateListOf(
-            SubscriptionAddOn("rfid", "RFID Attendance", "Tap-card auto-attendance, device management", 0, 0),
-            SubscriptionAddOn("wa", "WhatsApp Pro", "Template messaging, auto-reminders, 500 msgs included", 399, 399, "Includes 500 messages/mo · ₹0.50/extra"),
-            SubscriptionAddOn("tourn", "Tournaments", "Draws, live scoring, certificates, fixtures", 499, 451),
-            SubscriptionAddOn("assess", "Coach Assessments", "Performance reviews, goal tracking, ratings", 299, 270),
-            SubscriptionAddOn("open_tourn", "Open Tournaments", "Public registration, online entry fees", 999, 902),
-            SubscriptionAddOn("api", "API Access", "REST API, webhooks, third-party integrations", 999, 902),
-            SubscriptionAddOn("payroll", "Coach Payroll", "Salary policies, monthly payroll runs, payslips, accounts integration", 599, 541),
-            SubscriptionAddOn("qr", "QR Attendance", "Contactless attendance via a rotating QR code. Auto-marks Present / Late / Absent.", 179, 162)
-        )
-    }
-
+    val addOns = remember { androidx.compose.runtime.mutableStateListOf<SubscriptionAddOn>() }
+    var summary by remember { mutableStateOf<Map<String, Any?>?>(null) }
+    val snackbarHostState = remember { SnackbarHostState() }
     val enabledIds = remember { mutableStateMapOf<String, Boolean>() }
     val operationsRepository: OperationsRepository = koinInject()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+
+    suspend fun loadSummary() {
+        operationsRepository.getPath("/api/v1/billing/summary").onSuccess { summary = it }
+    }
 
     androidx.compose.runtime.LaunchedEffect(Unit) {
-        operationsRepository.getPath("/api/v1/billing/addons").onSuccess { res ->
+        loadSummary()
+        operationsRepository.getPath("/api/v1/billing/addons").onFailure {
+            snackbarHostState.showSnackbar(it.message ?: "Couldn't load add-ons")
+        }.onSuccess { res ->
             val items = res["items"] as? List<*> ?: return@onSuccess
             if (items.isNotEmpty()) {
                 addOns.clear()
@@ -88,7 +95,7 @@ fun SubscriptionScreen(onBack: () -> Unit) {
                         addOns.add(
                             SubscriptionAddOn(
                                 id = key,
-                                name = (m["name"] as? String).orEmpty().ifBlank { key },
+                                name = m.text("addonName").ifBlank { prettyCode(key) },
                                 description = (m["description"] as? String).orEmpty(),
                                 pricePerMonth = price,
                                 proratedPrice = price
@@ -100,14 +107,11 @@ fun SubscriptionScreen(onBack: () -> Unit) {
             }
         }
     }
-    val activeAddOnCount = enabledIds.values.count { it }
-    val addOnsTotal = addOns.filter { enabledIds[it.id] == true }.sumOf { it.pricePerMonth }
-    val estimatedTotal = ((449 + addOnsTotal) * 1.18).toInt()
-
     LightGlassBackdrop {
         Scaffold(
             containerColor = Color.Transparent,
-            contentWindowInsets = WindowInsets(0, 0, 0, 0)
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            snackbarHost = { SnackbarHost(snackbarHostState) }
         ) { innerPadding ->
             Column(
                 modifier = Modifier
@@ -166,15 +170,15 @@ fun SubscriptionScreen(onBack: () -> Unit) {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Column {
                                     Text("Active Students", fontSize = 11.sp, color = GlassPalette.DarkMuted)
-                                    Text("21", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = GlassPalette.ObsidianBlack)
+                                    Text(summary?.count("activeStudents")?.toString() ?: "—", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = GlassPalette.ObsidianBlack)
                                 }
                                 Column {
                                     Text("Base Price", fontSize = 11.sp, color = GlassPalette.DarkMuted)
-                                    Text("₹449/mo", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = GlassPalette.ObsidianBlack)
+                                    Text(summary?.let { "₹${it.amount("baseMonthlyPrice").toInt()}/mo" } ?: "—", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = GlassPalette.ObsidianBlack)
                                 }
                                 Column {
                                     Text("Active Add-ons", fontSize = 11.sp, color = GlassPalette.DarkMuted)
-                                    Text("$activeAddOnCount", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = GlassPalette.ObsidianBlack)
+                                    Text(summary?.count("activeAddonsCount")?.toString() ?: "—", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = GlassPalette.ObsidianBlack)
                                 }
                             }
 
@@ -184,7 +188,7 @@ fun SubscriptionScreen(onBack: () -> Unit) {
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text("Estimated this month", fontWeight = FontWeight.SemiBold, color = GlassPalette.ObsidianBlack)
-                                Text("₹$estimatedTotal", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = GlassPalette.ElectricBlue)
+                                Text(summary?.let { "₹${it.amount("estimatedTotal").toInt()}" } ?: "—", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = GlassPalette.ElectricBlue)
                             }
 
                             Text(
@@ -246,12 +250,23 @@ fun SubscriptionScreen(onBack: () -> Unit) {
                                             if (isEnabled) CrimsonError.copy(alpha = 0.25f) else GlassPalette.ElectricBlue,
                                             RoundedCornerShape(12.dp)
                                         )
-                                        .clickable { enabledIds[addon.id] = !isEnabled }
+                                        .clickable {
+                                            val next = !isEnabled
+                                            enabledIds[addon.id] = next
+                                            scope.launch {
+                                                operationsRepository.postPath("/api/v1/billing/addons/${addon.id}/toggle")
+                                                    .onSuccess { loadSummary() }
+                                                    .onFailure {
+                                                        enabledIds[addon.id] = isEnabled
+                                                        snackbarHostState.showSnackbar(it.message ?: "Add-on not changed")
+                                                    }
+                                            }
+                                        }
                                         .padding(vertical = 11.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
-                                        text = if (isEnabled) "✕  Cancel Add-on" else "+  Enable · ₹${addon.proratedPrice} prorated",
+                                        text = if (isEnabled) "✕  Cancel Add-on" else "+  Enable · ₹${addon.pricePerMonth}/month",
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 13.sp,
                                         color = if (isEnabled) CrimsonError else Color.White

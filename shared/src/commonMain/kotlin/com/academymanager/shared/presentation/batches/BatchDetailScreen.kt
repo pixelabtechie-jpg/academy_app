@@ -86,6 +86,8 @@ import com.academymanager.shared.presentation.students.StudentAvatar
 import com.academymanager.core.common.addDaysToMillis
 import com.academymanager.core.common.toFormattedDate
 import kotlinx.datetime.DayOfWeek
+import com.academymanager.shared.util.toColor
+import com.academymanager.shared.util.toLabel
 
 private val EmeraldSuccess = Color(0xFF10B981)
 private val CrimsonError = Color(0xFFDC2626)
@@ -132,6 +134,13 @@ fun BatchDetailScreen(
         detailState.actionMessage?.let { msg ->
             snackbarHostState.showSnackbar(msg)
             viewModel.clearActionMessage()
+        }
+    }
+
+    LaunchedEffect(attendanceState.error) {
+        attendanceState.error?.let {
+            snackbarHostState.showSnackbar(it)
+            attendanceViewModel.clearMarkingError()
         }
     }
 
@@ -269,7 +278,7 @@ fun BatchDetailScreen(
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text(
                                             text = "${detailState.enrolledStudents.size} students" +
-                                                if (batch.courtId.isNotBlank()) " · ${batch.courtId}" else "",
+                                                if (batch.branchName.isNotBlank()) " · ${batch.branchName}" else "",
                                             fontSize = 11.sp,
                                             color = Color.White.copy(alpha = 0.85f),
                                             maxLines = 1,
@@ -532,7 +541,7 @@ private fun BatchDetailsTabContent(
                         }
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = batch.courtId.ifBlank { "No location" },
+                            text = batch.branchName.ifBlank { "No location" },
                             fontWeight = FontWeight.Bold,
                             fontSize = 14.sp,
                             color = GlassPalette.ObsidianBlack
@@ -872,6 +881,14 @@ private fun BatchAttendanceTabContent(
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(student.name, fontWeight = FontWeight.Bold, color = GlassPalette.ObsidianBlack, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (status != null && status != AttendanceStatus.PRESENT && status != AttendanceStatus.ABSENT) {
+                                Text(
+                                    text = "Marked: ${status.toLabel()}",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = status.toColor()
+                                )
+                            }
                             Spacer(modifier = Modifier.height(4.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 listOf("M", "T", "W", "T", "F", "S", "S").forEach { d ->

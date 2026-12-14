@@ -76,6 +76,7 @@ import com.academymanager.core.ui.components.glassTextFieldColors
 import com.academymanager.domain.repository.OperationsRepository
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
+import com.academymanager.core.common.isoToEpochMillis
 
 data class DropoutStudentItem(
     val id: String,
@@ -104,12 +105,12 @@ fun DropoutPoolScreen(onBack: () -> Unit) {
                         id = (m["id"] as? String).orEmpty().ifBlank { randomUuid() },
                         name = (m["fullName"] as? String).orEmpty(),
                         phone = (m["phone"] as? String).orEmpty(),
-                        dropoutDateMillis = currentTimeMillis(),
+                        dropoutDateMillis = isoToEpochMillis(m["dropoutDate"] as? String) ?: currentTimeMillis(),
                         reason = (m["reason"] as? String).orEmpty()
                     )
                 )
             }
-        }
+        }.onFailure { snackbarHostState.showSnackbar(it.message ?: "Couldn't load dropouts") }
     }
 
     if (showAddScreen) {
@@ -305,6 +306,28 @@ fun DropoutPoolScreen(onBack: () -> Unit) {
                                             .background(GlassPalette.SuccessTint)
                                     ) {
                                         Icon(Icons.Default.Phone, "WhatsApp", tint = Color(0xFF10B981), modifier = Modifier.size(18.dp))
+                                    }
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    TextButton(
+                                        onClick = {
+                                            scope.launch {
+                                                operationsRepository.postPath(
+                                                    "/api/v1/dropouts/${item.id}/restore",
+                                                    mapOf("notes" to "Restored from app")
+                                                ).fold(
+                                                    onSuccess = {
+                                                        dropouts.removeAll { it.id == item.id }
+                                                        snackbarHostState.showSnackbar("${item.name} restored")
+                                                    },
+                                                    onFailure = { e ->
+                                                        snackbarHostState.showSnackbar(e.message ?: "Failed to restore")
+                                                    }
+                                                )
+                                            }
+                                        },
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                                    ) {
+                                        Text("Restore", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = GlassPalette.ElectricBlue)
                                     }
                                 }
                             }

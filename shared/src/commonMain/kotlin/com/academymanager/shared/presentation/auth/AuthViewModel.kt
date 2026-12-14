@@ -26,7 +26,6 @@ sealed interface AuthUiState {
     data class OtpSent(val verificationId: String) : AuthUiState
     data object VerifyingOtp : AuthUiState
     data object SigningIn : AuthUiState
-    data object RoleSelection : AuthUiState
     data class Success(val role: UserRole) : AuthUiState
     data class Error(val msg: String) : AuthUiState
 }
@@ -93,33 +92,15 @@ class AuthViewModel constructor(
             return
         }
 
-        val targetRole = when (tab) {
-            LoginRoleTab.COACH_OWNER -> {
-                if (trimmedId.contains("coach", ignoreCase = true)) UserRole.COACH else UserRole.OWNER
-            }
-            LoginRoleTab.STUDENT -> UserRole.STUDENT
-            LoginRoleTab.PARENT -> UserRole.PARENT
-        }
-
-        // Dev/demo login for Student & Parent tabs only
-        if (tab != LoginRoleTab.COACH_OWNER &&
-            (trimmedPass == DEV_BYPASS_PIN || (tab == LoginRoleTab.PARENT && trimmedPass == trimmedId))
-        ) {
-            _uiState.value = AuthUiState.Success(targetRole)
-            return
-        }
-
         _uiState.value = AuthUiState.SigningIn
         viewModelScope.launch {
             authRepository.signInWithEmailAndPassword(trimmedId, trimmedPass).fold(
                 onSuccess = { profile ->
-                    _uiState.value = AuthUiState.Success(
-                        if (profile != null && profile.academyId.isNotBlank()) profile.role else targetRole
-                    )
+                    _uiState.value = profile.toSignedInState()
                 },
                 onFailure = { e ->
                     _uiState.value = AuthUiState.Error(
-                        e.message ?: "Login failed. Check your credentials or use OTP."
+                        e.message ?: "Login failed. Check your credentials."
                     )
                 }
             )
@@ -206,11 +187,7 @@ class AuthViewModel constructor(
                         _uiState.value = AuthUiState.OtpSent(event.verificationId)
                     }
                     is OtpEvent.AutoVerified -> {
-                        _uiState.value = if (event.profile.academyId.isNotBlank()) {
-                            AuthUiState.Success(event.profile.role)
-                        } else {
-                            AuthUiState.RoleSelection
-                        }
+                        _uiState.value = event.profile.toSignedInState()
                     }
                     is OtpEvent.Error -> {
                         _uiState.value = AuthUiState.Error(event.message)
@@ -246,11 +223,7 @@ class AuthViewModel constructor(
             val result = authRepository.signInWithPhoneCredential(verificationId, cleanOtp)
             result.fold(
                 onSuccess = { profile ->
-                    if (profile.academyId.isNotBlank()) {
-                        _uiState.value = AuthUiState.Success(profile.role)
-                    } else {
-                        _uiState.value = AuthUiState.RoleSelection
-                    }
+                    _uiState.value = profile.toSignedInState()
                 },
                 onFailure = { error ->
                     _uiState.value = AuthUiState.Error(
@@ -261,39 +234,13 @@ class AuthViewModel constructor(
         }
     }
 
-    fun devBypassLogin(pin: String) {
-        if (pin.trim() == DEV_BYPASS_PIN) {
-            _uiState.value = AuthUiState.RoleSelection
+    /** The role always comes from the account; the app never picks one for the user. */
+    private fun UserProfile?.toSignedInState(): AuthUiState =
+        if (this != null && academyId.isNotBlank()) {
+            AuthUiState.Success(role)
         } else {
-            _uiState.value = AuthUiState.Error("Invalid Dev PIN. Enter 123456 to continue.")
+            AuthUiState.Error("This account isn't linked to an academy yet. Please contact your academy.")
         }
-    }
-
-    fun selectRole(role: UserRole) {
-        viewModelScope.launch {
-            val uid = authRepository.getCurrentUid()
-            if (uid != null) {
-                val profile = UserProfile(
-                    uid = uid,
-                    role = role,
-                    academyId = DEFAULT_ACADEMY_ID
-                )
-                authRepository.saveUserProfile(profile).fold(
-                    onSuccess = {
-                        _uiState.value = AuthUiState.Success(role)
-                    },
-                    onFailure = { error ->
-                        _uiState.value = AuthUiState.Error(
-                            error.message ?: "Failed to save role. Please try again."
-                        )
-                    }
-                )
-            } else {
-                // Dev bypass login has no active Firebase UID; proceed directly to role dashboard
-                _uiState.value = AuthUiState.Success(role)
-            }
-        }
-    }
 
     fun resetToPhoneEntry() {
         _uiState.value = AuthUiState.PhoneEntry
@@ -311,8 +258,4 @@ class AuthViewModel constructor(
 
     fun getLastPhoneNumber(): String = lastPhoneNumber
 
-    companion object {
-        const val DEV_BYPASS_PIN = "123456"
-        private const val DEFAULT_ACADEMY_ID = "default_academy"
-    }
 }

@@ -19,6 +19,8 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import com.academymanager.domain.model.CreatedStudent
+import com.academymanager.domain.repository.OperationsRepository
 
 data class StudentListUiState(
     val isLoading: Boolean = true,
@@ -71,14 +73,23 @@ data class AddEditStudentUiState(
     val nameError: String? = null,
     val phoneError: String? = null,
     val emailError: String? = null,
-    val monthlyFeeError: String? = null
+    val monthlyFeeError: String? = null,
+    val addressError: String? = null,
+    val parentNameError: String? = null,
+    val parentPhoneError: String? = null,
+    /** Optional password chosen by staff for the student's own sign-in. */
+    val loginPassword: String = "",
+    val loginPasswordError: String? = null,
+    /** Sign-in details of the student just created; the backend returns the passwords only once. */
+    val createdLogin: CreatedStudent? = null
 )
 
 class StudentViewModel constructor(
     private val studentRepository: StudentRepository,
     private val batchRepository: BatchRepository,
     private val feeRepository: FeeRepository,
-    private val getCurrentUserProfileUseCase: GetCurrentUserProfileUseCase
+    private val getCurrentUserProfileUseCase: GetCurrentUserProfileUseCase,
+    private val operationsRepository: OperationsRepository
 ) : ViewModel() {
 
     private val _listState = MutableStateFlow(StudentListUiState())
@@ -385,11 +396,11 @@ class StudentViewModel constructor(
     }
 
     fun onEmergencyContactChange(value: String) {
-        _formState.update { it.copy(emergencyContact = value, error = null) }
+        _formState.update { it.copy(emergencyContact = value, parentPhoneError = null, error = null) }
     }
 
     fun onResidentialAddressChange(value: String) {
-        _formState.update { it.copy(residentialAddress = value, error = null) }
+        _formState.update { it.copy(residentialAddress = value, addressError = null, error = null) }
     }
 
     fun onEmailChange(value: String) {
@@ -405,7 +416,11 @@ class StudentViewModel constructor(
     }
 
     fun onParentNameChange(value: String) {
-        _formState.update { it.copy(parentName = value, error = null) }
+        _formState.update { it.copy(parentName = value, parentNameError = null, error = null) }
+    }
+
+    fun onLoginPasswordChange(value: String) {
+        _formState.update { it.copy(loginPassword = value, loginPasswordError = null, error = null) }
     }
 
     fun onParentEmailChange(value: String) {
@@ -443,20 +458,39 @@ class StudentViewModel constructor(
         }
     }
 
+    /** Backend rule: letters, spaces, dots, hyphens and apostrophes, starting with a letter. */
+    private fun nameProblem(value: String, label: String): String? = when {
+        value.isBlank() -> "$label is required"
+        value.length < 2 || value.length > 150 || !value.first().isLetter() ||
+            !value.all { it.isLetter() || it.isWhitespace() || it in ".'-" } ->
+            "$label can only contain letters, spaces, dots, hyphens and apostrophes"
+        else -> null
+    }
+
+    /** The backend wants exactly 10 digits, so drop spacing and an Indian country code. */
+    private fun tenDigitPhone(value: String): String {
+        val digits = value.filter { it.isDigit() }
+        return if (digits.length == 12 && digits.startsWith("91")) digits.drop(2) else digits
+    }
+
     fun saveStudent() {
         val current = _formState.value
         val trimmedName = current.name.trim()
-        val trimmedPhone = current.phone.trim()
+        val trimmedPhone = tenDigitPhone(current.phone)
+        val parentPhone = tenDigitPhone(current.emergencyContact)
+        val parentName = current.parentName.trim()
+        val address = current.residentialAddress.trim()
+        val loginPassword = current.loginPassword.trim()
 
-        var nameError: String? = null
-        var phoneError: String? = null
-
-        if (trimmedName.isBlank()) {
-            nameError = "Student name is required"
-        }
-        val phoneDigits = trimmedPhone.filter { it.isDigit() }
-        if (phoneDigits.length < 10) {
-            phoneError = "Enter a valid phone number (at least 10 digits)"
+        val nameError = nameProblem(trimmedName, "Student name")
+        val phoneError = if (trimmedPhone.length != 10) "Enter a 10-digit phone number" else null
+        val parentNameError = nameProblem(parentName, "Parent name")
+        val parentPhoneError = if (parentPhone.length != 10) "Enter the parent's 10-digit phone number" else null
+        val addressError = if (address.length !in 5..1000) "Enter the full address (at least 5 characters)" else null
+        val loginPasswordError = if (loginPassword.isNotEmpty() && loginPassword.length < 8) {
+            "Use at least 8 characters"
+        } else {
+            null
         }
 
         val emailRegex = Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")
@@ -468,13 +502,23 @@ class StudentViewModel constructor(
         val monthlyFee = feeText.toDoubleOrNull()
         val monthlyFeeError = if (feeText.isNotEmpty() && monthlyFee == null) "Enter a valid amount" else null
 
-        if (nameError != null || phoneError != null || emailError != null || monthlyFeeError != null) {
+        val problems = listOfNotNull(
+            nameError, phoneError, addressError, parentNameError, parentPhoneError,
+            emailError, monthlyFeeError, loginPasswordError
+        )
+        if (problems.isNotEmpty()) {
             _formState.update {
                 it.copy(
                     nameError = nameError,
                     phoneError = phoneError,
                     emailError = emailError,
-                    monthlyFeeError = monthlyFeeError
+                    monthlyFeeError = monthlyFeeError,
+                    addressError = addressError,
+                    parentNameError = parentNameError,
+                    parentPhoneError = parentPhoneError,
+                    loginPasswordError = loginPasswordError,
+                    // The form is long; repeat the problems next to the save button.
+                    error = problems.joinToString("\n")
                 )
             }
             return
@@ -492,13 +536,13 @@ class StudentViewModel constructor(
                 dob = current.dob.trim(),
                 photoUrl = current.photoUrl.trim(),
                 batchIds = current.selectedBatchIds.toList(),
-                emergencyContact = current.emergencyContact.trim(),
-                residentialAddress = current.residentialAddress.trim(),
+                emergencyContact = parentPhone,
+                residentialAddress = address,
                 joinDate = current.existingJoinDate ?: currentTimeMillis(),
                 email = current.email.trim(),
                 gender = current.gender.trim(),
                 bloodGroup = current.bloodGroup.trim(),
-                parentName = current.parentName.trim(),
+                parentName = parentName,
                 parentEmail = current.parentEmail.trim(),
                 monthlyFee = monthlyFee,
                 joiningDate = current.joiningDate.trim(),
@@ -507,14 +551,38 @@ class StudentViewModel constructor(
             )
 
             val result = if (current.isEditMode && !current.studentId.isNullOrBlank()) {
-                studentRepository.updateStudent(student).map { current.studentId }
+                studentRepository.updateStudent(student).map { CreatedStudent(id = current.studentId) }
             } else {
                 studentRepository.addStudent(student)
             }
 
             result
-                .onSuccess {
-                    _formState.update { it.copy(isSaving = false, saveSuccess = true) }
+                .onSuccess { saved ->
+                    var login = saved
+                    var passwordProblem: String? = null
+                    if (loginPassword.isNotEmpty()) {
+                        operationsRepository.postPath(
+                            "/api/v1/students/${saved.id}/reset-student-password",
+                            mapOf("generateTemporary" to false, "newPassword" to loginPassword)
+                        )
+                            .onSuccess { login = saved.copy(studentPassword = loginPassword) }
+                            .onFailure { e ->
+                                passwordProblem = "The student was saved, but the password wasn't set: ${e.message.orEmpty()}"
+                            }
+                    }
+                    val showLogin = !current.isEditMode &&
+                        (login.studentPassword.isNotBlank() || login.parentPassword.isNotBlank())
+                    _formState.update {
+                        it.copy(
+                            isSaving = false,
+                            // From here on the form edits the saved student, so a retry can't create a duplicate.
+                            isEditMode = true,
+                            studentId = saved.id,
+                            createdLogin = login.takeIf { showLogin },
+                            error = passwordProblem,
+                            saveSuccess = !showLogin && passwordProblem == null
+                        )
+                    }
                     observeStudents(academyId)
                 }
                 .onFailure { e ->
@@ -526,6 +594,10 @@ class StudentViewModel constructor(
                     }
                 }
         }
+    }
+
+    fun dismissCreatedLogin() {
+        _formState.update { it.copy(createdLogin = null, saveSuccess = it.error == null) }
     }
 
     fun resetSaveState() {

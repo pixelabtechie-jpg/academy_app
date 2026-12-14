@@ -20,10 +20,14 @@ fun AttendanceStatus.toColor(): Color = when (this) {
     AttendanceStatus.PRESENT -> Color(0xFF00C853)
     AttendanceStatus.ABSENT -> Color(0xFFB00020)
     AttendanceStatus.LATE -> Color(0xFFFF6D00)
+    AttendanceStatus.LEAVE -> Color(0xFF2563EB)
+    AttendanceStatus.EXCUSED -> Color(0xFF64748B)
 }
 
 fun AttendanceStatus.toLabel(): String = when (this) {
     AttendanceStatus.PRESENT -> "Present"
     AttendanceStatus.ABSENT -> "Absent"
     AttendanceStatus.LATE -> "Late"
+    AttendanceStatus.LEAVE -> "Leave"
+    AttendanceStatus.EXCUSED -> "Excused"
 }

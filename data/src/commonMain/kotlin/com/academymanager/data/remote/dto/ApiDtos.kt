@@ -22,7 +22,8 @@ data class PagedResponse<T>(
 data class LoginRequestDto(
     val identifier: String? = null,
     val email: String? = null,
-    val password: String
+    val password: String,
+    val deviceInfo: String? = "Mobile App"
 )
 
 @Serializable
@@ -127,6 +128,7 @@ data class BatchDto(
     val sport: String? = null,
     val coachId: String? = null,
     val subAcademyId: String? = null,
+    val branchName: String? = null,
     val capacity: Int? = null,
     val defaultFee: Double? = null,
     val startTime: String? = null,
@@ -162,7 +164,8 @@ data class AttendanceDto(
     val batchId: String = "",
     val studentId: String = "",
     val attendanceDate: String = "",
-    val status: String = "ABSENT"
+    val status: String? = null,
+    val remarks: String? = null
 )
 
 @Serializable
@@ -217,7 +220,12 @@ data class FeeDto(
     val amount: Double = 0.0,
     val dueDate: String? = null,
     val status: String = "PENDING",
-    val paidAt: String? = null
+    val paidAt: String? = null,
+    val paymentDurationMonths: Int? = null,
+    val paymentMode: String? = null,
+    val feeType: String? = null,
+    val notes: String? = null,
+    val billingFrequency: String? = null
 )
 
 @Serializable
@@ -226,7 +234,13 @@ data class CreateFeeDto(
     val studentId: String,
     val title: String = "Monthly Fee",
     val amount: Double,
-    val dueDate: String
+    val dueDate: String,
+    val paymentDurationMonths: Int? = null,
+    val paymentMode: String? = null,
+    val feeType: String? = null,
+    val notes: String? = null,
+    val markPaidNow: Boolean? = null,
+    val billingFrequency: String? = null
 )
 
 @Serializable
@@ -286,7 +300,8 @@ data class BranchDto(
     val id: String = "",
     val academyId: String? = null,
     val name: String = "",
-    val code: String? = null
+    val code: String? = null,
+    val status: String? = null
 )
 
 @Serializable
@@ -317,5 +332,58 @@ data class NotificationDto(
 data class CreateNotificationDto(
     val title: String,
     val message: String,
-    val audience: String = "ALL"
+    val audience: String = "ALL",
+    val channel: String? = null,
+    val updateType: String? = null,
+    val pinned: Boolean? = null,
+    val important: Boolean? = null,
+    val youtubeUrl: String? = null,
+    val targetType: String? = null,
+    val recipientUserId: String? = null,
+    val academyId: String? = null,
+    val actionUrl: String? = null
+)
+
+/** The part of GET /api/v1/coach-attendance/context needed to find a coach's own record. */
+@Serializable
+data class CoachContextDto(
+    val coachId: String? = null
+)
+
+@Serializable
+data class StudentLedgerDto(
+    val fees: List<LedgerFeeDto> = emptyList()
+)
+
+@Serializable
+data class LedgerFeeDto(
+    val feeId: String = "",
+    val remaining: Double = 0.0
+)
+
+/** GET /api/parent/students items and the `profile` of the portal responses. */
+@Serializable
+data class PortalProfileDto(
+    val studentId: String = "",
+    val fullName: String? = null
+)
+
+/** GET /api/student/fees and /api/parent/students/{id}/fees. */
+@Serializable
+data class PortalFeesDto(
+    val profile: PortalProfileDto? = null,
+    val allFees: List<PortalFeeDto> = emptyList()
+)
+
+@Serializable
+data class PortalFeeDto(
+    val id: String = "",
+    val title: String? = null,
+    val feeType: String? = null,
+    val amount: Double = 0.0,
+    val dueDate: String? = null,
+    val status: String = "PENDING",
+    val paymentMode: String? = null,
+    val notes: String? = null,
+    val paidAt: String? = null
 )

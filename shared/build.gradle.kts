@@ -53,6 +53,7 @@ kotlin {
         }
         androidMain.dependencies {
             implementation(libs.androidx.core.ktx)
+            implementation(libs.activity.compose)
             implementation(libs.koin.android)
             implementation(libs.coil.compose)
         }

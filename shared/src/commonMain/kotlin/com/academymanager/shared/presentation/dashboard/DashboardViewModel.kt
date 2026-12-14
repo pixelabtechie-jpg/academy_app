@@ -34,6 +34,10 @@ import kotlinx.coroutines.launch
 import com.academymanager.core.common.currentTimeMillis
 import com.academymanager.core.common.dayOfWeekOfMillis
 import com.academymanager.core.common.hourOfMillis
+import kotlinx.coroutines.flow.Flow
+import com.academymanager.core.common.isoToLocalLabel
+import com.academymanager.shared.util.child
+import com.academymanager.shared.util.text
 
 enum class ActivityType {
     PAYMENT,
@@ -48,6 +52,11 @@ data class DashboardActivity(
     val timestampMillis: Long,
     val formattedTime: String,
     val type: ActivityType
+)
+
+data class AcademyUpdatePreview(
+    val title: String,
+    val dateLabel: String
 )
 
 data class DashboardUiState(
@@ -67,6 +76,10 @@ data class DashboardUiState(
     val coaches: List<Coach> = emptyList(),
     val locations: List<String> = listOf("All"),
     val selectedLocation: String = "All",
+    val latestUpdates: List<AcademyUpdatePreview> = emptyList(),
+    /** Lists that failed to load, so zeros on the dashboard aren't mistaken for real figures. */
+    val unavailable: List<String> = emptyList(),
+    /** Coaches only: today's geofenced check-in as recorded by the backend. */
     val isCheckedIn: Boolean = false,
     val checkInTime: String? = null,
     val showSetupChecklist: Boolean = true,
@@ -110,24 +123,14 @@ class DashboardViewModel constructor(
         _uiState.update { it.copy(selectedLocation = location) }
     }
 
-    fun toggleCheckIn() {
-        val nowTime = currentTimeMillis().toFormattedDate("hh:mm a")
-        _uiState.update { current ->
-            val nextCheckedIn = !current.isCheckedIn
-            current.copy(
-                isCheckedIn = nextCheckedIn,
-                checkInTime = if (nextCheckedIn) nowTime else null
-            )
-        }
-    }
-
     fun hideSetupChecklist() {
         _uiState.update { it.copy(showSetupChecklist = false) }
     }
 
-    fun signOut() {
+    fun signOut(onSignedOut: () -> Unit) {
         viewModelScope.launch {
             authRepository.signOut()
+            onSignedOut()
         }
     }
 
@@ -165,16 +168,11 @@ class DashboardViewModel constructor(
                     else -> batchRepository.getBatches(academyId)
                 }
 
-                val feesFlow = when (resolvedProfile.role) {
-                    UserRole.PARENT -> {
-                        val studentId = resolvedProfile.studentId
-                        if (!studentId.isNullOrBlank()) {
-                            feeRepository.getFeeInvoicesByStudent(academyId, studentId)
-                        } else {
-                            feeRepository.getFeeInvoices(academyId)
-                        }
-                    }
-                    else -> feeRepository.getFeeInvoices(academyId)
+                // One list failing (for example, a manager without fee access) must not take down the rest.
+                val failures = linkedMapOf<String, String>()
+                fun <T> Flow<List<T>>.orEmptyOnFailure(label: String): Flow<List<T>> = catch { e ->
+                    failures[label] = e.message ?: "Failed to load $label."
+                    emit(emptyList())
                 }
 
                 val locationsFlow = flow {
@@ -184,11 +182,13 @@ class DashboardViewModel constructor(
 
                 val coreFlow = combine(
                     getDashboardStatsUseCase(academyId),
-                    batchesFlow,
-                    feesFlow,
-                    notificationRepository.getNotifications(academyId),
-                    coachRepository.getCoaches(academyId).catch { emit(emptyList()) }
+                    batchesFlow.orEmptyOnFailure("batches"),
+                    feeRepository.getFeeInvoices(academyId).orEmptyOnFailure("fees"),
+                    notificationRepository.getNotifications(academyId).orEmptyOnFailure("notifications"),
+                    coachRepository.getCoaches(academyId).orEmptyOnFailure("coaches")
                 ) { stats, batches, invoices, notifications, coaches ->
+                    // Everything failed: that's a connection or sign-in problem, not a permission gap.
+                    if (failures.size == 4) error(failures.values.first())
                     buildUiState(
                         profile = resolvedProfile.copy(academyId = academyId),
                         stats = stats,
@@ -199,11 +199,36 @@ class DashboardViewModel constructor(
                     )
                 }
 
-                combine(coreFlow, locationsFlow) { state, branchNames ->
+                val updatesFlow = flow {
+                    val items = operationsRepository.getCollectionItems(academyId, "updates").getOrDefault(emptyList())
+                    emit(
+                        items.sortedByDescending { it.text("createdAt") }.take(3).map {
+                            AcademyUpdatePreview(it.text("title"), isoToLocalLabel(it.text("createdAt"), "dd/MM/yyyy"))
+                        }
+                    )
+                }
+
+                val checkInFlow = flow {
+                    val checkInAt = if (resolvedProfile.role == UserRole.COACH) {
+                        operationsRepository.getPath("/api/v1/coach-attendance/context").getOrNull()
+                            .child("todayRecord").text("checkInAt")
+                    } else {
+                        ""
+                    }
+                    emit(isoToLocalLabel(checkInAt, "hh:mm a").ifBlank { null })
+                }
+
+                combine(coreFlow, locationsFlow, updatesFlow, checkInFlow) { state, branchNames, updates, checkedInAt ->
                     val resolvedLocations = branchNames.ifEmpty {
                         state.locations.filter { it != "All" }
                     }
-                    state.copy(locations = listOf("All") + resolvedLocations)
+                    state.copy(
+                        locations = listOf("All") + resolvedLocations,
+                        latestUpdates = updates,
+                        isCheckedIn = checkedInAt != null,
+                        checkInTime = checkedInAt,
+                        unavailable = failures.keys.toList()
+                    )
                 }
             }
             .onEach { newState ->
@@ -212,6 +237,7 @@ class DashboardViewModel constructor(
             .catch { throwable ->
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
+                    isRefreshing = false,
                     errorMessage = throwable.message ?: "Failed to load dashboard data."
                 )
             }
@@ -296,7 +322,7 @@ class DashboardViewModel constructor(
                 DashboardActivity(
                     id = "fee_${invoice.id}",
                     title = if (isPaid) "Fee Payment Received" else "Overdue Fee Reminder",
-                    subtitle = "₹${invoice.amount.toInt()} • Student ${invoice.studentId.take(8)}",
+                    subtitle = "₹${invoice.amount.toInt()} · ${invoice.title}",
                     timestampMillis = millis,
                     formattedTime = activeTimestamp.toFormattedDate("dd MMM, hh:mm a"),
                     type = if (isPaid) ActivityType.PAYMENT else ActivityType.OVERDUE

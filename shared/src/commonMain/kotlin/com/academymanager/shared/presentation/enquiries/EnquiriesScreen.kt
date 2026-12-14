@@ -361,7 +361,7 @@ fun EnquiriesScreen(
                                     .background(EmeraldSuccess)
                                     .clickable {
                                         scope.launch {
-                                            snackbarHostState.showSnackbar("WhatsApp broadcast prepared for ${filtered.size} enquiries")
+                                            snackbarHostState.showSnackbar("WhatsApp broadcasts aren't available in the app yet. Nothing was sent.")
                                         }
                                     }
                                     .padding(horizontal = 10.dp, vertical = 7.dp),

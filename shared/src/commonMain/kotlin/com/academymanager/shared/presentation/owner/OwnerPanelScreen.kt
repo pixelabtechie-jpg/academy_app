@@ -248,11 +248,10 @@ fun OwnerPanelScreen(
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text("Latest Academy Updates", fontWeight = FontWeight.Bold, color = GlassPalette.ObsidianBlack, fontSize = 14.sp)
                             }
-                            listOf(
-                                Triple("📢", "Happy birthday", "24/09/2026"),
-                                Triple("🎉", "Blues Cricket academy", "21/09/2026"),
-                                Triple("🏆", "Welcome to Blues Family", "20/09/2026")
-                            ).forEach { (emoji, title, date) ->
+                            if (uiState.latestUpdates.isEmpty()) {
+                                Text("No updates yet.", fontSize = 13.sp, color = GlassPalette.DarkMuted)
+                            }
+                            uiState.latestUpdates.forEach { (title, date) ->
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -260,7 +259,7 @@ fun OwnerPanelScreen(
                                         .padding(vertical = 4.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(emoji, fontSize = 16.sp)
+                                    Text("📢", fontSize = 16.sp)
                                     Spacer(modifier = Modifier.width(10.dp))
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(title, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = GlassPalette.ObsidianBlack)
@@ -508,8 +507,6 @@ private fun OwnerManageTile(item: OwnerGridItem, modifier: Modifier = Modifier) 
 
 @Composable
 fun QrAttendanceScreen(onBack: () -> Unit) {
-    var retried by remember { mutableStateOf(false) }
-
     LightGlassBackdrop {
         Scaffold(
             containerColor = Color.Transparent,
@@ -547,24 +544,23 @@ fun QrAttendanceScreen(onBack: () -> Unit) {
                                 Icon(Icons.Default.Warning, null, tint = Color(0xFFD97706), modifier = Modifier.size(34.dp))
                             }
                             Text(
-                                text = "Could not load QR",
+                                text = "QR attendance isn't available yet",
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = GlassPalette.ObsidianBlack
                             )
                             Text(
-                                text = if (retried) "Subscription check complete: QR Attendance add-on is not enabled yet."
-                                else "QR Attendance is a paid add-on. Enable it from Console → Subscription.",
+                                text = "The server can't create or check attendance QR codes yet. Coaches can mark attendance from the batch screen.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = GlassPalette.DarkMuted,
                                 textAlign = TextAlign.Center
                             )
                             Button(
-                                onClick = { retried = true },
+                                onClick = onBack,
                                 shape = RoundedCornerShape(14.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = GlassPalette.ElectricBlue)
                             ) {
-                                Text("Retry", color = Color.White, fontWeight = FontWeight.Bold)
+                                Text("Go back", color = Color.White, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -731,7 +727,7 @@ fun OwnerAllStudentsScreen(
                     badgeCount = "${filtered.size}",
                     trailingActionLabel = "XLS",
                     onTrailingAction = {
-                        scope.launch { snackbarHostState.showSnackbar("Exported ${filtered.size} students to XLS") }
+                        scope.launch { snackbarHostState.showSnackbar("Exporting to XLS isn't available in the app yet.") }
                     },
                     onBack = onBack
                 )

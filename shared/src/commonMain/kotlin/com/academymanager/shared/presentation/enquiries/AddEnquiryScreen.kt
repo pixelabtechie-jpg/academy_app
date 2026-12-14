@@ -111,7 +111,7 @@ class EnquiryViewModel constructor(
             val profile = getCurrentUserProfileUseCase().firstOrNull()
             academyId = profile?.academyId?.takeIf { it.isNotBlank() } ?: "default_academy"
             batchRepository.getBatches(academyId)
-                .catch { }
+                .catch { _saveError.value = it.message ?: "Couldn't load batches" }
                 .collect { _batches.value = it }
         }
     }

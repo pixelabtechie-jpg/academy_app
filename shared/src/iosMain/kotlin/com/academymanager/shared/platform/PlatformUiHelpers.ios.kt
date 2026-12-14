@@ -10,6 +10,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.useContents
+import platform.CoreLocation.CLLocationManager
+import platform.CoreLocation.kCLAuthorizationStatusAuthorizedAlways
+import platform.CoreLocation.kCLAuthorizationStatusAuthorizedWhenInUse
+import platform.CoreLocation.kCLAuthorizationStatusNotDetermined
 import platform.Foundation.NSURL
 import platform.UIKit.UIApplication
 
@@ -29,6 +35,39 @@ actual fun rememberPlatformNavigator(): PlatformNavigator = remember {
 
         override fun openEmail(email: String) {
             NSURL.URLWithString("mailto:$email")?.let { UIApplication.sharedApplication.openURL(it) }
+        }
+    }
+}
+
+@OptIn(ExperimentalForeignApi::class)
+@Composable
+actual fun rememberPlatformLocationFetcher(): PlatformLocationFetcher = remember {
+    object : PlatformLocationFetcher {
+        private val manager = CLLocationManager()
+
+        override fun fetchCurrentLocation(
+            onSuccess: (latitude: Double, longitude: Double) -> Unit,
+            onError: (String) -> Unit
+        ) {
+            when (CLLocationManager.authorizationStatus()) {
+                kCLAuthorizationStatusNotDetermined -> {
+                    manager.requestWhenInUseAuthorization()
+                    onError("Please allow location access and tap Use Current Location again")
+                }
+                kCLAuthorizationStatusAuthorizedWhenInUse,
+                kCLAuthorizationStatusAuthorizedAlways -> {
+                    val loc = manager.location
+                    if (loc != null) {
+                        loc.coordinate.useContents {
+                            onSuccess(latitude, longitude)
+                        }
+                    } else {
+                        manager.startUpdatingLocation()
+                        onError("Fetching GPS fix, please tap again")
+                    }
+                }
+                else -> onError("Location permission denied")
+            }
         }
     }
 }

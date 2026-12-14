@@ -10,7 +10,6 @@ import com.academymanager.domain.repository.FeeRepository
 import com.academymanager.domain.repository.StudentRepository
 import com.academymanager.domain.usecase.GetCurrentUserProfileUseCase
 import com.academymanager.domain.usecase.RecordFeePaymentUseCase
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -19,7 +18,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import com.academymanager.core.common.currentTimeMillis
-import com.academymanager.core.common.randomUuid
 
 enum class PaymentMethod(val label: String, val icon: String, val subtitle: String) {
     UPI("UPI", "📱", "GPay, PhonePe, Paytm or any UPI app"),
@@ -31,7 +29,7 @@ enum class PaymentMethod(val label: String, val icon: String, val subtitle: Stri
 sealed interface PaymentState {
     data object Idle : PaymentState
     data class Processing(val method: PaymentMethod) : PaymentState
-    data class Success(val method: PaymentMethod, val transactionRef: String) : PaymentState
+    data class Success(val method: PaymentMethod) : PaymentState
     data class Error(val message: String) : PaymentState
 }
 
@@ -117,7 +115,8 @@ class FeeViewModel constructor(
                     feeRepository.getFeeInvoices(resolvedAcademyId)
                 }
 
-                val studentsFlow = studentRepository.getStudents(resolvedAcademyId)
+                // Names are a nicety; the fee list must still load without them.
+                val studentsFlow = studentRepository.getStudents(resolvedAcademyId).catch { emit(emptyList()) }
 
                 combine(
                     invoicesFlow,
@@ -225,7 +224,8 @@ class FeeViewModel constructor(
         }
     }
 
-    fun processMockPayment(feeId: String, method: PaymentMethod) {
+    /** Records money already received; the app doesn't take online payments. */
+    fun recordPayment(feeId: String, method: PaymentMethod, reference: String = "") {
         val currentState = _detailUiState.value as? FeeDetailUiState.Loaded ?: return
         if (currentState.paymentState is PaymentState.Processing) return
 
@@ -234,11 +234,8 @@ class FeeViewModel constructor(
                 paymentState = PaymentState.Processing(method)
             )
 
-            // 2-second mock payment processing animation
-            delay(2000L)
-
             val academyId = cachedAcademyId ?: currentState.invoice.academyId
-            val result = recordFeePaymentUseCase(academyId, feeId)
+            val result = recordFeePaymentUseCase(academyId, feeId, method.name, reference)
             result.onSuccess {
                 val updatedInvoice = feeRepository.getFeeInvoice(academyId, feeId)
                     .getOrElse {
@@ -247,10 +244,9 @@ class FeeViewModel constructor(
                             paidAt = currentTimeMillis()
                         )
                     }
-                val ref = "TXN-${method.name.take(3)}-${randomUuid().take(6).uppercase()}"
                 _detailUiState.value = currentState.copy(
                     invoice = updatedInvoice,
-                    paymentState = PaymentState.Success(method = method, transactionRef = ref)
+                    paymentState = PaymentState.Success(method = method)
                 )
                 loadFees()
             }.onFailure { e ->

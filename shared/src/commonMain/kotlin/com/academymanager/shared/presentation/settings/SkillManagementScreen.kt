@@ -1,6 +1,5 @@
 package com.academymanager.shared.presentation.settings
 
-import com.academymanager.core.common.currentTimeMillis
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -42,7 +41,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -62,59 +60,56 @@ import com.academymanager.core.ui.components.glassTextFieldColors
 import com.academymanager.domain.repository.OperationsRepository
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import com.academymanager.shared.util.text
 
 private val CrimsonError = Color(0xFFDC2626)
 
-private data class SkillCategory(
-    val id: String,
-    val name: String,
-    val skills: MutableList<String>
-)
+private data class SkillItem(val id: String, val sport: String, val category: String, val name: String)
+
+private data class SkillCategory(val name: String, val skills: List<SkillItem>)
 
 @Composable
 fun SkillManagementScreen(onBack: () -> Unit) {
-    val sports = listOf("Cricket", "Badminton", "Football")
+    val skills = remember { mutableStateListOf<SkillItem>() }
+    // Categories exist on the server only through their skills, so a new one waits here for its first skill.
+    val newCategories = remember { mutableStateListOf<Pair<String, String>>() }
     var selectedSport by remember { mutableStateOf("Cricket") }
-
-    val categoriesBySport = remember {
-        mutableStateMapOf(
-            "Cricket" to mutableStateListOf(
-                SkillCategory("c1", "Batting", mutableStateListOf("Straight Drive", "Cover Drive", "Pull Shot", "Cut Shot", "Sweep", "Defence")),
-                SkillCategory("c2", "Bowling", mutableStateListOf("Line & Length", "Swing", "Spin", "Pace", "Yorker")),
-                SkillCategory("c3", "Fielding", mutableStateListOf("Catching", "Ground Fielding", "Throwing", "Diving")),
-                SkillCategory("c4", "Wicket Keeping", mutableStateListOf("Standing Up", "Standing Back", "Stumping")),
-                SkillCategory("c5", "Fitness", mutableStateListOf("Stamina", "Speed", "Agility", "Arm Strength"))
-            ),
-            "Badminton" to mutableStateListOf(
-                SkillCategory("b1", "Footwork", mutableStateListOf("Split Step", "Lunge", "Recovery")),
-                SkillCategory("b2", "Strokes", mutableStateListOf("Clear", "Drop Shot", "Smash", "Net Play"))
-            ),
-            "Football" to mutableStateListOf(
-                SkillCategory("f1", "Ball Control", mutableStateListOf("Dribbling", "First Touch", "Passing")),
-                SkillCategory("f2", "Shooting", mutableStateListOf("Power Shot", "Placement", "Free Kick"))
-            )
-        )
-    }
-
-    val currentCategories = categoriesBySport.getOrPut(selectedSport) { mutableStateListOf() }
-    val totalSkills = currentCategories.sumOf { it.skills.size }
     var newCategoryName by remember { mutableStateOf("") }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
     val operationsRepository: OperationsRepository = koinInject()
 
+    val sports = (listOf("Cricket", "Badminton", "Football") + skills.map { it.sport }).distinctBy { it.lowercase() }
+    val sportSkills = skills.filter { it.sport.equals(selectedSport, ignoreCase = true) }
+    val currentCategories = sportSkills.groupBy { it.category }.map { SkillCategory(it.key, it.value) } +
+        newCategories.filter { (sport, name) -> sport == selectedSport && sportSkills.none { it.category == name } }
+            .map { SkillCategory(it.second, emptyList()) }
+    val totalSkills = sportSkills.size
+
     androidx.compose.runtime.LaunchedEffect(Unit) {
-        operationsRepository.getCollectionItems("default_academy", "skills").onSuccess { items ->
-            if (items.isNotEmpty()) {
-                val grouped = items.groupBy { (it["sport"] as? String).orEmpty().ifBlank { "Cricket" } }
-                grouped.forEach { (sport, sportItems) ->
-                    val cats = categoriesBySport.getOrPut(sport) { mutableStateListOf() }
-                    cats.clear()
-                    sportItems.groupBy { (it["category"] as? String).orEmpty().ifBlank { "General" } }
-                        .forEach { (catName, catItems) ->
-                            val names = catItems.mapNotNull { (it["name"] as? String)?.takeIf(String::isNotBlank) }.toMutableList()
-                            cats.add(SkillCategory("${sport}_$catName", catName, names))
-                        }
+        operationsRepository.getCollectionItems("default_academy", "skills")
+            .onSuccess { items ->
+                skills.clear()
+                skills.addAll(
+                    items.map {
+                        SkillItem(it.text("id"), it.text("sport").ifBlank { "Cricket" }, it.text("category").ifBlank { "General" }, it.text("name"))
+                    }
+                )
+            }
+            .onFailure { snackbarHostState.showSnackbar(it.message ?: "Couldn't load skills") }
+    }
+
+    fun delete(items: List<SkillItem>) {
+        scope.launch {
+            for (skill in items) {
+                val failure = operationsRepository.deleteCollectionItem("default_academy", "skills", skill.id).exceptionOrNull()
+                if (failure != null) {
+                    snackbarHostState.showSnackbar(failure.message ?: "${skill.name} wasn't deleted")
+                    return@launch
                 }
+                skills.remove(skill)
             }
         }
     }
@@ -122,7 +117,8 @@ fun SkillManagementScreen(onBack: () -> Unit) {
     LightGlassBackdrop {
         Scaffold(
             containerColor = Color.Transparent,
-            contentWindowInsets = WindowInsets(0, 0, 0, 0)
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            snackbarHost = { SnackbarHost(snackbarHostState) }
         ) { innerPadding ->
             Column(
                 modifier = Modifier
@@ -198,8 +194,8 @@ fun SkillManagementScreen(onBack: () -> Unit) {
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    items(currentCategories, key = { it.id }) { cat ->
-                        var addSkillInput by remember(cat.id) { mutableStateOf("") }
+                    items(currentCategories, key = { "${selectedSport}_${it.name}" }) { cat ->
+                        var addSkillInput by remember(selectedSport, cat.name) { mutableStateOf("") }
                         GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp, alpha = 0.90f) {
                             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Row(
@@ -218,7 +214,10 @@ fun SkillManagementScreen(onBack: () -> Unit) {
                                             Text("${cat.skills.size}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = GlassPalette.ElectricBlue)
                                         }
                                         IconButton(
-                                            onClick = { currentCategories.remove(cat) },
+                                            onClick = {
+                                                newCategories.remove(selectedSport to cat.name)
+                                                delete(cat.skills)
+                                            },
                                             modifier = Modifier.size(28.dp)
                                         ) {
                                             Icon(Icons.Default.Delete, "Delete Category", tint = CrimsonError, modifier = Modifier.size(16.dp))
@@ -232,9 +231,9 @@ fun SkillManagementScreen(onBack: () -> Unit) {
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text("•  $skill", fontSize = 13.sp, color = GlassPalette.ObsidianBlack)
+                                        Text("•  ${skill.name}", fontSize = 13.sp, color = GlassPalette.ObsidianBlack)
                                         IconButton(
-                                            onClick = { cat.skills.removeAt(idx) },
+                                            onClick = { delete(listOf(skill)) },
                                             modifier = Modifier.size(26.dp)
                                         ) {
                                             Icon(Icons.Default.Close, "Remove", tint = GlassPalette.MutedSlate, modifier = Modifier.size(14.dp))
@@ -263,19 +262,23 @@ fun SkillManagementScreen(onBack: () -> Unit) {
                                         onClick = {
                                             if (addSkillInput.isNotBlank()) {
                                                 val skillName = addSkillInput.trim()
-                                                cat.skills.add(skillName)
-                                                addSkillInput = ""
+                                                val sport = selectedSport
                                                 scope.launch {
                                                     operationsRepository.addCollectionItem(
                                                         "default_academy",
                                                         "skills",
                                                         mapOf(
-                                                            "sport" to selectedSport,
+                                                            "sport" to sport,
                                                             "category" to cat.name,
                                                             "name" to skillName,
                                                             "maxRating" to 5
                                                         )
-                                                    )
+                                                    ).onSuccess { id ->
+                                                        skills.add(SkillItem(id, sport, cat.name, skillName))
+                                                        addSkillInput = ""
+                                                    }.onFailure {
+                                                        snackbarHostState.showSnackbar(it.message ?: "Skill not added")
+                                                    }
                                                 }
                                             }
                                         },
@@ -312,13 +315,7 @@ fun SkillManagementScreen(onBack: () -> Unit) {
                                 Button(
                                     onClick = {
                                         if (newCategoryName.isNotBlank()) {
-                                            currentCategories.add(
-                                                SkillCategory(
-                                                    id = "cat_${currentTimeMillis()}",
-                                                    name = newCategoryName.trim(),
-                                                    skills = mutableStateListOf()
-                                                )
-                                            )
+                                            newCategories.add(selectedSport to newCategoryName.trim())
                                             newCategoryName = ""
                                         }
                                     },

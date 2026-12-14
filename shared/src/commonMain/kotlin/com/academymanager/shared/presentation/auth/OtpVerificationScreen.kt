@@ -50,7 +50,6 @@ import kotlinx.coroutines.delay
 @Composable
 fun OtpVerificationScreen(
     onBack: () -> Unit,
-    onNavigateToRoleSelection: () -> Unit,
     onAuthSuccess: (UserRole) -> Unit,
     viewModel: AuthViewModel = koinViewModel()
 ) {
@@ -72,7 +71,6 @@ fun OtpVerificationScreen(
 
     LaunchedEffect(uiState) {
         when (val state = uiState) {
-            is AuthUiState.RoleSelection -> onNavigateToRoleSelection()
             is AuthUiState.Success -> onAuthSuccess(state.role)
             else -> Unit
         }

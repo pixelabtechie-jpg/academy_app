@@ -1,8 +1,5 @@
 package com.academymanager.shared.presentation.owner
 
-import com.academymanager.core.common.currentTimeMillis
-import com.academymanager.core.common.randomUuid
-import com.academymanager.core.common.toFormattedDate
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -34,9 +31,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
@@ -58,7 +53,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -71,7 +65,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.koin.compose.viewmodel.koinViewModel
@@ -82,6 +75,18 @@ import com.academymanager.core.ui.components.WalletPaymentIcon
 import com.academymanager.core.ui.components.glassTextFieldColors
 import com.academymanager.shared.presentation.students.StudentViewModel
 import kotlinx.coroutines.launch
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.LaunchedEffect
+import com.academymanager.core.common.isoToLocalLabel
+import com.academymanager.domain.repository.OperationsRepository
+import org.koin.compose.koinInject
+import com.academymanager.shared.util.amount
+import com.academymanager.shared.util.child
+import com.academymanager.shared.util.monthStart
+import com.academymanager.shared.util.text
+import com.academymanager.shared.util.toMonthKey
+import com.academymanager.shared.util.toMonthLabel
 
 private val EmeraldSuccess = Color(0xFF10B981)
 private val CrimsonError = Color(0xFFDC2626)
@@ -192,7 +197,7 @@ fun AttendanceSettingsScreen(onBack: () -> Unit) {
 
                     Button(
                         onClick = {
-                            scope.launch { snackbarHostState.showSnackbar("Attendance settings saved") }
+                            scope.launch { snackbarHostState.showSnackbar("These settings can't be saved yet: the server has no place to store them.") }
                         },
                         shape = RoundedCornerShape(16.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = GlassPalette.ElectricBlue),
@@ -213,11 +218,72 @@ fun BatchSignupsScreen(onBack: () -> Unit) {
     var selectedTab by remember { mutableIntStateOf(0) } // 0 = Pending, 1 = Enrolled, 2 = Rejected
     var searchQuery by remember { mutableStateOf("") }
     val tabs = listOf("Pending", "Enrolled", "Rejected")
+    val operationsRepository: OperationsRepository = koinInject()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    var signups by remember { mutableStateOf<List<Map<String, Any?>>>(emptyList()) }
+    var message by remember { mutableStateOf<String?>("Loading…") }
+    var rejecting by remember { mutableStateOf<Map<String, Any?>?>(null) }
+
+    suspend fun load() {
+        operationsRepository.getCollectionItems("default_academy", "batch_signups")
+            .onSuccess {
+                signups = it
+                message = null
+            }
+            .onFailure { message = it.message ?: "Couldn't load signups." }
+    }
+    LaunchedEffect(Unit) { load() }
+
+    fun decide(path: String, body: Map<String, Any>) {
+        scope.launch {
+            operationsRepository.postPath(path, body)
+                .onSuccess { load() }
+                .onFailure { snackbarHostState.showSnackbar(it.message ?: "That didn't work. Please try again.") }
+        }
+    }
+
+    val visible = signups.filter {
+        it.text("status").equals(tabs[selectedTab], ignoreCase = true) &&
+            (searchQuery.isBlank() || it.text("studentName").contains(searchQuery, true) || it.text("phone").contains(searchQuery))
+    }
+
+    rejecting?.let { signup ->
+        var reason by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { rejecting = null },
+            containerColor = GlassPalette.PureWhite,
+            title = { Text("Reject ${signup.text("studentName")}?", fontWeight = FontWeight.Bold, color = GlassPalette.ObsidianBlack) },
+            text = {
+                OutlinedTextField(
+                    value = reason,
+                    onValueChange = { reason = it },
+                    label = { Text("Reason *") },
+                    shape = RoundedCornerShape(14.dp),
+                    colors = glassTextFieldColors(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = reason.isNotBlank(),
+                    onClick = {
+                        decide("/api/v1/batch-signups/${signup.text("id")}/reject", mapOf("reason" to reason.trim()))
+                        rejecting = null
+                    }
+                ) { Text("Reject", color = CrimsonError, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { rejecting = null }) { Text("Cancel", color = GlassPalette.DarkMuted) }
+            }
+        )
+    }
 
     LightGlassBackdrop {
         Scaffold(
             containerColor = Color.Transparent,
-            contentWindowInsets = WindowInsets(0, 0, 0, 0)
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
         ) { innerPadding ->
             Column(
                 modifier = Modifier
@@ -228,7 +294,7 @@ fun BatchSignupsScreen(onBack: () -> Unit) {
                 SubPageBlueHeader(
                     title = "Batch Signups",
                     showRefresh = true,
-                    onRefresh = {},
+                    onRefresh = { scope.launch { load() } },
                     onBack = onBack
                 )
 
@@ -279,20 +345,49 @@ fun BatchSignupsScreen(onBack: () -> Unit) {
                     )
                 }
 
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                    contentAlignment = Alignment.Center
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(Icons.Default.Email, null, tint = GlassPalette.MutedSlate, modifier = Modifier.size(46.dp))
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Text(
-                            text = "No ${tabs[selectedTab].lowercase()} signups.",
-                            fontWeight = FontWeight.SemiBold,
-                            color = GlassPalette.DarkMuted
-                        )
+                    if (visible.isEmpty()) {
+                        item {
+                            Text(
+                                text = message ?: "No ${tabs[selectedTab].lowercase()} signups.",
+                                fontWeight = FontWeight.SemiBold,
+                                color = GlassPalette.DarkMuted
+                            )
+                        }
+                    }
+                    items(visible) { signup ->
+                        GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp, alpha = 0.88f) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(signup.text("studentName"), fontWeight = FontWeight.Bold, color = GlassPalette.ObsidianBlack)
+                                Text(
+                                    text = listOf(signup.text("batchName"), signup.text("phone")).filter { it.isNotBlank() }.joinToString(" · "),
+                                    fontSize = 12.sp,
+                                    color = GlassPalette.DarkMuted
+                                )
+                                signup.text("rejectionReason").takeIf { it.isNotBlank() }?.let {
+                                    Text("Reason: $it", fontSize = 12.sp, color = CrimsonError)
+                                }
+                                if (signup.text("status").equals("PENDING", ignoreCase = true)) {
+                                    Row {
+                                        TextButton(onClick = { decide("/api/v1/batch-signups/${signup.text("id")}/approve", emptyMap()) }) {
+                                            Text("Approve", color = EmeraldSuccess, fontWeight = FontWeight.Bold)
+                                        }
+                                        TextButton(onClick = { rejecting = signup }) {
+                                            Text("Reject", color = CrimsonError, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -306,7 +401,8 @@ private data class FeePaymentRecord(
     val date: String,
     val mode: String,
     val amount: Int,
-    val note: String = ""
+    val note: String = "",
+    val reference: String = ""
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -319,44 +415,50 @@ fun FeePaymentsScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
-    val payments = remember {
-        mutableStateListOf(
-            FeePaymentRecord("p1", "Trivikram", "2026-12-01", "CASH", 3000),
-            FeePaymentRecord("p2", "Aqueel khan", "2026-12-01", "CASH", 3000),
-            FeePaymentRecord("p3", "Harshan", "2026-11-28", "UPI", 3500),
-            FeePaymentRecord("p4", "Shreyas", "2026-11-28", "UPI", 3000),
-            FeePaymentRecord("p5", "Gowtham kumar", "2026-11-13", "UPI", 2500),
-            FeePaymentRecord("p6", "Mohammed Tahir", "2026-11-11", "UPI", 3000),
-            FeePaymentRecord("p7", "Charan A & Dharnesh", "2026-11-11", "UPI", 5500),
-            FeePaymentRecord("p8", "Ronav . S", "2026-11-10", "UPI", 3000),
-            FeePaymentRecord("p9", "Abdul Sufian", "2026-11-07", "CASH", 2500)
-        )
+    val operationsRepository: OperationsRepository = koinInject()
+    var payments by remember { mutableStateOf<List<FeePaymentRecord>>(emptyList()) }
+    var message by remember { mutableStateOf<String?>("Loading…") }
+
+    suspend fun loadPayments() {
+        operationsRepository.getCollectionItems("default_academy", "fee_transactions")
+            .onSuccess { items ->
+                payments = items.filter { it.text("status").uppercase() in setOf("PAID", "SUCCESS", "CAPTURED", "COMPLETED") }.map {
+                    FeePaymentRecord(
+                        id = it.text("id"),
+                        studentName = it.text("studentName"),
+                        date = isoToLocalLabel(it.text("transactionDate"), "yyyy-MM-dd"),
+                        mode = it.text("paymentMethod").uppercase(),
+                        amount = it.amount("amount").toInt(),
+                        note = it.text("description").ifBlank { it.text("feeTitle") },
+                        reference = it.text("referenceNumber").ifBlank { it.text("receiptNumber") }
+                    )
+                }
+                message = if (payments.isEmpty()) "No payments recorded yet." else null
+            }
+            .onFailure { message = it.message ?: "Couldn't load payments." }
     }
+    LaunchedEffect(Unit) { loadPayments() }
 
     var searchQuery by remember { mutableStateOf("") }
     var selectedMonth by remember { mutableStateOf("All time") }
     var selectedMode by remember { mutableStateOf("All") }
 
     var showSelectStudentSheet by remember { mutableStateOf(false) }
-    var selectedStudentForPayment by remember { mutableStateOf<Pair<String, Int>?>(null) }
+    var selectedStudentForPayment by remember { mutableStateOf<PaymentStudent?>(null) }
 
-    val filtered = remember(payments.toList(), searchQuery, selectedMonth, selectedMode) {
+    val filtered = remember(payments, searchQuery, selectedMonth, selectedMode) {
         payments.filter { p ->
             val matchesSearch = searchQuery.isBlank() ||
                 p.studentName.contains(searchQuery, true) ||
-                p.note.contains(searchQuery, true)
-            val matchesMonth = when (selectedMonth) {
-                "Dec 2026" -> p.date.startsWith("2026-12")
-                "Nov 2026" -> p.date.startsWith("2026-11")
-                "Oct 2026" -> p.date.startsWith("2026-10")
-                else -> true
-            }
+                p.note.contains(searchQuery, true) ||
+                p.reference.contains(searchQuery, true)
+            val matchesMonth = selectedMonth == "All time" || isoToLocalLabel(p.date, "MMM yyyy") == selectedMonth
             val matchesMode = selectedMode == "All" || p.mode.equals(selectedMode, true)
             matchesSearch && matchesMonth && matchesMode
         }
     }
 
-    val thisMonthTotal = payments.filter { it.date.startsWith("2026-12") }.sumOf { it.amount }
+    val thisMonthTotal = payments.filter { it.date.startsWith(monthStart().toMonthKey()) }.sumOf { it.amount }
     val allTimeTotal = payments.sumOf { it.amount }
     val filteredTotal = filtered.sumOf { it.amount }
 
@@ -375,7 +477,7 @@ fun FeePaymentsScreen(
                 SubPageBlueHeader(
                     title = "Fee Payments",
                     showRefresh = true,
-                    onRefresh = {},
+                    onRefresh = { scope.launch { loadPayments() } },
                     trailingButtonLabel = "+ New",
                     onTrailingButton = { showSelectStudentSheet = true },
                     onBack = onBack
@@ -416,7 +518,7 @@ fun FeePaymentsScreen(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        listOf("All time", "Dec 2026", "Nov 2026", "Oct 2026").forEach { m ->
+                        listOf("All time", monthStart().toMonthLabel(), monthStart(-1).toMonthLabel(), monthStart(-2).toMonthLabel()).forEach { m ->
                             FilterChipPill(m, selectedMonth == m) { selectedMonth = m }
                         }
                     }
@@ -437,6 +539,9 @@ fun FeePaymentsScreen(
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    if (filtered.isEmpty()) {
+                        item { Text(message ?: "No payments match.", fontSize = 13.sp, color = GlassPalette.DarkMuted) }
+                    }
                     items(filtered, key = { it.id }) { item ->
                         val isCash = item.mode.equals("CASH", true)
                         GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp, alpha = 0.88f) {
@@ -486,66 +591,103 @@ fun FeePaymentsScreen(
             containerColor = GlassPalette.PureWhite
         ) {
             SelectStudentSheetContent(
-                students = studentListState.students.map {
-                    Triple(it.name, it.phone.ifBlank { "9845000000" }, 2500)
-                }.ifEmpty {
-                    listOf(
-                        Triple("Abdul Sufian", "9980210356", 2500),
-                        Triple("AbdulGani", "8095926434", 3000),
-                        Triple("Charan A & Dharnesh", "9620904301", 5500),
-                        Triple("Gowtham kumar", "8867926637", 2500),
-                        Triple("Harshan", "9444146119", 3500)
-                    )
-                },
+                students = studentListState.students.map { PaymentStudent(it.id, it.name, it.phone, it.monthlyFee?.toInt()) },
                 onDismiss = { showSelectStudentSheet = false },
-                onSelect = { name, monthly ->
+                onSelect = {
                     showSelectStudentSheet = false
-                    selectedStudentForPayment = name to monthly
+                    selectedStudentForPayment = it
                 }
             )
         }
     }
 
-    selectedStudentForPayment?.let { (studentName, monthlyFee) ->
+    var repeatPayment by remember { mutableStateOf<(() -> Unit)?>(null) }
+
+    fun recordPayment(student: PaymentStudent, amount: Int, mode: String, note: String, confirmDuplicate: Boolean) {
+        scope.launch {
+            operationsRepository.postPath(
+                "/api/v1/fees/students/${student.id}/payments",
+                buildMap {
+                    put("amount", amount)
+                    put("paymentMethod", mode.uppercase())
+                    if (note.isNotBlank()) put("notes", note.trim())
+                    if (confirmDuplicate) put("confirmDuplicate", true)
+                }
+            ).onSuccess {
+                loadPayments()
+                snackbarHostState.showSnackbar("Recorded ₹$amount for ${student.name}")
+            }.onFailure {
+                // POSSIBLE_DUPLICATE_PAYMENT: the server wants a confirmation first.
+                if (!confirmDuplicate && it.message.orEmpty().contains("identical payment", ignoreCase = true)) {
+                    repeatPayment = { recordPayment(student, amount, mode, note, true) }
+                } else {
+                    snackbarHostState.showSnackbar(it.message ?: "Payment not recorded")
+                }
+            }
+        }
+    }
+
+    selectedStudentForPayment?.let { student ->
+        // What is owed decides the amount, so ask the ledger rather than guess from the monthly fee.
+        var due by remember(student.id) { mutableStateOf<Int?>(null) }
+        LaunchedEffect(student.id) {
+            operationsRepository.getPath("/api/v1/fees/students/${student.id}/ledger")
+                .onSuccess { due = it.child("summary").amount("remainingDue").toInt() }
+                .onFailure {
+                    selectedStudentForPayment = null
+                    snackbarHostState.showSnackbar(it.message ?: "Couldn't load what ${student.name} owes.")
+                }
+        }
+        val owed = due ?: return@let
         ModalBottomSheet(
             onDismissRequest = { selectedStudentForPayment = null },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = GlassPalette.PureWhite
         ) {
             MarkPaidSheetContent(
-                studentName = studentName,
-                monthlyFee = monthlyFee,
+                studentName = student.name,
+                due = owed,
+                monthlyFee = student.monthlyFee,
                 onDismiss = { selectedStudentForPayment = null },
-                onRecord = { amount, mode, date, note ->
-                    payments.add(
-                        0,
-                        FeePaymentRecord(
-                            id = randomUuid(),
-                            studentName = studentName,
-                            date = date,
-                            mode = mode.uppercase(),
-                            amount = amount,
-                            note = note
-                        )
-                    )
+                onRecord = { amount, mode, note ->
                     selectedStudentForPayment = null
-                    scope.launch { snackbarHostState.showSnackbar("Recorded ₹$amount for $studentName") }
+                    recordPayment(student, amount, mode, note, false)
                 }
             )
         }
     }
+
+    repeatPayment?.let { confirmAgain ->
+        AlertDialog(
+            onDismissRequest = { repeatPayment = null },
+            containerColor = GlassPalette.PureWhite,
+            title = { Text("Record it again?", fontWeight = FontWeight.Bold, color = GlassPalette.ObsidianBlack) },
+            text = { Text("The same payment was recorded for this student a moment ago.", color = GlassPalette.DarkMuted) },
+            confirmButton = {
+                TextButton(onClick = {
+                    repeatPayment = null
+                    confirmAgain()
+                }) { Text("Record again", color = GlassPalette.ElectricBlue, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { repeatPayment = null }) { Text("Cancel", color = GlassPalette.DarkMuted) }
+            }
+        )
+    }
 }
+
+private data class PaymentStudent(val id: String, val name: String, val phone: String, val monthlyFee: Int?)
 
 @Composable
 private fun SelectStudentSheetContent(
-    students: List<Triple<String, String, Int>>,
+    students: List<PaymentStudent>,
     onDismiss: () -> Unit,
-    onSelect: (name: String, monthly: Int) -> Unit
+    onSelect: (PaymentStudent) -> Unit
 ) {
     var search by remember { mutableStateOf("") }
     val filtered = remember(students, search) {
         if (search.isBlank()) students
-        else students.filter { it.first.contains(search, true) || it.second.contains(search, true) }
+        else students.filter { it.name.contains(search, true) || it.phone.contains(search, true) }
     }
 
     Column(
@@ -581,14 +723,15 @@ private fun SelectStudentSheetContent(
             modifier = Modifier.height(380.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            items(filtered) { (name, phone, monthly) ->
+            items(filtered) { student ->
+                val name = student.name
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
                         .background(GlassPalette.CoolWhite)
                         .border(1.dp, GlassPalette.Hairline, RoundedCornerShape(14.dp))
-                        .clickable { onSelect(name, monthly) }
+                        .clickable { onSelect(student) }
                         .padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -604,15 +747,7 @@ private fun SelectStudentSheetContent(
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(name, fontWeight = FontWeight.Bold, color = GlassPalette.ObsidianBlack, fontSize = 14.sp)
-                        Text("₹$monthly/mo · $phone", fontSize = 11.sp, color = GlassPalette.DarkMuted)
-                    }
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(GlassPalette.DangerTintStrong)
-                            .padding(horizontal = 10.dp, vertical = 4.dp)
-                    ) {
-                        Text("₹$monthly due", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = CrimsonError)
+                        Text(listOfNotNull(student.monthlyFee?.let { "₹$it/mo" }, student.phone.ifBlank { null }).joinToString(" · "), fontSize = 11.sp, color = GlassPalette.DarkMuted)
                     }
                 }
             }
@@ -624,17 +759,13 @@ private fun SelectStudentSheetContent(
 @Composable
 private fun MarkPaidSheetContent(
     studentName: String,
-    monthlyFee: Int,
+    due: Int,
+    monthlyFee: Int?,
     onDismiss: () -> Unit,
-    onRecord: (amount: Int, mode: String, date: String, note: String) -> Unit
+    onRecord: (amount: Int, mode: String, note: String) -> Unit
 ) {
-    val durations = listOf(1, 2, 3, 6, 12)
-    var selectedDuration by remember { mutableIntStateOf(1) }
-    var amountText by remember { mutableStateOf("$monthlyFee") }
+    var amountText by remember { mutableStateOf("$due") }
     var selectedMode by remember { mutableStateOf("Cash") }
-    var receivedOn by remember {
-        mutableStateOf(currentTimeMillis().toFormattedDate("yyyy-MM-dd"))
-    }
     var notes by remember { mutableStateOf("") }
 
     Column(
@@ -669,35 +800,11 @@ private fun MarkPaidSheetContent(
         ) {
             Column {
                 Text("DUE", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = GlassPalette.DarkMuted)
-                Text("₹$monthlyFee", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, color = GlassPalette.ObsidianBlack)
+                Text("₹$due", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, color = GlassPalette.ObsidianBlack)
             }
             Column {
                 Text("MONTHLY", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = GlassPalette.DarkMuted)
-                Text("₹$monthlyFee", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, color = GlassPalette.ObsidianBlack)
-            }
-        }
-
-        Text("Payment Duration *", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = GlassPalette.ObsidianBlack)
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            durations.forEach { m ->
-                val selected = selectedDuration == m
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (selected) GlassPalette.ElectricBlue else GlassPalette.CoolWhite)
-                        .border(1.dp, if (selected) GlassPalette.ElectricBlue else GlassPalette.Hairline, RoundedCornerShape(12.dp))
-                        .clickable {
-                            selectedDuration = m
-                            amountText = "${monthlyFee * m}"
-                        }
-                        .padding(vertical = 10.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text("$m", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, color = if (selected) Color.White else GlassPalette.ObsidianBlack)
-                    Text(if (m == 1) "MONTH" else "MONTHS", fontSize = 8.sp, fontWeight = FontWeight.Bold, color = if (selected) Color.White.copy(alpha = 0.85f) else GlassPalette.DarkMuted)
-                    Text("₹${monthlyFee * m}", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = if (selected) Color.White else GlassPalette.ElectricBlue)
-                }
+                Text(monthlyFee?.let { "₹$it" } ?: "—", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, color = GlassPalette.ObsidianBlack)
             }
         }
 
@@ -712,7 +819,7 @@ private fun MarkPaidSheetContent(
             modifier = Modifier.fillMaxWidth()
         )
         Text(
-            text = "Auto-filled from the selected duration. Edit to record a partial payment.",
+            text = "Filled with what is due. Lower it for a partial payment; anything above the due is kept as an advance.",
             fontSize = 11.sp,
             color = GlassPalette.DarkMuted
         )
@@ -740,16 +847,6 @@ private fun MarkPaidSheetContent(
         }
 
         OutlinedTextField(
-            value = receivedOn,
-            onValueChange = { receivedOn = it },
-            label = { Text("Received On *") },
-            singleLine = true,
-            shape = RoundedCornerShape(14.dp),
-            colors = glassTextFieldColors(),
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        OutlinedTextField(
             value = notes,
             onValueChange = { notes = it },
             label = { Text("Notes (optional)") },
@@ -771,9 +868,9 @@ private fun MarkPaidSheetContent(
             ) {
                 Text("Cancel", color = GlassPalette.ObsidianBlack, fontWeight = FontWeight.Bold)
             }
-            val parsedAmount = amountText.toIntOrNull() ?: monthlyFee
+            val parsedAmount = amountText.toIntOrNull() ?: 0
             Button(
-                onClick = { onRecord(parsedAmount, selectedMode, receivedOn, notes) },
+                onClick = { onRecord(parsedAmount, selectedMode, notes) },
                 enabled = parsedAmount > 0,
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = EmeraldSuccess),

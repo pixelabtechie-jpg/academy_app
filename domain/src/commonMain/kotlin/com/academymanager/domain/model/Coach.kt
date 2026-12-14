@@ -11,5 +11,8 @@ data class Coach(
     val password: String = "",
     val title: String = "",
     val gender: String = "",
-    val sports: String = ""
+    val sports: String = "",
+    val specialization: String = "",
+    val dateOfBirth: String = "",
+    val joiningDate: String = ""
 )

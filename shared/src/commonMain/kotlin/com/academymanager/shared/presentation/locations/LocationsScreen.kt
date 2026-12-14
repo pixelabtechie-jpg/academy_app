@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -58,6 +59,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.academymanager.shared.platform.rememberPlatformLocationFetcher
+import kotlin.math.round
 import org.koin.compose.viewmodel.koinViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -646,6 +649,9 @@ private fun LocationFormSheetContent(
     var latitude by remember(initialLocation?.id) { mutableStateOf(initialLocation?.latitude ?: "") }
     var longitude by remember(initialLocation?.id) { mutableStateOf(initialLocation?.longitude ?: "") }
     var radiusText by remember(initialLocation?.id) { mutableStateOf((initialLocation?.geofenceRadiusMeters ?: 200).toString()) }
+    var isFetchingLocation by remember { mutableStateOf(false) }
+    var locationError by remember { mutableStateOf<String?>(null) }
+    val locationFetcher = rememberPlatformLocationFetcher()
 
     Column(
         modifier = Modifier
@@ -723,18 +729,48 @@ private fun LocationFormSheetContent(
                 .clip(RoundedCornerShape(14.dp))
                 .background(GlassPalette.IceBlue)
                 .border(1.dp, GlassPalette.ElectricBlue.copy(alpha = 0.25f), RoundedCornerShape(14.dp))
-                .clickable {
-                    latitude = "12.9716"
-                    longitude = "77.5946"
+                .clickable(enabled = !isFetchingLocation) {
+                    isFetchingLocation = true
+                    locationError = null
+                    locationFetcher.fetchCurrentLocation(
+                        onSuccess = { lat, lng ->
+                            latitude = (round(lat * 1_000_000.0) / 1_000_000.0).toString()
+                            longitude = (round(lng * 1_000_000.0) / 1_000_000.0).toString()
+                            isFetchingLocation = false
+                            locationError = null
+                        },
+                        onError = { message ->
+                            isFetchingLocation = false
+                            locationError = message
+                        }
+                    )
                 }
                 .padding(vertical = 12.dp),
             contentAlignment = Alignment.Center
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.LocationOn, contentDescription = null, tint = GlassPalette.ElectricBlue, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Use Current Location", fontWeight = FontWeight.Bold, color = GlassPalette.ElectricBlue)
+                if (isFetchingLocation) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = GlassPalette.ElectricBlue
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Getting Current Location...", fontWeight = FontWeight.Bold, color = GlassPalette.ElectricBlue)
+                } else {
+                    Icon(Icons.Default.LocationOn, contentDescription = null, tint = GlassPalette.ElectricBlue, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Use Current Location", fontWeight = FontWeight.Bold, color = GlassPalette.ElectricBlue)
+                }
             }
+        }
+
+        if (!locationError.isNullOrBlank()) {
+            Text(
+                text = locationError!!,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error
+            )
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

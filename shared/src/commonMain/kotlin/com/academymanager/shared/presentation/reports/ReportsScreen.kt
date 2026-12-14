@@ -27,13 +27,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
@@ -70,308 +68,89 @@ import com.academymanager.core.ui.components.GlassPalette
 import com.academymanager.domain.repository.OperationsRepository
 import com.academymanager.shared.presentation.dashboard.DashboardUiState
 import org.koin.compose.koinInject
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import com.academymanager.core.common.isoToLocalLabel
+import com.academymanager.shared.util.amount
+import com.academymanager.shared.util.child
+import com.academymanager.shared.util.count
+import com.academymanager.shared.util.monthStart
+import com.academymanager.shared.util.number
+import com.academymanager.shared.util.rows
+import com.academymanager.shared.util.text
+import com.academymanager.shared.util.toMonthKey
+import com.academymanager.shared.util.toMonthLabel
+import com.academymanager.shared.util.today
 
 private val ReportEmerald = Color(0xFF059669)
 private val ReportRed = Color(0xFFDC2626)
 private val ReportAmber = Color(0xFFD97706)
 
-private data class OverdueStudentRow(
-    val name: String,
-    val dueDate: String,
-    val amount: String
-)
+/** The ranges /api/v1/reports/analytics offers; it has no weekly one. */
+private val REPORT_PERIODS = listOf("1M" to "Month", "3M" to "3 Months", "6M" to "6 Months", "1Y" to "Year")
 
-private data class CollectedPaymentRow(
-    val studentName: String,
-    val subtitle: String,
-    val amount: String
-)
-
-private data class PendingFeeRow(
-    val studentName: String,
-    val subtitle: String,
-    val amount: String
-)
-
-private data class CenterBatchRow(
-    val name: String,
-    val subtitle: String,
-    val schedule: String,
-    val collected: String,
-    val due: String
-)
-
-private data class CenterReportData(
-    val id: String,
-    val name: String,
-    val sport: String,
-    val batchCount: Int,
-    val studentCount: Int,
-    val coachCount: Int,
-    val activeStudents: Int,
-    val inactiveStudents: Int,
-    val newStudentsPeriod: Int,
-    val feeRatePercent: Int,
-    val collected: String,
-    val pending: String,
-    val expected: String,
-    val previousMonth: String,
-    val attendancePercent: Int,
-    val collectedPayments: List<CollectedPaymentRow>,
-    val pendingFees: List<PendingFeeRow>,
-    val batches: List<CenterBatchRow>
-)
-
-private data class CoachReportData(
-    val name: String,
-    val subtitle: String,
-    val rateLabel: String,
-    val collected: String,
-    val pending: String,
-    val isPendingZero: Boolean
-)
-
-private data class BatchAttendanceRow(
-    val name: String,
-    val centerLabel: String,
-    val percent: Int
-)
+/** "₹950", "₹19.0K", "₹1.2L". */
+private fun shortRupees(value: Double): String {
+    fun oneDecimal(v: Double): String = (kotlin.math.round(v * 10) / 10).toString()
+    val size = kotlin.math.abs(value)
+    return when {
+        size >= 100_000 -> "₹${oneDecimal(value / 100_000)}L"
+        size >= 1_000 -> "₹${oneDecimal(value / 1_000)}K"
+        else -> "₹${value.toInt()}"
+    }
+}
 
 @Composable
 fun ReportsTabContent(
     uiState: DashboardUiState,
     onExportClick: (String) -> Unit
 ) {
-    var selectedCenter by remember { mutableStateOf<CenterReportData?>(null) }
     val operationsRepository: OperationsRepository = koinInject()
-    var liveAttendancePercent by remember { mutableStateOf<Int?>(null) }
-    var liveCollectedTotal by remember { mutableStateOf<Double?>(null) }
-    var livePendingTotal by remember { mutableStateOf<Double?>(null) }
+    var selectedCenter by remember { mutableStateOf<Map<*, *>?>(null) }
+    var selectedPeriod by remember { mutableStateOf("1M") }
+    var report by remember { mutableStateOf<Map<String, Any?>?>(null) }
+    var message by remember { mutableStateOf<String?>("Loading…") }
+    var overdueFees by remember { mutableStateOf<List<Map<String, Any?>>?>(null) }
+    var studentTotals by remember { mutableStateOf<Map<String, Any?>?>(null) }
 
-    androidx.compose.runtime.LaunchedEffect(Unit) {
-        operationsRepository.getPath("/api/v1/attendance/reports").onSuccess { res ->
-            (res["attendancePercentage"] as? Number)?.toDouble()?.toInt()?.let { liveAttendancePercent = it }
-        }
-        operationsRepository.getPath("/api/v1/fees/kpis").onSuccess { res ->
-            (res["collectedThisMonth"] as? Number)?.toDouble()?.let { liveCollectedTotal = it }
-            (res["totalOutstanding"] as? Number)?.toDouble()?.let { livePendingTotal = it }
-        }
+    LaunchedEffect(selectedPeriod) {
+        report = null
+        message = "Loading…"
+        operationsRepository.getPath("/api/v1/reports/analytics?period=$selectedPeriod")
+            .onSuccess {
+                report = it
+                message = null
+            }
+            .onFailure { message = it.message ?: "Couldn't load reports." }
+    }
+    LaunchedEffect(Unit) {
+        val today = today().toString()
+        overdueFees = operationsRepository.getCollectionItems("default_academy", "fees").getOrNull()
+            ?.filter { it.text("status") !in setOf("PAID", "PAUSED") && it.text("dueDate").isNotBlank() && it.text("dueDate") < today }
+            ?.sortedBy { it.text("dueDate") }
+        studentTotals = operationsRepository.getPath("/api/v1/students/kpis").getOrNull()
     }
 
-    val centers = remember {
-        listOf(
-            CenterReportData(
-                id = "c1",
-                name = "S18 SPORTS ARENA",
-                sport = "Cricket",
-                batchCount = 1,
-                studentCount = 11,
-                coachCount = 1,
-                activeStudents = 11,
-                inactiveStudents = 1,
-                newStudentsPeriod = 0,
-                feeRatePercent = 29,
-                collected = "₹9,000",
-                pending = "₹19,500",
-                expected = "₹31,500",
-                previousMonth = "₹31,000",
-                attendancePercent = 48,
-                collectedPayments = listOf(
-                    CollectedPaymentRow("MD Abbas KHAn", "S18 Sports Weekdays · 06 Dec 2026 · upi", "₹3,000"),
-                    CollectedPaymentRow("Trivikram", "S18 Sports Weekdays · 01 Dec 2026 · cash", "₹3,000"),
-                    CollectedPaymentRow("Aqueel khan", "S18 Sports Weekdays · 01 Dec 2026 · cash", "₹3,000")
-                ),
-                pendingFees = listOf(
-                    PendingFeeRow("Nishant km", "S18 Sports Weekdays · Due since 01 Dec 2026 · 6d overdue", "₹3,000"),
-                    PendingFeeRow("Mohammed Bilal", "S18 Sports Weekdays · Due since 01 Dec 2026 · 6d overdue", "₹3,000"),
-                    PendingFeeRow("Mohammed Hussain", "S18 Sports Weekdays · Due since 01 Dec 2026 · 6d overdue", "₹3,000"),
-                    PendingFeeRow("Shreyas", "S18 Sports Weekdays · Due since 01 Dec 2026 · 6d overdue", "₹3,000"),
-                    PendingFeeRow("Mohammed afnan", "S18 Sports Weekdays · Due since 01 Dec 2026 · 6d overdue", "₹2,500"),
-                    PendingFeeRow("Abdul Sufian", "S18 Sports Weekdays · Due since 01 Dec 2026 · 6d overdue", "₹2,500"),
-                    PendingFeeRow("Mohammed Uzair", "S18 Sports Weekdays · Due since 01 Dec 2026 · 6d overdue", "₹2,500")
-                ),
-                batches = listOf(
-                    CenterBatchRow(
-                        name = "S18 Sports Weekdays",
-                        subtitle = "Cricket · Lokesh · 11 students",
-                        schedule = "Tue/Fri/Wed · 7:00PM–8:00PM",
-                        collected = "₹9,000",
-                        due = "₹19,500 due"
-                    )
-                )
-            ),
-            CenterReportData(
-                id = "c2",
-                name = "Harmons Blues Multi Sport",
-                sport = "Football",
-                batchCount = 1,
-                studentCount = 4,
-                coachCount = 1,
-                activeStudents = 4,
-                inactiveStudents = 0,
-                newStudentsPeriod = 1,
-                feeRatePercent = 67,
-                collected = "₹7,000",
-                pending = "₹3,500",
-                expected = "₹10,500",
-                previousMonth = "₹9,000",
-                attendancePercent = 67,
-                collectedPayments = listOf(
-                    CollectedPaymentRow("Aarav Sharma", "Harmons · 03 Dec 2026 · upi", "₹3,500"),
-                    CollectedPaymentRow("Kabir Verma", "Harmons · 02 Dec 2026 · cash", "₹3,500")
-                ),
-                pendingFees = listOf(
-                    PendingFeeRow("Rohan Mehta", "Harmons · Due since 01 Dec 2026 · 6d overdue", "₹3,500")
-                ),
-                batches = listOf(
-                    CenterBatchRow(
-                        name = "Harmons",
-                        subtitle = "Football · Vithal R · 4 students",
-                        schedule = "Mon/Wed/Fri · 5:00PM–6:30PM",
-                        collected = "₹7,000",
-                        due = "₹3,500 due"
-                    )
-                )
-            ),
-            CenterReportData(
-                id = "c3",
-                name = "LR Bande Concept",
-                sport = "Cricket",
-                batchCount = 1,
-                studentCount = 6,
-                coachCount = 1,
-                activeStudents = 6,
-                inactiveStudents = 0,
-                newStudentsPeriod = 0,
-                feeRatePercent = 13,
-                collected = "₹3,000",
-                pending = "₹15,000",
-                expected = "₹18,000",
-                previousMonth = "₹18,000",
-                attendancePercent = 44,
-                collectedPayments = listOf(
-                    CollectedPaymentRow("Zaid Khan", "LR Bande Concept · 04 Dec 2026 · upi", "₹3,000")
-                ),
-                pendingFees = listOf(
-                    PendingFeeRow("Mohammed Tahir", "LR Bande Concept · Due since 01 Dec 2026 · 6d overdue", "₹3,000"),
-                    PendingFeeRow("Dhanas A S Dhanush", "LR Bande Concept · Due since 01 Dec 2026 · 6d overdue", "₹3,000")
-                ),
-                batches = listOf(
-                    CenterBatchRow(
-                        name = "LR Bande Concept",
-                        subtitle = "Cricket · Jyothi · 6 students",
-                        schedule = "Tue/Thu/Sat · 4:30PM–6:00PM",
-                        collected = "₹3,000",
-                        due = "₹15,000 due"
-                    )
-                )
-            ),
-            CenterReportData(
-                id = "c4",
-                name = "Siddu Sports Arena Avenue",
-                sport = "Cricket",
-                batchCount = 1,
-                studentCount = 3,
-                coachCount = 1,
-                activeStudents = 3,
-                inactiveStudents = 0,
-                newStudentsPeriod = 0,
-                feeRatePercent = 0,
-                collected = "₹0",
-                pending = "₹3,500",
-                expected = "₹8,500",
-                previousMonth = "₹6,000",
-                attendancePercent = 50,
-                collectedPayments = emptyList(),
-                pendingFees = listOf(
-                    PendingFeeRow("Vikram Rao", "Siddu Sports Arena · Due since 01 Dec 2026 · 6d overdue", "₹3,500")
-                ),
-                batches = listOf(
-                    CenterBatchRow(
-                        name = "Siddu Sports Arena",
-                        subtitle = "Cricket · Arvind S · 3 students",
-                        schedule = "Sat/Sun · 7:00AM–9:00AM",
-                        collected = "₹0",
-                        due = "₹3,500 due"
-                    )
-                )
-            )
-        )
-    }
-
-    val center = selectedCenter
-    if (center != null) {
+    selectedCenter?.let { center ->
         CenterPerformanceScreen(
-            center = center,
+            centerId = center.text("centerId"),
+            centerName = center.text("center"),
             onBack = { selectedCenter = null },
-            onShareClick = { onExportClick("Center Report (${center.name})") }
+            onShareClick = { onExportClick("Center Report (${center.text("center")})") }
         )
         return
     }
 
-    var selectedPeriod by remember { mutableStateOf("Month") }
     var selectedSport by remember { mutableStateOf("All") }
     var selectedLocation by remember { mutableStateOf("All") }
-    var selectedBatch by remember { mutableStateOf("All") }
 
-    val overdueStudents = remember {
-        listOf(
-            OverdueStudentRow("Nishant km", "Due · 2026-12-01", "₹3.0K"),
-            OverdueStudentRow("Mohammed Bilal", "Due · 2026-12-01", "₹3.0K"),
-            OverdueStudentRow("Mohammed Hussain", "Due · 2026-12-01", "₹3.0K"),
-            OverdueStudentRow("Mohammed Tahir", "Due · 2026-12-01", "₹3.0K"),
-            OverdueStudentRow("Dhanas A S Dhanush", "Due · 2026-12-01", "₹3.0K")
-        )
-    }
-
-    val coaches = remember {
-        listOf(
-            CoachReportData("Blues Cricket Fraud", "0 batches · 0 students", "—", "₹0", "₹0", true),
-            CoachReportData("Lokesh", "1 batch · 11 students", "50%", "₹0", "₹23.5K", false),
-            CoachReportData("Jyothi", "1 batch · 6 students", "50%", "₹0", "₹2.5K", false),
-            CoachReportData("Arvind S", "0 batches · 0 students", "—", "₹0", "₹0", true),
-            CoachReportData("Vithal R", "1 batch · 4 students", "67%", "₹0", "₹4.5K", false),
-            CoachReportData("Sumithra", "0 batches · 0 students", "—", "₹0", "₹0", true)
-        )
-    }
-
-    val batchAttendance = remember {
-        listOf(
-            BatchAttendanceRow("S18 Sports Weekdays", "S18 SPORTS ARENA · 11 students", 48),
-            BatchAttendanceRow("LR Bande Concept", "LR Bande Concept · 6 students", 44),
-            BatchAttendanceRow("Siddu Sports Arena", "Siddu Sports Arena Avenue · 3 students", 50),
-            BatchAttendanceRow("Harmons", "Harmons Blues Multi Sport · 4 students", 67)
-        )
-    }
-
-    val filteredCenters = remember(centers, selectedSport, selectedLocation) {
-        centers.filter {
-            (selectedSport == "All" || it.sport.equals(selectedSport, ignoreCase = true)) &&
-                (selectedLocation == "All" || it.name == selectedLocation)
-        }
-    }
-
-    val filteredAttendance = remember(batchAttendance, selectedBatch) {
-        batchAttendance.filter { selectedBatch == "All" || it.name == selectedBatch }
-    }
-
-    val periodDateLabel = when (selectedPeriod) {
-        "Week" -> "01 Dec - 07 Dec 2026"
-        "Year" -> "01 Jan - 31 Dec 2026"
-        else -> "01 Dec - 31 Dec 2026"
-    }
-
-    val collectionRate = remember(uiState.totalRevenue, uiState.pendingDuesAmount, selectedPeriod) {
-        if (uiState.totalRevenue > 0.0) {
-            val total = (uiState.totalRevenue + uiState.pendingDuesAmount).coerceAtLeast(1.0)
-            ((uiState.totalRevenue / total) * 100).toInt().coerceIn(0, 100)
-        } else {
-            when (selectedPeriod) {
-                "Week" -> 34
-                "Year" -> 62
-                else -> 28
-            }
-        }
+    val centers = report.rows("centerPerformance")
+    val batches = report.rows("revenueByBatch")
+    val filteredCenters = centers.filter { selectedLocation == "All" || it.text("center") == selectedLocation }
+    val filteredCoaches = report.rows("coachPerformance").filter { selectedLocation == "All" || it.text("center") == selectedLocation }
+    val filteredBatches = batches.filter {
+        (selectedSport == "All" || it.text("sport") == selectedSport) &&
+            (selectedLocation == "All" || it.text("center") == selectedLocation)
     }
 
     LazyColumn(
@@ -379,7 +158,6 @@ fun ReportsTabContent(
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // 1. Header + Period Tabs + Export + Filters
         item {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column {
@@ -390,13 +168,13 @@ fun ReportsTabContent(
                         color = GlassPalette.ObsidianBlack
                     )
                     Text(
-                        text = periodDateLabel,
+                        text = message ?: report.text("periodLabel"),
                         style = MaterialTheme.typography.bodySmall,
                         color = GlassPalette.DarkMuted
                     )
                 }
 
-                // Period Segmented Glass Pill Switcher (Week | Month | Year)
+                // Period Segmented Glass Pill Switcher 
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -406,7 +184,7 @@ fun ReportsTabContent(
                         .padding(4.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    listOf("Week", "Month", "Year").forEach { period ->
+                    REPORT_PERIODS.forEach { (period, label) ->
                         val selected = selectedPeriod == period
                         val bg by animateColorAsState(
                             targetValue = if (selected) GlassPalette.ElectricBlue else Color.Transparent,
@@ -428,7 +206,7 @@ fun ReportsTabContent(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = period,
+                                text = label,
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                 color = fg
@@ -469,60 +247,36 @@ fun ReportsTabContent(
                     }
                 }
 
-                // Filter Pills Row
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(32.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(GlassPalette.PureWhite.copy(alpha = 0.85f))
-                            .border(1.dp, GlassPalette.Hairline, RoundedCornerShape(10.dp)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Menu,
-                            contentDescription = "Filters",
-                            tint = GlassPalette.ElectricBlue,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                    FilterDropdownChip(
-                        label = if (selectedSport == "All") "All Sports" else selectedSport,
-                        options = listOf("All", "Cricket", "Football"),
-                        onSelect = { selectedSport = it }
-                    )
                     FilterDropdownChip(
                         label = if (selectedLocation == "All") "All Centers" else selectedLocation,
-                        options = listOf("All") + centers.map { it.name },
+                        options = listOf("All") + centers.map { it.text("center") }.distinct(),
                         onSelect = { selectedLocation = it }
                     )
                     FilterDropdownChip(
-                        label = if (selectedBatch == "All") "All Batches" else selectedBatch,
-                        options = listOf("All") + batchAttendance.map { it.name },
-                        onSelect = { selectedBatch = it }
+                        label = if (selectedSport == "All") "All Sports" else selectedSport,
+                        options = listOf("All") + batches.map { it.text("sport") }.distinct(),
+                        onSelect = { selectedSport = it }
                     )
                 }
             }
         }
 
-        // 2. REVENUE OVERVIEW
-        item {
-            ReportSectionTitle(icon = Icons.Default.Info, title = "REVENUE OVERVIEW", tint = GlassPalette.ElectricBlue)
-            Spacer(modifier = Modifier.height(6.dp))
-            GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 22.dp, alpha = 0.90f) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(18.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
+        if (report != null) {
+            item {
+                // Payments received in the period, against those plus everything still pending.
+                val collected = filteredCenters.sumOf { it.amount("collected") }
+                val pending = filteredCenters.sumOf { it.amount("pending") }
+                val collectionRate = if (collected + pending > 0) (collected * 100 / (collected + pending)).toInt() else 0
+                ReportSectionTitle(icon = Icons.Default.Info, title = "REVENUE OVERVIEW", tint = GlassPalette.ElectricBlue)
+                Spacer(modifier = Modifier.height(6.dp))
+                ReportCard {
+                    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Box(
                         modifier = Modifier.size(148.dp),
                         contentAlignment = Alignment.Center
@@ -561,132 +315,60 @@ fun ReportsTabContent(
                         }
                     }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceEvenly
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("₹19.0K", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, color = ReportEmerald)
-                            Text("Collected", fontSize = 11.sp, color = GlassPalette.DarkMuted)
-                        }
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("₹68.5K", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, color = GlassPalette.ObsidianBlack)
-                            Text("Expected", fontSize = 11.sp, color = GlassPalette.DarkMuted)
-                        }
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        CenterMetricCol("Collected", shortRupees(collected), ReportEmerald)
+                        CenterMetricCol("Expected", shortRupees(collected + pending), GlassPalette.ObsidianBlack)
+                        CenterMetricCol("Attendance", "${report.amount("attendanceRatePercent").toInt()}%", GlassPalette.ElectricBlue)
                     }
                 }
             }
         }
 
-        // 3. PENDING REVENUE
         item {
-            ReportSectionTitle(icon = Icons.Default.Warning, title = "PENDING REVENUE", tint = ReportRed)
+            val overdue = overdueFees
+            ReportSectionTitle(icon = Icons.Default.Warning, title = "OVERDUE FEES", tint = ReportRed)
             Spacer(modifier = Modifier.height(6.dp))
-            GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 22.dp, alpha = 0.90f) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(GlassPalette.DangerTint)
-                                .padding(12.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("₹41.5K", fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, color = ReportRed)
-                                Text("Pending Revenue", fontSize = 11.sp, color = GlassPalette.DarkMuted)
-                            }
-                        }
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(GlassPalette.WarningTint)
-                                .padding(12.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("15", fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, color = ReportAmber)
-                                Text("Overdue", fontSize = 11.sp, color = GlassPalette.DarkMuted)
-                            }
-                        }
-                    }
-
-                    Text(
-                        text = "Top overdue students",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = GlassPalette.DarkMuted
-                    )
-
-                    overdueStudents.forEachIndexed { index, item ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .clip(CircleShape)
-                                    .background(ReportRed),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = item.name.first().uppercaseChar().toString(),
-                                    color = Color.White,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 13.sp
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = item.name,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = GlassPalette.ObsidianBlack
-                                )
-                                Text(
-                                    text = item.dueDate,
-                                    fontSize = 11.sp,
-                                    color = GlassPalette.DarkMuted
-                                )
-                            }
-                            Text(
-                                text = item.amount,
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.Bold,
-                                color = ReportRed
-                            )
-                        }
-                        if (index < overdueStudents.lastIndex) {
+            ReportCard {
+                when {
+                    overdue == null -> ReportNote("Overdue fees couldn't be loaded.")
+                    overdue.isEmpty() -> ReportNote("No overdue fees.")
+                    else -> {
+                        Text(
+                            text = "${overdue.size} overdue · ${shortRupees(overdue.sumOf { it.amount("amount") })}",
+                            fontWeight = FontWeight.ExtraBold,
+                            color = ReportRed
+                        )
+                        overdue.take(5).forEach { fee ->
                             HorizontalDivider(color = GlassPalette.Hairline)
+                            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = fee.text("studentName"),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = GlassPalette.ObsidianBlack
+                                    )
+                                    Text("Due ${isoToLocalLabel(fee.text("dueDate"))}", fontSize = 11.sp, color = GlassPalette.DarkMuted)
+                                }
+                                Text(shortRupees(fee.amount("amount")), fontWeight = FontWeight.Bold, color = ReportRed)
+                            }
                         }
                     }
                 }
             }
         }
 
-        // 4. PROFIT & LOSS
-        item {
-            ReportSectionTitle(icon = Icons.Default.Star, title = "PROFIT & LOSS", tint = ReportEmerald)
-            Spacer(modifier = Modifier.height(6.dp))
-            GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 22.dp, alpha = 0.90f) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
+        if (report != null) {
+            item {
+                val result = report.child("thisMonthPerformance")
+                val income = result.amount("income")
+                val expense = result.amount("expense")
+                val profit = result.amount("profit")
+                val largest = maxOf(income, expense, 1.0)
+                ReportSectionTitle(icon = Icons.Default.Star, title = "PROFIT & LOSS", tint = ReportEmerald)
+                Spacer(modifier = Modifier.height(6.dp))
+                ReportCard {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -694,327 +376,84 @@ fun ReportsTabContent(
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.Bottom
                     ) {
-                        ProfitBarColumn(label = "Fee Income", value = "₹19.0K", heightFraction = 0.88f, color = ReportEmerald)
-                        ProfitBarColumn(label = "Other Income", value = "₹0", heightFraction = 0.08f, color = GlassPalette.ElectricBlue)
-                        ProfitBarColumn(label = "Expenses", value = "₹0", heightFraction = 0.08f, color = ReportRed)
+                        ProfitBarColumn("Income", shortRupees(income), (income / largest).toFloat(), ReportEmerald)
+                        ProfitBarColumn("Expenses", shortRupees(expense), (expense / largest).toFloat(), ReportRed)
                     }
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(GlassPalette.SuccessTint)
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Net profit", fontWeight = FontWeight.Bold, color = GlassPalette.ObsidianBlack)
                         Text(
-                            text = "Net Profit",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = ReportEmerald
-                        )
-                        Text(
-                            text = "₹19.0K",
-                            style = MaterialTheme.typography.titleMedium,
+                            text = shortRupees(profit),
                             fontWeight = FontWeight.ExtraBold,
-                            color = ReportEmerald
+                            color = if (profit < 0) ReportRed else ReportEmerald
+                        )
+                    }
+                }
+            }
+
+            item {
+                ReportSectionTitle(icon = Icons.Default.LocationOn, title = "CENTER PERFORMANCE · tap for details", tint = GlassPalette.ElectricBlue)
+            }
+            if (filteredCenters.isEmpty()) item { ReportCard { ReportNote("No centers to show.") } }
+            items(filteredCenters.size) { index ->
+                val center = filteredCenters[index]
+                ReportCard(modifier = Modifier.clickable { selectedCenter = center }) {
+                    ReportItemHeading(
+                        title = center.text("center"),
+                        subtitle = "${center.count("batches")} batches · ${center.count("students")} students",
+                        value = "${center.count("collectionPercent")}% fees",
+                        good = center.count("collectionPercent") >= 50
+                    )
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        CenterMetricCol("Collected", shortRupees(center.amount("collected")), ReportEmerald)
+                        CenterMetricCol("Pending", shortRupees(center.amount("pending")), ReportRed)
+                        CenterMetricCol("Attendance", "${center.count("attendancePercent")}%", GlassPalette.ElectricBlue)
+                    }
+                }
+            }
+
+            item {
+                ReportSectionTitle(icon = Icons.Default.Person, title = "COACH PERFORMANCE", tint = GlassPalette.ElectricBlue)
+                Spacer(modifier = Modifier.height(6.dp))
+                ReportCard {
+                    if (filteredCoaches.isEmpty()) ReportNote("No coaches to show.")
+                    filteredCoaches.forEach { coach ->
+                        ReportItemHeading(
+                            title = coach.text("name"),
+                            subtitle = "${coach.count("batches")} batches · ${coach.text("center")}",
+                            value = if (coach.count("records") == 0) "—" else "${coach.count("attendancePercent")}% attendance",
+                            good = coach.count("attendancePercent") >= 60
+                        )
+                    }
+                }
+            }
+
+            item {
+                ReportSectionTitle(icon = Icons.Default.DateRange, title = "BATCHES", tint = GlassPalette.ElectricBlue)
+                Spacer(modifier = Modifier.height(6.dp))
+                ReportCard {
+                    if (filteredBatches.isEmpty()) ReportNote("No batches to show.")
+                    filteredBatches.forEach { batch ->
+                        ReportItemHeading(
+                            title = batch.text("batch"),
+                            subtitle = "${batch.text("center")} · ${batch.count("students")} students · ${shortRupees(batch.amount("revenue"))}",
+                            value = "${batch.count("attendancePercent")}% attendance",
+                            good = batch.count("attendancePercent") >= 60
                         )
                     }
                 }
             }
         }
 
-        // 5. CENTER PERFORMANCE (Tap any center card to open CenterPerformanceScreen)
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                ReportSectionTitle(icon = Icons.Default.LocationOn, title = "CENTER PERFORMANCE", tint = GlassPalette.ElectricBlue)
-                Text(
-                    text = "Tap center for details",
-                    fontSize = 11.sp,
-                    color = GlassPalette.ElectricBlue,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-        }
-
-        items(filteredCenters.size, key = { filteredCenters[it].id }) { idx ->
-            val item = filteredCenters[idx]
-            GlassCard(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { selectedCenter = item },
-                cornerRadius = 20.dp,
-                alpha = 0.90f
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(GlassPalette.IceBlue),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.LocationOn,
-                                contentDescription = null,
-                                tint = GlassPalette.ElectricBlue,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = item.name,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = GlassPalette.ObsidianBlack,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = "${item.batchCount} batch · ${item.studentCount} students",
-                                fontSize = 11.sp,
-                                color = GlassPalette.DarkMuted
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(
-                                    if (item.feeRatePercent >= 50) GlassPalette.SuccessTint
-                                    else GlassPalette.DangerTint
-                                )
-                                .padding(horizontal = 8.dp, vertical = 4.dp)
-                        ) {
-                            Text(
-                                text = "${item.feeRatePercent}% Fee",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (item.feeRatePercent >= 50) ReportEmerald else ReportRed
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                            contentDescription = "Open center performance",
-                            tint = GlassPalette.MutedSlate,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-
-                    HorizontalDivider(color = GlassPalette.Hairline)
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        CenterMetricCol("Collected", item.collected, ReportEmerald)
-                        CenterMetricCol("Pending", item.pending, ReportRed)
-                        CenterMetricCol("Attendance", "${item.attendancePercent}%", GlassPalette.ElectricBlue)
-                    }
-                }
-            }
-        }
-
-        // 6. COACH PERFORMANCE
-        item {
-            ReportSectionTitle(icon = Icons.Default.Person, title = "COACH PERFORMANCE", tint = GlassPalette.ElectricBlue)
-        }
-
-        items(coaches.size, key = { coaches[it].name }) { idx ->
-            val coach = coaches[idx]
-            GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp, alpha = 0.90f) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(GlassPalette.ElectricBlue),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = coach.name.first().uppercaseChar().toString(),
-                                color = Color.White,
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = 15.sp
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = coach.name,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = GlassPalette.ObsidianBlack
-                            )
-                            Text(
-                                text = coach.subtitle,
-                                fontSize = 11.sp,
-                                color = GlassPalette.DarkMuted
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(GlassPalette.WarningTint)
-                                .padding(horizontal = 8.dp, vertical = 4.dp)
-                        ) {
-                            Text(
-                                text = coach.rateLabel,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = ReportAmber
-                            )
-                        }
-                    }
-
-                    HorizontalDivider(color = GlassPalette.Hairline)
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceEvenly
-                    ) {
-                        CenterMetricCol("Collected", coach.collected, ReportEmerald)
-                        CenterMetricCol("Pending", coach.pending, if (coach.isPendingZero) GlassPalette.DarkMuted else ReportRed)
-                    }
-                }
-            }
-        }
-
-        // 7. BATCH ATTENDANCE
-        item {
-            ReportSectionTitle(icon = Icons.Default.DateRange, title = "BATCH ATTENDANCE", tint = GlassPalette.ElectricBlue)
-            Spacer(modifier = Modifier.height(6.dp))
-            GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 22.dp, alpha = 0.90f) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    filteredAttendance.forEach { batch ->
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = batch.name,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = GlassPalette.ObsidianBlack
-                                    )
-                                    Text(
-                                        text = batch.centerLabel,
-                                        fontSize = 11.sp,
-                                        color = GlassPalette.DarkMuted
-                                    )
-                                }
-                                Text(
-                                    text = "${batch.percent}%",
-                                    fontWeight = FontWeight.ExtraBold,
-                                    fontSize = 13.sp,
-                                    color = if (batch.percent >= 60) ReportEmerald else if (batch.percent >= 48) ReportAmber else ReportRed
-                                )
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(7.dp)
-                                    .clip(RoundedCornerShape(50))
-                                    .background(GlassPalette.Hairline)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth(batch.percent / 100f)
-                                        .fillMaxHeight()
-                                        .clip(RoundedCornerShape(50))
-                                        .background(
-                                            if (batch.percent >= 60) ReportEmerald
-                                            else if (batch.percent >= 48) ReportAmber
-                                            else ReportRed
-                                        )
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // 8. STUDENT SUMMARY
         item {
             ReportSectionTitle(icon = Icons.Default.AccountCircle, title = "STUDENT SUMMARY", tint = GlassPalette.ElectricBlue)
             Spacer(modifier = Modifier.height(6.dp))
-            val totalStudents = uiState.stats.totalStudents.takeIf { it > 0 } ?: 21
-            GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 22.dp, alpha = 0.90f) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(18.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(20.dp)
-                ) {
-                    Box(
-                        modifier = Modifier.size(96.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Canvas(modifier = Modifier.fillMaxSize()) {
-                            val stroke = 12.dp.toPx()
-                            drawArc(
-                                color = Color(0xFF0EA5E9),
-                                startAngle = -90f,
-                                sweepAngle = 335f,
-                                useCenter = false,
-                                style = Stroke(width = stroke, cap = StrokeCap.Round)
-                            )
-                            drawArc(
-                                color = ReportEmerald,
-                                startAngle = 245f,
-                                sweepAngle = 25f,
-                                useCenter = false,
-                                style = Stroke(width = stroke, cap = StrokeCap.Round)
-                            )
-                        }
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("$totalStudents", fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, color = GlassPalette.ObsidianBlack)
-                            Text("Total", fontSize = 10.sp, color = GlassPalette.DarkMuted)
-                        }
-                    }
-
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        StudentSummaryLegendRow("Active Students", "$totalStudents", GlassPalette.ElectricBlue)
-                        StudentSummaryLegendRow("New This Period", "1", ReportEmerald)
-                        StudentSummaryLegendRow("Dropouts", "0", ReportRed)
-                    }
+            ReportCard {
+                StudentSummaryLegendRow("Total students", "${report?.count("totalStudents") ?: uiState.stats.totalStudents}", GlassPalette.ElectricBlue)
+                studentTotals?.let { totals ->
+                    StudentSummaryLegendRow("Active", "${totals.count("active")}", ReportEmerald)
+                    StudentSummaryLegendRow("Inactive", "${totals.count("inactive")}", ReportAmber)
+                    StudentSummaryLegendRow("Dropouts", "${totals.count("dropout")}", ReportRed)
+                    StudentSummaryLegendRow("New this month", "${totals.count("newThisMonth")}", GlassPalette.ElectricBlue)
                 }
             }
         }
@@ -1022,27 +461,67 @@ fun ReportsTabContent(
 }
 
 @Composable
+private fun ReportCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    GlassCard(modifier = modifier.fillMaxWidth(), cornerRadius = 20.dp, alpha = 0.90f) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) { content() }
+    }
+}
+
+@Composable
+private fun ReportNote(text: String) {
+    Text(text, style = MaterialTheme.typography.bodySmall, color = GlassPalette.DarkMuted)
+}
+
+@Composable
+private fun ReportItemHeading(title: String, subtitle: String, value: String, good: Boolean) {
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Bold,
+                color = GlassPalette.ObsidianBlack,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(subtitle, fontSize = 11.sp, color = GlassPalette.DarkMuted)
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(value, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (good) ReportEmerald else ReportAmber)
+    }
+}
+
+/** One center for one month, from /api/v1/reports/centers/{id}. */
+@Composable
 private fun CenterPerformanceScreen(
-    center: CenterReportData,
+    centerId: String,
+    centerName: String,
     onBack: () -> Unit,
     onShareClick: () -> Unit
 ) {
-    var selectedRange by remember { mutableStateOf("Month") }
-    var selectedTab by remember { mutableStateOf("Overview") }
-    val ranges = remember { listOf("Today", "Week", "Month", "Last Month", "Quarter") }
-    val tabs = remember { listOf("Overview", "Revenue", "Batches", "Students") }
+    val operationsRepository: OperationsRepository = koinInject()
+    var monthOffset by remember { mutableIntStateOf(0) }
+    var center by remember { mutableStateOf<Map<String, Any?>?>(null) }
+    var message by remember { mutableStateOf<String?>("Loading…") }
 
-    val periodSubtitle = when (selectedRange) {
-        "Today" -> "Today · December 2026"
-        "Week" -> "This week · December 2026"
-        "Last Month" -> "Last month · November 2026"
-        "Quarter" -> "This quarter · Q4 2026"
-        else -> "This month · December 2026"
+    LaunchedEffect(centerId, monthOffset) {
+        center = null
+        message = "Loading…"
+        operationsRepository.getPath("/api/v1/reports/centers/$centerId?period=${monthStart(monthOffset).toMonthKey()}")
+            .onSuccess {
+                center = it
+                message = null
+            }
+            .onFailure { message = it.message ?: "Couldn't load this center." }
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        // Hero Header matching app's DeepBlue -> ElectricBlue theme
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(
@@ -1050,403 +529,114 @@ private fun CenterPerformanceScreen(
                         colors = listOf(Color(0xFF0F2952), GlassPalette.DeepBlue, GlassPalette.ElectricBlue)
                     )
                 )
-                .padding(top = 10.dp, bottom = 14.dp)
+                .padding(vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
-                            tint = Color.White
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "CENTER PERFORMANCE",
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White.copy(alpha = 0.78f),
-                            letterSpacing = 0.8.sp
-                        )
-                        Text(
-                            text = center.name,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = Color.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = periodSubtitle,
-                            fontSize = 11.sp,
-                            color = Color.White.copy(alpha = 0.85f)
-                        )
-                    }
-                    IconButton(onClick = onShareClick) {
-                        Icon(
-                            imageVector = Icons.Default.Share,
-                            contentDescription = "Share",
-                            tint = Color.White
-                        )
-                    }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White)
                 }
-
-                // Period Pills
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    ranges.forEach { range ->
-                        val selected = selectedRange == range
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(if (selected) Color.White else Color.White.copy(alpha = 0.16f))
-                                .clickable { selectedRange = range }
-                                .padding(horizontal = 14.dp, vertical = 7.dp)
-                        ) {
-                            Text(
-                                text = range,
-                                fontSize = 12.sp,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (selected) GlassPalette.ElectricBlue else Color.White
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // Sub-Tabs Bar (Overview | Revenue | Batches | Students)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(GlassPalette.PureWhite)
-                .padding(horizontal = 8.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly
-        ) {
-            tabs.forEach { tab ->
-                val selected = selectedTab == tab
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable { selectedTab = tab }
-                        .padding(top = 12.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = tab,
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        color = if (selected) GlassPalette.ElectricBlue else GlassPalette.DarkMuted
+                        text = centerName,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Box(
+                    Text(monthStart(monthOffset).toMonthLabel(), fontSize = 11.sp, color = Color.White.copy(alpha = 0.85f))
+                }
+                IconButton(onClick = onShareClick) {
+                    Icon(Icons.Default.Share, "Share", tint = Color.White)
+                }
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                (0 downTo -5).forEach { offset ->
+                    val selected = monthOffset == offset
+                    Text(
+                        text = monthStart(offset).toMonthLabel(),
+                        fontSize = 12.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        color = if (selected) GlassPalette.ElectricBlue else Color.White,
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .height(2.5.dp)
-                            .background(if (selected) GlassPalette.ElectricBlue else Color.Transparent)
+                            .clip(RoundedCornerShape(50))
+                            .background(if (selected) GlassPalette.PureWhite else Color.White.copy(alpha = 0.16f))
+                            .clickable { monthOffset = offset }
+                            .padding(horizontal = 14.dp, vertical = 7.dp)
                     )
                 }
             }
         }
-        HorizontalDivider(color = GlassPalette.Hairline)
 
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            when (selectedTab) {
-                "Overview" -> {
-                    item {
-                        MetricGridRow(
-                            leftTitle = "BATCHES",
-                            leftValue = "${center.batchCount}",
-                            leftTint = GlassPalette.ElectricBlue,
-                            rightTitle = "STUDENTS",
-                            rightValue = "${center.studentCount}",
-                            rightTint = GlassPalette.DeepBlue
-                        )
-                    }
-                    item {
-                        MetricGridRow(
-                            leftTitle = "COACHES",
-                            leftValue = "${center.coachCount}",
-                            leftTint = Color(0xFF7C3AED),
-                            rightTitle = "COLLECTED",
-                            rightValue = center.collected,
-                            rightTint = ReportEmerald
-                        )
-                    }
-                    item {
-                        MetricGridRow(
-                            leftTitle = "PENDING",
-                            leftValue = center.pending,
-                            leftTint = ReportRed,
-                            rightTitle = "EXPECTED",
-                            rightValue = center.expected,
-                            rightTint = ReportAmber
-                        )
-                    }
-                    item {
-                        GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp, alpha = 0.90f) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = "Collection Progress",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = GlassPalette.ObsidianBlack
-                                    )
-                                    Text(
-                                        text = "${center.feeRatePercent}%",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = GlassPalette.ElectricBlue
-                                    )
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(8.dp)
-                                        .clip(RoundedCornerShape(50))
-                                        .background(GlassPalette.Hairline)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth(center.feeRatePercent / 100f)
-                                            .fillMaxHeight()
-                                            .clip(RoundedCornerShape(50))
-                                            .background(GlassPalette.ElectricBlue)
-                                    )
-                                }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text("${center.collected} of ${center.expected}", fontSize = 11.sp, color = GlassPalette.DarkMuted)
-                                    Text("Pending: ${center.pending}", fontSize = 11.sp, color = GlassPalette.DarkMuted)
-                                }
-                            }
-                        }
-                    }
-                    item {
-                        GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp, alpha = 0.90f) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(18.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Text("Attendance", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = GlassPalette.ObsidianBlack)
-                                Text("${center.attendancePercent}%", fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, color = ReportRed)
-                                Text("for the selected period", fontSize = 12.sp, color = GlassPalette.DarkMuted)
-                            }
-                        }
+            val data = center
+            if (data == null) {
+                item { ReportCard { ReportNote(message.orEmpty()) } }
+            } else {
+                val students = data.child("students")
+                val centerBatches = data.rows("batches")
+                item {
+                    MetricGridRow(
+                        "BATCHES", "${data.count("activeBatches")}", GlassPalette.ElectricBlue,
+                        "STUDENTS", "${data.count("totalStudents")}", GlassPalette.ElectricBlue
+                    )
+                }
+                item {
+                    MetricGridRow(
+                        "RECEIVED", shortRupees(data.amount("monthlyRevenue")), ReportEmerald,
+                        "PREVIOUS MONTH", shortRupees(data.amount("previousMonthRevenue")), GlassPalette.DarkMuted
+                    )
+                }
+                item {
+                    MetricGridRow(
+                        "BILLED", shortRupees(data.amount("billedAmount")), ReportAmber,
+                        "OUTSTANDING", shortRupees(data.amount("outstandingAmount")), ReportRed
+                    )
+                }
+                item {
+                    MetricGridRow(
+                        "COLLECTION RATE", data.number("collectionRate")?.let { "${it.toInt()}%" } ?: "—", GlassPalette.ElectricBlue,
+                        "ATTENDANCE", data.number("attendanceRate")?.let { "${it.toInt()}%" } ?: "—", GlassPalette.ElectricBlue
+                    )
+                }
+                item {
+                    ReportCard {
+                        StudentSummaryLegendRow("Active", "${students.count("active")}", ReportEmerald)
+                        StudentSummaryLegendRow("Inactive", "${students.count("inactive")}", ReportAmber)
+                        StudentSummaryLegendRow("Suspended", "${students.count("suspended")}", ReportAmber)
+                        StudentSummaryLegendRow("Dropouts", "${students.count("dropout")}", ReportRed)
+                        StudentSummaryLegendRow("New this month", "${students.count("newThisMonth")}", GlassPalette.ElectricBlue)
                     }
                 }
-
-                "Revenue" -> {
-                    item {
-                        MetricGridRow(
-                            leftTitle = "EXPECTED",
-                            leftValue = center.expected,
-                            leftTint = GlassPalette.ObsidianBlack,
-                            rightTitle = "COLLECTED",
-                            rightValue = center.collected,
-                            rightTint = ReportEmerald
-                        )
-                    }
-                    item {
-                        MetricGridRow(
-                            leftTitle = "PENDING",
-                            leftValue = center.pending,
-                            leftTint = ReportRed,
-                            rightTitle = "RATE",
-                            rightValue = "${center.feeRatePercent}%",
-                            rightTint = GlassPalette.ElectricBlue
-                        )
-                    }
-                    item {
-                        MetricGridRow(
-                            leftTitle = "THIS MONTH",
-                            leftValue = center.collected,
-                            leftTint = ReportEmerald,
-                            rightTitle = "PREVIOUS",
-                            rightValue = center.previousMonth,
-                            rightTint = GlassPalette.DarkMuted
-                        )
-                    }
-                    item {
-                        Text(
-                            text = "COLLECTED PAYMENTS · ${center.collectedPayments.size}",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = GlassPalette.DarkMuted,
-                            letterSpacing = 0.7.sp
-                        )
-                    }
-                    item {
-                        GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp, alpha = 0.90f) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                if (center.collectedPayments.isEmpty()) {
-                                    Text("No collected payments in this period.", style = MaterialTheme.typography.bodySmall, color = GlassPalette.DarkMuted)
-                                } else {
-                                    center.collectedPayments.forEachIndexed { idx, p ->
-                                        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(p.studentName, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = GlassPalette.ObsidianBlack)
-                                                Text(p.subtitle, fontSize = 11.sp, color = GlassPalette.DarkMuted)
-                                            }
-                                            Text(p.amount, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.ExtraBold, color = ReportEmerald)
-                                        }
-                                        if (idx < center.collectedPayments.lastIndex) {
-                                            HorizontalDivider(color = GlassPalette.Hairline)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    item {
-                        Text(
-                            text = "PENDING FEES · ${center.pendingFees.size}",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = GlassPalette.DarkMuted,
-                            letterSpacing = 0.7.sp
-                        )
-                    }
-                    item {
-                        GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp, alpha = 0.90f) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                if (center.pendingFees.isEmpty()) {
-                                    Text("No pending fees.", style = MaterialTheme.typography.bodySmall, color = GlassPalette.DarkMuted)
-                                } else {
-                                    center.pendingFees.forEachIndexed { idx, f ->
-                                        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(f.studentName, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = GlassPalette.ObsidianBlack)
-                                                Text(f.subtitle, fontSize = 11.sp, color = GlassPalette.DarkMuted)
-                                            }
-                                            Text(f.amount, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.ExtraBold, color = ReportRed)
-                                        }
-                                        if (idx < center.pendingFees.lastIndex) {
-                                            HorizontalDivider(color = GlassPalette.Hairline)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                "Batches" -> {
-                    item {
-                        Text(
-                            text = "BATCHES AT THIS CENTER · ${center.batches.size}",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = GlassPalette.DarkMuted,
-                            letterSpacing = 0.7.sp
-                        )
-                    }
-                    items(center.batches.size, key = { center.batches[it].name }) { idx ->
-                        val batch = center.batches[idx]
-                        GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp, alpha = 0.90f) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(batch.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = GlassPalette.ObsidianBlack)
-                                    Text(batch.subtitle, fontSize = 12.sp, color = GlassPalette.DarkMuted)
-                                    Text(batch.schedule, fontSize = 11.sp, color = GlassPalette.MutedSlate)
-                                }
-                                Column(horizontalAlignment = Alignment.End) {
-                                    Text(batch.collected, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.ExtraBold, color = ReportEmerald)
-                                    Text(batch.due, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = ReportRed)
-                                }
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = GlassPalette.MutedSlate)
-                            }
-                        }
-                    }
-                }
-
-                "Students" -> {
-                    item {
-                        MetricGridRow(
-                            leftTitle = "ACTIVE",
-                            leftValue = "${center.activeStudents}",
-                            leftTint = ReportEmerald,
-                            rightTitle = "INACTIVE",
-                            rightValue = "${center.inactiveStudents}",
-                            rightTint = ReportRed
-                        )
-                    }
-                    item {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Box(modifier = Modifier.weight(1f)) {
-                                CenterMetricCard(
-                                    title = "NEW (PERIOD)",
-                                    value = "${center.newStudentsPeriod}",
-                                    tint = GlassPalette.ElectricBlue
-                                )
-                            }
-                            Spacer(modifier = Modifier.weight(1f))
-                        }
-                    }
-                    item {
-                        GlassCard(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { selectedTab = "Batches" },
-                            cornerRadius = 20.dp,
-                            alpha = 0.90f
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(18.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Text("Full roster", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = GlassPalette.ObsidianBlack)
-                                Text("Open batches above to see students per batch.", fontSize = 12.sp, color = GlassPalette.DarkMuted)
-                            }
+                item {
+                    ReportSectionTitle(icon = Icons.Default.DateRange, title = "BATCHES", tint = GlassPalette.ElectricBlue)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    ReportCard {
+                        if (centerBatches.isEmpty()) ReportNote("No batches at this center.")
+                        centerBatches.forEach { batch ->
+                            val rate = batch.number("attendanceRate")
+                            ReportItemHeading(
+                                title = batch.text("name"),
+                                subtitle = "${batch.text("sport")} · ${batch.count("students")} students",
+                                value = rate?.let { "${it.toInt()}% attendance" } ?: "—",
+                                good = (rate ?: 0.0) >= 60
+                            )
                         }
                     }
                 }

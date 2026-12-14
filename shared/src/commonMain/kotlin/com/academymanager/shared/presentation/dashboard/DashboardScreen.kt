@@ -216,6 +216,7 @@ fun DashboardScreen(
 
     if (showNotificationsPopup) {
         NotificationsPopupDialog(
+            activities = uiState.recentActivities,
             onDismiss = { showNotificationsPopup = false },
             onOpenAll = {
                 showNotificationsPopup = false
@@ -255,7 +256,10 @@ fun DashboardScreen(
             AcademyDrawerContent(
                 uiState = uiState,
                 onClose = { scope.launch { drawerState.close() } },
-                onToggleCheckIn = { viewModel.toggleCheckIn() },
+                onToggleCheckIn = {
+                    scope.launch { drawerState.close() }
+                    onNavigateToMyAttendance()
+                },
                 onMenuAction = { action ->
                     scope.launch { drawerState.close() }
                     when (action) {
@@ -280,8 +284,7 @@ fun DashboardScreen(
                         "Help & FAQ" -> onNavigateToHelpFaq()
                         "My Attendance" -> onNavigateToMyAttendance()
                         "Logout" -> {
-                            viewModel.signOut()
-                            onLogout()
+                            viewModel.signOut(onSignedOut = onLogout)
                         }
                         else -> {
                             activeDialogTitle = action
@@ -348,7 +351,7 @@ fun DashboardScreen(
                                     onRefresh = { viewModel.refresh() },
                                     onSelectLocation = { viewModel.selectLocation(it) },
                                     onHideChecklist = { viewModel.hideSetupChecklist() },
-                                    onToggleCheckIn = { viewModel.toggleCheckIn() },
+                                    onToggleCheckIn = onNavigateToMyAttendance,
                                     onNavigateToStudents = { selectedTab = HomeNavTab.STUDENTS },
                                     onNavigateToAddStudent = onNavigateToAddStudent,
                                     onNavigateToBatches = { selectedTab = HomeNavTab.BATCHES },
@@ -399,8 +402,7 @@ fun DashboardScreen(
                                 uiState = uiState,
                                 onExportClick = { format ->
                                     activeDialogTitle = "Export $format"
-                                    activeDialogMessage =
-                                        "$format report prepared for ${uiState.stats.totalStudents} students and ₹${uiState.totalRevenue.toInt()} collected."
+                                    activeDialogMessage = "Exporting reports isn't available in the app yet."
                                 }
                             )
                         }
@@ -597,6 +599,17 @@ private fun ModernHomeContent(
             }
         }
 
+        if (uiState.unavailable.isNotEmpty()) {
+            item {
+                Text(
+                    text = "Couldn't load ${uiState.unavailable.joinToString()}. You may not have access, or the server didn't answer.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFFDC2626),
+                    modifier = Modifier.padding(horizontal = 20.dp)
+                )
+            }
+        }
+
         // 2. Hero Electric-Blue Bento Overview Card
         item {
             Box(
@@ -631,19 +644,21 @@ private fun ModernHomeContent(
                             style = MaterialTheme.typography.labelLarge,
                             color = Color.White.copy(alpha = 0.85f)
                         )
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(Color.White.copy(alpha = 0.18f))
-                                .clickable(onClick = onToggleCheckIn)
-                                .padding(horizontal = 12.dp, vertical = 5.dp)
-                        ) {
-                            Text(
-                                text = if (uiState.isCheckedIn) "● Checked In" else "Check In →",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
-                            )
+                        if (uiState.userRole == UserRole.COACH) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(Color.White.copy(alpha = 0.18f))
+                                    .clickable(onClick = onToggleCheckIn)
+                                    .padding(horizontal = 12.dp, vertical = 5.dp)
+                            ) {
+                                Text(
+                                    text = if (uiState.isCheckedIn) "● Checked In" else "Check In →",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
+                                )
+                            }
                         }
                     }
 
@@ -889,90 +904,39 @@ private fun ModernHomeContent(
             }
         }
 
-        // 7. My Attendance (Venue Check-In Cards — max 3)
-        item {
-            val venues = remember(uiState.locations) {
-                uiState.locations.filter { it != "All" && it != "All Locations" }.take(3)
-            }
-            val checkInTimes = remember { mutableStateMapOf<String, String>() }
-            val checkOutTimes = remember { mutableStateMapOf<String, String>() }
-
-            SectionHeader(
-                title = "My Attendance",
-                actionText = "View All >",
-                onAction = onNavigateToMyAttendance
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                venues.forEach { venue ->
-                    val inTime = checkInTimes[venue]
-                    val outTime = checkOutTimes[venue]
-                    val isCheckedIn = inTime != null && outTime == null
-
-                    GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp, alpha = 0.86f) {
-                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.LocationOn, null, tint = Color(0xFF059669), modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(venue, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = GlassPalette.ObsidianBlack)
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(GlassPalette.SuccessTint)
-                                        .padding(vertical = 8.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    Text("In", fontSize = 11.sp, color = Color(0xFF059669), fontWeight = FontWeight.SemiBold)
-                                    Text(inTime ?: "—", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = GlassPalette.ObsidianBlack)
-                                }
-                                Column(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(GlassPalette.DangerTint)
-                                        .padding(vertical = 8.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    Text("Out", fontSize = 11.sp, color = Color(0xFFDC2626), fontWeight = FontWeight.SemiBold)
-                                    Text(outTime ?: "—", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = GlassPalette.ObsidianBlack)
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(if (isCheckedIn) Color(0xFFD97706) else Color(0xFF10B981))
-                                        .clickable {
-                                            val now = com.academymanager.core.common.currentTimeMillis().toFormattedDate("hh:mm a")
-                                            if (isCheckedIn) {
-                                                checkOutTimes[venue] = now
-                                            } else {
-                                                checkInTimes[venue] = now
-                                                checkOutTimes.remove(venue)
-                                            }
-                                        }
-                                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = if (isCheckedIn) "OUT" else "IN",
-                                        color = Color.White,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        fontSize = 13.sp
-                                    )
-                                }
-                            }
-                        }
+        // 7. My Attendance (coaches check in against the academy geofence)
+        if (uiState.userRole == UserRole.COACH) {
+            item {
+                SectionHeader(
+                    title = "My Attendance",
+                    actionText = "View All >",
+                    onAction = onNavigateToMyAttendance
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                GlassCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                        .clickable(onClick = onNavigateToMyAttendance),
+                    cornerRadius = 18.dp,
+                    alpha = 0.86f
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Default.LocationOn, null, tint = Color(0xFF059669), modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = uiState.checkInTime?.let { "Checked in today at $it" } ?: "Not checked in today",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp,
+                            color = GlassPalette.ObsidianBlack,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = GlassPalette.MutedSlate)
                     }
                 }
             }
@@ -1121,12 +1085,15 @@ private fun ModernHomeContent(
                 alpha = 0.86f
             ) {
                 Column(modifier = Modifier.padding(vertical = 8.dp)) {
-                    val sampleUpdates = listOf(
-                        Triple("📢", "Happy birthday", "24/09/2026"),
-                        Triple("🎉", "Blues Cricket academy", "21/09/2026"),
-                        Triple("🏆", "Welcome to Blues Family", "20/09/2026")
-                    )
-                    sampleUpdates.forEachIndexed { idx, (emoji, title, date) ->
+                    if (uiState.latestUpdates.isEmpty()) {
+                        Text(
+                            text = "No updates yet.",
+                            fontSize = 13.sp,
+                            color = GlassPalette.DarkMuted,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                        )
+                    }
+                    uiState.latestUpdates.forEachIndexed { idx, (title, date) ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1134,7 +1101,7 @@ private fun ModernHomeContent(
                                 .padding(horizontal = 16.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(emoji, fontSize = 18.sp)
+                            Text("📢", fontSize = 18.sp)
                             Spacer(modifier = Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(title, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = GlassPalette.ObsidianBlack)
@@ -1142,7 +1109,7 @@ private fun ModernHomeContent(
                             }
                             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = GlassPalette.MutedSlate)
                         }
-                        if (idx < sampleUpdates.lastIndex) {
+                        if (idx < uiState.latestUpdates.lastIndex) {
                             HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = GlassPalette.Hairline.copy(alpha = 0.6f))
                         }
                     }
@@ -1749,36 +1716,38 @@ private fun AcademyDrawerContent(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(14.dp))
+                    if (uiState.userRole == UserRole.COACH) {
+                        Spacer(modifier = Modifier.height(14.dp))
 
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(Color.White.copy(alpha = 0.18f))
-                            .clickable(onClick = onToggleCheckIn)
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
+                        Row(
                             modifier = Modifier
-                                .size(8.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (uiState.isCheckedIn) Color(0xFF4ADE80)
-                                    else Color(0xFFFCA5A5)
-                                )
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = if (uiState.isCheckedIn) {
-                                "Checked in · ${uiState.checkInTime}"
-                            } else {
-                                "Tap to Check In →"
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
+                                .clip(RoundedCornerShape(50))
+                                .background(Color.White.copy(alpha = 0.18f))
+                                .clickable(onClick = onToggleCheckIn)
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (uiState.isCheckedIn) Color(0xFF4ADE80)
+                                        else Color(0xFFFCA5A5)
+                                    )
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = if (uiState.isCheckedIn) {
+                                    "Checked in · ${uiState.checkInTime}"
+                                } else {
+                                    "Tap to Check In →"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                        }
                     }
                 }
             }
@@ -1844,13 +1813,14 @@ private fun AcademyDrawerContent(
                 alpha = 0.90f
             ) {
                 Column(modifier = Modifier.padding(vertical = 4.dp)) {
-                    DrawerMenuItem(
-                        icon = Icons.Default.LocationOn,
-                        title = "My Attendance",
-                        subtitle = "Geofenced check-in & check-out"
-                    ) { onMenuAction("My Attendance") }
+                    if (uiState.userRole == UserRole.COACH) {
+                        DrawerMenuItem(
+                            icon = Icons.Default.LocationOn,
+                            title = "My Attendance",
+                            subtitle = "Geofenced check-in"
+                        ) { onMenuAction("My Attendance") }
+                    }
                     if (uiState.userRole == UserRole.OWNER) {
-                        DrawerDivider()
                         DrawerMenuItem(
                             icon = Icons.Default.CheckCircle,
                             title = "Staff Attendance",
@@ -2012,22 +1982,10 @@ private fun DrawerMenuItem(
 
 @Composable
 private fun NotificationsPopupDialog(
+    activities: List<DashboardActivity>,
     onDismiss: () -> Unit,
     onOpenAll: () -> Unit
 ) {
-    val alerts = remember {
-        listOf(
-            Triple("Mohammed Bilal — fee overdue", "₹3,000 · Due 01 Dec", true),
-            Triple("Mohammed Hussain — fee overdue", "₹3,000 · Due 01 Dec", true),
-            Triple("Mohammed Tahir — fee overdue", "₹3,000 · Due 01 Dec", true),
-            Triple("AbdulGani — fee overdue", "₹3,000 · Due 01 Dec", true),
-            Triple("Trivikram paid ₹3,000", "2 days ago", false),
-            Triple("Aqueel khan paid ₹3,000", "2 days ago", false),
-            Triple("Harshan paid ₹3,500", "5 days ago", false),
-            Triple("Shreyas paid ₹3,000", "5 days ago", false)
-        )
-    }
-
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
         GlassCard(
             modifier = Modifier.fillMaxWidth(),
@@ -2062,7 +2020,11 @@ private fun NotificationsPopupDialog(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    alerts.forEachIndexed { index, (title, sub, isOverdue) ->
+                    if (activities.isEmpty()) {
+                        Text("Nothing new.", color = GlassPalette.DarkMuted, fontSize = 13.sp)
+                    }
+                    activities.forEachIndexed { index, activity ->
+                        val isOverdue = activity.type == ActivityType.OVERDUE
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -2086,7 +2048,7 @@ private fun NotificationsPopupDialog(
                             Spacer(modifier = Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = title,
+                                    text = activity.title,
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = GlassPalette.ObsidianBlack,
@@ -2094,13 +2056,13 @@ private fun NotificationsPopupDialog(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = sub,
+                                    text = "${activity.subtitle} · ${activity.formattedTime}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = GlassPalette.DarkMuted
                                 )
                             }
                         }
-                        if (index < alerts.lastIndex) {
+                        if (index < activities.lastIndex) {
                             HorizontalDivider(color = GlassPalette.Hairline.copy(alpha = 0.6f))
                         }
                     }

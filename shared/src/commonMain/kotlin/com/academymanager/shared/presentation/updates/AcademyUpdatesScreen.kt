@@ -107,6 +107,8 @@ data class AcademyUpdateItem(
     val title: String = "",
     val description: String = "",
     val youtubeLink: String = "",
+    val imageUrl: String = "",
+    val expiresAt: String = "",
     val audience: String = "Entire academy",
     val status: UpdatePostStatus = UpdatePostStatus.PUBLISHED,
     val isPinned: Boolean = false,
@@ -114,14 +116,13 @@ data class AcademyUpdateItem(
     val allowExternalSharing: Boolean = false,
     val disableComments: Boolean = false,
     val showAsPopup: Boolean = false,
-    val author: String = "Blues Cricket",
-    val dateLabel: String = "03/12/2026"
+    val dateLabel: String = ""
 )
 
 /**
  * Academy updates are stored as backend notifications (/api/v1/notifications).
  * The backend has no edit endpoint, so an edit publishes the new version and then deletes the old one.
- * Draft/archived status and the sharing/comments/popup toggles have no backend field and stay on this device.
+ * Draft status and the sharing/comments/popup toggles have no backend field and stay on this device.
  */
 class AcademyUpdatesViewModel constructor(
     private val getCurrentUserProfileUseCase: GetCurrentUserProfileUseCase,
@@ -134,8 +135,8 @@ class AcademyUpdatesViewModel constructor(
     private val _isLoading = MutableStateFlow(true)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
-    private val _errorMessage = MutableStateFlow<String?>(null)
-    val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
+    private val _message = MutableStateFlow<String?>(null)
+    val message: StateFlow<String?> = _message.asStateFlow()
 
     private var academyId = "default_academy"
     private val uuidRegex = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
@@ -152,20 +153,21 @@ class AcademyUpdatesViewModel constructor(
         viewModelScope.launch { loadUpdates() }
     }
 
-    fun clearError() {
-        _errorMessage.value = null
+    fun clearMessage() {
+        _message.value = null
     }
 
     private suspend fun loadUpdates() {
         _isLoading.value = true
-        operationsRepository.getCollectionItems(academyId, "updates")
+        operationsRepository.getCollectionItems(academyId, "updates?view=ALL") // without it the feed leaves archived posts out
+           
             .onSuccess { items ->
                 val remote = items.mapNotNull { it.toUpdateItem() }
                 // Keep drafts/archived posts that only exist on this device.
                 val localOnly = _updates.value.filter { it.status != UpdatePostStatus.PUBLISHED && it.id !in remote.map { r -> r.id } }
                 _updates.value = localOnly + remote
             }
-            .onFailure { e -> _errorMessage.value = e.message ?: "Failed to load updates" }
+            .onFailure { e -> _message.value = e.message ?: "Failed to load updates" }
         _isLoading.value = false
     }
 
@@ -181,6 +183,8 @@ class AcademyUpdatesViewModel constructor(
             title = (this["title"] as? String).orEmpty(),
             description = (this["body"] as? String ?: this["message"] as? String).orEmpty(),
             youtubeLink = (this["youtubeUrl"] as? String).orEmpty(),
+            imageUrl = (this["imageUrl"] as? String).orEmpty(),
+            expiresAt = (this["expiresAt"] as? String).orEmpty(),
             audience = (this["audience"] as? String)?.takeIf { it.isNotBlank() } ?: "Entire academy",
             status = if (rawStatus == "ARCHIVED") UpdatePostStatus.ARCHIVED else UpdatePostStatus.PUBLISHED,
             isPinned = this["pinned"] as? Boolean ?: false,
@@ -213,6 +217,8 @@ class AcademyUpdatesViewModel constructor(
         put("status", if (status == UpdatePostStatus.ARCHIVED) "ARCHIVED" else "PUBLISHED")
         put("pinned", isPinned)
         put("important", isImportant)
+        if (imageUrl.isNotBlank()) put("imageUrl", imageUrl.trim())
+        if (expiresAt.isNotBlank()) put("expiresAt", expiresAt.trim())
     }
 
     fun getUpdateById(id: String?): AcademyUpdateItem? =
@@ -220,7 +226,7 @@ class AcademyUpdatesViewModel constructor(
 
     fun saveUpdate(item: AcademyUpdateItem, isEdit: Boolean) {
         val previous = if (isEdit) _updates.value.firstOrNull { it.id == item.id } else null
-        val wasOnServer = previous != null && previous.status == UpdatePostStatus.PUBLISHED && uuidRegex.matches(previous.id)
+        val wasOnServer = previous != null && previous.status != UpdatePostStatus.DRAFT && uuidRegex.matches(previous.id)
         val tempId = if (isEdit) item.id else randomUuid()
         val saved = item.copy(
             id = tempId,
@@ -231,11 +237,11 @@ class AcademyUpdatesViewModel constructor(
         }
 
         viewModelScope.launch {
-            if (saved.status != UpdatePostStatus.PUBLISHED) {
-                // No draft/archive support on the backend: unpublish from the server, keep the copy locally.
+            if (saved.status == UpdatePostStatus.DRAFT) {
+                // No draft support on the backend: unpublish from the server, keep the copy locally.
                 if (wasOnServer) {
                     operationsRepository.deleteCollectionItem(academyId, "updates", tempId)
-                        .onFailure { e -> _errorMessage.value = e.message ?: "Failed to unpublish update" }
+                        .onFailure { e -> _message.value = e.message ?: "Failed to unpublish update" }
                 }
                 return@launch
             }
@@ -243,7 +249,7 @@ class AcademyUpdatesViewModel constructor(
                 operationsRepository.updateCollectionItem(academyId, "updates", tempId, saved.toPayload())
                     .onSuccess { loadUpdates() }
                     .onFailure { e ->
-                        _errorMessage.value = e.message ?: "Failed to update post"
+                        _message.value = e.message ?: "Failed to update post"
                         _updates.update { list -> list.map { if (it.id == tempId) previous!! else it } }
                     }
             } else {
@@ -255,7 +261,7 @@ class AcademyUpdatesViewModel constructor(
                         loadUpdates()
                     }
                     .onFailure { e ->
-                        _errorMessage.value = e.message ?: "Failed to publish update"
+                        _message.value = e.message ?: "Failed to publish update"
                         _updates.update { list ->
                             if (previous != null) list.map { if (it.id == tempId) previous else it }
                             else list.filterNot { it.id == tempId }
@@ -269,10 +275,10 @@ class AcademyUpdatesViewModel constructor(
         val current = _updates.value.firstOrNull { it.id == id } ?: return
         val toggled = current.copy(isPinned = !current.isPinned)
         _updates.update { list -> list.map { if (it.id == id) toggled else it } }
-        if (current.status != UpdatePostStatus.PUBLISHED || !uuidRegex.matches(id)) return
+        if (current.status == UpdatePostStatus.DRAFT || !uuidRegex.matches(id)) return
         viewModelScope.launch {
             operationsRepository.updateCollectionItem(academyId, "updates", id, toggled.toPayload()).onFailure { e ->
-                _errorMessage.value = e.message ?: "Failed to pin update"
+                _message.value = e.message ?: "Failed to pin update"
                 _updates.update { list -> list.map { if (it.id == id) current else it } }
             }
         }
@@ -286,10 +292,15 @@ class AcademyUpdatesViewModel constructor(
     fun deleteUpdate(id: String) {
         val current = _updates.value.firstOrNull { it.id == id } ?: return
         _updates.update { list -> list.filterNot { it.id == id } }
-        if (current.status != UpdatePostStatus.PUBLISHED || !uuidRegex.matches(id)) return
+        if (current.status == UpdatePostStatus.DRAFT || !uuidRegex.matches(id)) {
+            _message.value = "Update deleted"
+            return
+        }
         viewModelScope.launch {
-            operationsRepository.deleteCollectionItem(academyId, "updates", id).onFailure { e ->
-                _errorMessage.value = e.message ?: "Failed to delete update"
+            operationsRepository.deleteCollectionItem(academyId, "updates", id).onSuccess {
+                _message.value = "Update deleted"
+            }.onFailure { e ->
+                _message.value = e.message ?: "Failed to delete update"
                 _updates.update { list -> listOf(current) + list }
             }
         }
@@ -304,7 +315,7 @@ fun AcademyUpdatesScreen(
     viewModel: AcademyUpdatesViewModel = koinViewModel()
 ) {
     val updates by viewModel.updates.collectAsState()
-    val errorMessage by viewModel.errorMessage.collectAsState()
+    val message by viewModel.message.collectAsState()
     var searchQuery by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf<UpdatePostStatus?>(null) }
     var deleteTarget by remember { mutableStateOf<AcademyUpdateItem?>(null) }
@@ -312,10 +323,10 @@ fun AcademyUpdatesScreen(
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) { viewModel.refresh() }
-    LaunchedEffect(errorMessage) {
-        errorMessage?.let {
+    LaunchedEffect(message) {
+        message?.let {
             snackbarHostState.showSnackbar(it)
-            viewModel.clearError()
+            viewModel.clearMessage()
         }
     }
 
@@ -340,7 +351,6 @@ fun AcademyUpdatesScreen(
                     onClick = {
                         viewModel.deleteUpdate(target.id)
                         deleteTarget = null
-                        scope.launch { snackbarHostState.showSnackbar("Update deleted") }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = CrimsonError)
                 ) {
@@ -497,7 +507,7 @@ fun AcademyUpdatesScreen(
                                         )
                                     }
                                     Text(
-                                        text = "by ${item.author} · ${item.dateLabel}",
+                                        text = item.dateLabel,
                                         fontSize = 11.sp,
                                         color = GlassPalette.DarkMuted
                                     )

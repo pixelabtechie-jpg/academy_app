@@ -159,14 +159,14 @@ class CoachManagementViewModel constructor(
             academyId = profile?.academyId?.takeIf { it.isNotBlank() } ?: "default_academy"
             launch {
                 coachRepository.getCoaches(academyId)
-                    .catch { emit(emptyList()) }
+                    .catch { e -> _uiState.update { it.copy(isLoading = false, statusMessage = e.message ?: "Couldn't load coaches") } }
                     .collect { list ->
                         _uiState.update { it.copy(coaches = list, isLoading = false) }
                     }
             }
             launch {
                 batchRepository.getBatches(academyId)
-                    .catch { emit(emptyList()) }
+                    .catch { e -> _uiState.update { it.copy(statusMessage = e.message ?: "Couldn't load batches") } }
                     .collect { batchList ->
                         _uiState.update { it.copy(batches = batchList) }
                     }

@@ -94,6 +94,14 @@ import org.koin.compose.koinInject
 import com.academymanager.domain.model.FeeInvoice
 import com.academymanager.domain.model.FeeStatus
 import com.academymanager.domain.model.Student
+import com.academymanager.core.common.isoToLocalLabel
+import com.academymanager.shared.util.monthKeysBetween
+import com.academymanager.shared.util.monthStart
+import com.academymanager.shared.util.prettyCode
+import com.academymanager.shared.util.rows
+import com.academymanager.shared.util.text
+import com.academymanager.shared.util.toMonthKey
+import com.academymanager.shared.util.toMonthLabel
 
 private val EmeraldSuccess = Color(0xFF10B981)
 private val CrimsonError = Color(0xFFDC2626)
@@ -213,13 +221,9 @@ private fun StudentDetailContent(
     onDeleteClick: () -> Unit
 ) {
     val platformNavigator = rememberPlatformNavigator()
-    var isActive by remember(student.id) { mutableStateOf(true) }
-    var rfidUid by remember(student.id) { mutableStateOf("") }
-    var showRfidDialog by remember { mutableStateOf(false) }
-    var waiverNote by remember(student.id) { mutableStateOf("") }
-    var showWaiverDialog by remember { mutableStateOf(false) }
-    var showNoteDialog by remember { mutableStateOf(false) }
-    val coachNotes = remember(student.id) { mutableStateListOf<String>() }
+    var isActive by remember(student.id, student.status) {
+        mutableStateOf(student.status.isBlank() || student.status.equals("ACTIVE", ignoreCase = true))
+    }
     var infoDialogMessage by remember { mutableStateOf<Pair<String, String>?>(null) }
     var showAdjustDuesSheet by remember { mutableStateOf(false) }
     var showPausedMonthsSheet by remember { mutableStateOf(false) }
@@ -231,9 +235,8 @@ private fun StudentDetailContent(
     LaunchedEffect(student.id) {
         if (student.id.isNotBlank()) {
             operationsRepository.getPath("/api/v1/students/${student.id}/billing-pauses").onSuccess { res ->
-                val pauses = res["pauses"] as? List<*> ?: return@onSuccess
                 pausedRanges.clear()
-                pauses.filterIsInstance<Map<*, *>>().forEach { p ->
+                res.rows("pauses").filter { it.text("removedAt").isBlank() }.forEach { p ->
                     val start = (p["startMonth"] as? String).orEmpty()
                     val resume = (p["resumeMonth"] as? String).orEmpty()
                     pausedRanges.add(
@@ -241,7 +244,7 @@ private fun StudentDetailContent(
                             id = (p["id"] as? String).orEmpty().ifBlank { randomUuid() },
                             fromMonth = start,
                             resumeMonth = resume,
-                            pausedMonths = listOf(start),
+                            pausedMonths = monthKeysBetween(start, resume),
                             reason = (p["reason"] as? String).orEmpty()
                         )
                     )
@@ -254,12 +257,24 @@ private fun StudentDetailContent(
         pausedRanges.flatMap { it.pausedMonths }.toSet()
     }
 
-    val months = remember { listOf("Oct 2026", "Nov 2026", "Dec 2026") }
-    var selectedMonthIndex by remember { mutableIntStateOf(2) }
+    var monthOffset by remember { mutableIntStateOf(0) }
+    val attendanceMonth = monthStart(monthOffset)
+    var attendanceRecords by remember(student.id) { mutableStateOf<List<Map<*, *>>>(emptyList()) }
+    var attendanceMessage by remember(student.id) { mutableStateOf<String?>("Loading…") }
+    LaunchedEffect(student.id) {
+        if (student.id.isNotBlank()) {
+            operationsRepository.getPath("/api/v1/students/${student.id}/attendance")
+                .onSuccess {
+                    attendanceRecords = it.rows("records")
+                    attendanceMessage = null
+                }
+                .onFailure { attendanceMessage = it.message ?: "Couldn't load attendance." }
+        }
+    }
 
     val rawTotalCharged = remember(feeInvoices, pausedMonthsSet) {
         feeInvoices.sumOf { invoice ->
-            val monthKey = invoice.dueDate.toFormattedDate("MMM yyyy")
+            val monthKey = invoice.dueDate.toFormattedDate("yyyy-MM")
             if (monthKey in pausedMonthsSet) 0.0 else invoice.amount
         }
     }
@@ -273,119 +288,6 @@ private fun StudentDetailContent(
     val amountDue = (totalCharged - totalPaid).coerceAtLeast(0.0)
     val nextDueDate = remember(feeInvoices) {
         feeInvoices.firstOrNull { it.status != FeeStatus.PAID }?.dueDate?.toFormattedDate() ?: "No dues"
-    }
-
-    if (showRfidDialog) {
-        var uidInput by remember { mutableStateOf(rfidUid) }
-        AlertDialog(
-            onDismissRequest = { showRfidDialog = false },
-            containerColor = GlassPalette.PureWhite,
-            title = { Text("Assign RFID Card", fontWeight = FontWeight.Bold, color = GlassPalette.ObsidianBlack) },
-            text = {
-                OutlinedTextField(
-                    value = uidInput,
-                    onValueChange = { uidInput = it },
-                    label = { Text("Card UID") },
-                    placeholder = { Text("Scan or enter card UID") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    colors = glassTextFieldColors(),
-                    modifier = Modifier.fillMaxWidth()
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        rfidUid = uidInput.trim()
-                        showRfidDialog = false
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = GlassPalette.ElectricBlue)
-                ) {
-                    Text("Save", color = Color.White, fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showRfidDialog = false }) {
-                    Text("Cancel", color = GlassPalette.DarkMuted)
-                }
-            }
-        )
-    }
-
-    if (showWaiverDialog) {
-        var noteInput by remember { mutableStateOf(waiverNote) }
-        AlertDialog(
-            onDismissRequest = { showWaiverDialog = false },
-            containerColor = GlassPalette.PureWhite,
-            title = { Text("Signed Waiver Note", fontWeight = FontWeight.Bold, color = GlassPalette.ObsidianBlack) },
-            text = {
-                OutlinedTextField(
-                    value = noteInput,
-                    onValueChange = { noteInput = it },
-                    label = { Text("Parent / Guardian Note") },
-                    placeholder = { Text("e.g. Signed policy waiver received") },
-                    minLines = 2,
-                    shape = RoundedCornerShape(14.dp),
-                    colors = glassTextFieldColors(),
-                    modifier = Modifier.fillMaxWidth()
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        waiverNote = noteInput.trim()
-                        showWaiverDialog = false
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = GlassPalette.ElectricBlue)
-                ) {
-                    Text("Save", color = Color.White, fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showWaiverDialog = false }) {
-                    Text("Cancel", color = GlassPalette.DarkMuted)
-                }
-            }
-        )
-    }
-
-    if (showNoteDialog) {
-        var noteInput by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { showNoteDialog = false },
-            containerColor = GlassPalette.PureWhite,
-            title = { Text("Add Coach Note", fontWeight = FontWeight.Bold, color = GlassPalette.ObsidianBlack) },
-            text = {
-                OutlinedTextField(
-                    value = noteInput,
-                    onValueChange = { noteInput = it },
-                    label = { Text("Observation / Note") },
-                    placeholder = { Text("e.g. Good footwork in net session") },
-                    minLines = 2,
-                    shape = RoundedCornerShape(14.dp),
-                    colors = glassTextFieldColors(),
-                    modifier = Modifier.fillMaxWidth()
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        if (noteInput.isNotBlank()) {
-                            coachNotes.add(0, noteInput.trim())
-                        }
-                        showNoteDialog = false
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = GlassPalette.ElectricBlue)
-                ) {
-                    Text("Add Note", color = Color.White, fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showNoteDialog = false }) {
-                    Text("Cancel", color = GlassPalette.DarkMuted)
-                }
-            }
-        )
     }
 
     infoDialogMessage?.let { (title, body) ->
@@ -736,16 +638,9 @@ private fun StudentDetailContent(
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         InfoTile(
                             label = "SPORT",
-                            value = primaryBatch?.sport?.takeIf { it.isNotBlank() } ?: "Cricket",
+                            value = primaryBatch?.sport?.takeIf { it.isNotBlank() } ?: "—",
                             tint = GlassPalette.DangerTint,
                             iconTint = CrimsonError,
-                            modifier = Modifier.weight(1f)
-                        )
-                        InfoTile(
-                            label = "COACH",
-                            value = "Academy Coach",
-                            tint = GlassPalette.PurpleTint,
-                            iconTint = GlassPalette.PurpleAccent,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -850,7 +745,7 @@ private fun StudentDetailContent(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         IconButton(
-                            onClick = { if (selectedMonthIndex > 0) selectedMonthIndex-- },
+                            onClick = { monthOffset-- },
                             modifier = Modifier
                                 .size(32.dp)
                                 .clip(CircleShape)
@@ -860,14 +755,14 @@ private fun StudentDetailContent(
                         }
                         Spacer(modifier = Modifier.width(16.dp))
                         Text(
-                            text = months[selectedMonthIndex],
+                            text = attendanceMonth.toMonthLabel(),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = GlassPalette.ObsidianBlack
                         )
                         Spacer(modifier = Modifier.width(16.dp))
                         IconButton(
-                            onClick = { if (selectedMonthIndex < months.lastIndex) selectedMonthIndex++ },
+                            onClick = { if (monthOffset < 0) monthOffset++ },
                             modifier = Modifier
                                 .size(32.dp)
                                 .clip(CircleShape)
@@ -877,71 +772,39 @@ private fun StudentDetailContent(
                         }
                     }
 
+                    val monthRecords = attendanceRecords
+                        .filter { it.text("attendanceDate").startsWith(attendanceMonth.toMonthKey()) }
+                        .sortedBy { it.text("attendanceDate") }
+                    val present = monthRecords.count { it.text("status") in setOf("PRESENT", "LATE") }
+                    val absent = monthRecords.count { it.text("status") == "ABSENT" }
+                    val rate = if (monthRecords.isEmpty()) "—" else "${present * 100 / monthRecords.size}%"
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        AttendanceStatPill("1", "Present", EmeraldSuccess, GlassPalette.SuccessTint, Modifier.weight(1f))
-                        AttendanceStatPill("0", "Absent", CrimsonError, GlassPalette.DangerTint, Modifier.weight(1f))
-                        AttendanceStatPill("100%", "Rate", GlassPalette.ElectricBlue, GlassPalette.IceBlue, Modifier.weight(1f))
+                        AttendanceStatPill("$present", "Present", EmeraldSuccess, GlassPalette.SuccessTint, Modifier.weight(1f))
+                        AttendanceStatPill("$absent", "Absent", CrimsonError, GlassPalette.DangerTint, Modifier.weight(1f))
+                        AttendanceStatPill(rate, "Rate", GlassPalette.ElectricBlue, GlassPalette.IceBlue, Modifier.weight(1f))
                     }
 
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(GlassPalette.CoolWhite)
-                            .border(1.dp, GlassPalette.Hairline, RoundedCornerShape(14.dp))
-                            .padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(modifier = Modifier.size(64.dp), contentAlignment = Alignment.Center) {
-                            Canvas(modifier = Modifier.fillMaxSize()) {
-                                drawArc(
-                                    color = GlassPalette.Hairline,
-                                    startAngle = 0f,
-                                    sweepAngle = 360f,
-                                    useCenter = false,
-                                    style = Stroke(width = 8.dp.toPx(), cap = StrokeCap.Round)
-                                )
-                                drawArc(
-                                    color = Color(0xFF10B981),
-                                    startAngle = -90f,
-                                    sweepAngle = 360f,
-                                    useCenter = false,
-                                    style = Stroke(width = 8.dp.toPx(), cap = StrokeCap.Round)
-                                )
-                            }
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("100%", fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, color = GlassPalette.ObsidianBlack)
-                                Text("Rate", fontSize = 10.sp, color = GlassPalette.DarkMuted)
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.width(16.dp))
-
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            LegendDotRow("Present", "1", EmeraldSuccess)
-                            LegendDotRow("Absent", "0", CrimsonError)
-                            LegendDotRow("Total Days", "1", GlassPalette.DarkMuted)
-                        }
+                    if (monthRecords.isEmpty()) {
+                        Text(
+                            text = attendanceMessage ?: "No attendance marked this month.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = GlassPalette.DarkMuted
+                        )
                     }
-
-                    // Day chip
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(GlassPalette.SuccessTint)
-                            .border(1.dp, EmeraldSuccess.copy(alpha = 0.3f), RoundedCornerShape(10.dp))
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("01", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = EmeraldSuccess)
-                            Text("Tue ✓", fontSize = 10.sp, color = EmeraldSuccess)
-                        }
+                    monthRecords.forEach { record ->
+                        LegendDotRow(
+                            label = "${isoToLocalLabel(record.text("attendanceDate"), "EEE, dd MMM")} · ${record.text("batchName")}",
+                            value = prettyCode(record.text("status")),
+                            color = when (record.text("status")) {
+                                "PRESENT" -> EmeraldSuccess
+                                "ABSENT" -> CrimsonError
+                                else -> Color(0xFFEA580C)
+                            }
+                        )
                     }
                 }
             }
@@ -965,15 +828,14 @@ private fun StudentDetailContent(
                     ) {
                         SectionHeader(icon = Icons.Default.Info, title = "RFID CARD", tint = GlassPalette.ElectricBlue)
                         SmallActionPill(
-                            label = if (rfidUid.isBlank()) "+ Assign" else "Change",
-                            onClick = { showRfidDialog = true }
+                            label = "+ Assign",
+                            onClick = { infoDialogMessage = "RFID card" to "RFID cards can't be assigned yet: the server has no place to store them." }
                         )
                     }
                     Text(
-                        text = if (rfidUid.isBlank()) "No RFID card assigned" else "Assigned UID: $rfidUid",
+                        text = "No RFID card assigned",
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (rfidUid.isBlank()) GlassPalette.DarkMuted else GlassPalette.ObsidianBlack,
-                        fontWeight = if (rfidUid.isBlank()) FontWeight.Normal else FontWeight.SemiBold
+                        color = GlassPalette.DarkMuted
                     )
                 }
             }
@@ -1028,7 +890,7 @@ private fun StudentDetailContent(
                     } else {
                         feeInvoices.forEach { invoice ->
                             val monthKey = invoice.dueDate.toFormattedDate("MMM yyyy")
-                            val isPaused = monthKey in pausedMonthsSet
+                            val isPaused = invoice.dueDate.toFormattedDate("yyyy-MM") in pausedMonthsSet
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1168,7 +1030,7 @@ private fun StudentDetailContent(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "${pause.fromMonth} → ${pause.resumeMonth} (${pause.pausedMonths.size} mo)",
+                                        text = "${isoToLocalLabel("${pause.fromMonth}-01", "MMM yyyy")} → ${isoToLocalLabel("${pause.resumeMonth}-01", "MMM yyyy")} (${pause.pausedMonths.size} mo)",
                                         style = MaterialTheme.typography.bodySmall,
                                         fontWeight = FontWeight.Bold,
                                         color = GlassPalette.ObsidianBlack
@@ -1182,7 +1044,13 @@ private fun StudentDetailContent(
                                     }
                                 }
                                 IconButton(
-                                    onClick = { pausedRanges.remove(pause) },
+                                    onClick = {
+                                        detailScope.launch {
+                                            operationsRepository.deletePath("/api/v1/students/${student.id}/billing-pauses/${pause.id}")
+                                                .onSuccess { pausedRanges.remove(pause) }
+                                                .onFailure { infoDialogMessage = "Couldn't remove the pause" to (it.message ?: "Please try again.") }
+                                        }
+                                    },
                                     modifier = Modifier.size(28.dp)
                                 ) {
                                     Icon(
@@ -1217,16 +1085,14 @@ private fun StudentDetailContent(
                     ) {
                         SectionHeader(icon = Icons.Default.Person, title = "SIGNED WAIVER", tint = GlassPalette.DarkMuted)
                         SmallActionPill(
-                            label = if (waiverNote.isBlank()) "+ Add parent note" else "Edit note",
-                            onClick = { showWaiverDialog = true }
+                            label = "+ Add parent note",
+                            onClick = { infoDialogMessage = "Signed waiver" to "Waiver notes can't be saved yet: the server has no place to store them." }
                         )
                     }
                     Text(
-                        text = waiverNote.ifBlank {
-                            "No signed waiver. Recording a parent signature adds accountability for academy policies."
-                        },
+                        text = "No signed waiver. Recording a parent signature adds accountability for academy policies.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (waiverNote.isBlank()) GlassPalette.DarkMuted else GlassPalette.ObsidianBlack
+                        color = GlassPalette.DarkMuted
                     )
                 }
             }
@@ -1338,35 +1204,21 @@ private fun StudentDetailContent(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(50))
                                 .background(GlassPalette.ElectricBlue)
-                                .clickable { showNoteDialog = true }
+                                .clickable { infoDialogMessage = "Coach notes" to "Notes can't be saved yet: the server has no place to store them." }
                                 .padding(horizontal = 12.dp, vertical = 6.dp)
                         ) {
                             Text("+ Add Note", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                         }
                     }
 
-                    if (coachNotes.isEmpty()) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 10.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text("No notes yet", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = GlassPalette.DarkMuted)
-                            Text("Add a coach observation about this student", fontSize = 11.sp, color = GlassPalette.MutedSlate)
-                        }
-                    } else {
-                        coachNotes.forEach { note ->
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(GlassPalette.IceBlue)
-                                    .padding(10.dp)
-                            ) {
-                                Text(note, style = MaterialTheme.typography.bodySmall, color = GlassPalette.ObsidianBlack)
-                            }
-                        }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text("No notes yet", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = GlassPalette.DarkMuted)
+                        Text("Add a coach observation about this student", fontSize = 11.sp, color = GlassPalette.MutedSlate)
                     }
                 }
             }
@@ -1402,7 +1254,16 @@ private fun StudentDetailContent(
                             .clip(RoundedCornerShape(14.dp))
                             .background(GlassPalette.WarningTint)
                             .border(1.dp, GlassPalette.WarningBorder, RoundedCornerShape(14.dp))
-                            .clickable { isActive = !isActive }
+                            .clickable {
+                                detailScope.launch {
+                                    val next = !isActive
+                                    operationsRepository.postPath(
+                                        "/api/v1/students/bulk-status",
+                                        mapOf("studentIds" to listOf(student.id), "status" to if (next) "ACTIVE" else "INACTIVE")
+                                    ).onSuccess { isActive = next }
+                                        .onFailure { infoDialogMessage = "Status not changed" to (it.message ?: "Please try again.") }
+                                }
+                            }
                             .padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -1469,25 +1330,23 @@ private fun StudentDetailContent(
             onSave = { isWaive, amount, reason ->
                 val signedAmount = if (isWaive) -amount.toDouble() else amount.toDouble()
                 val title = if (isWaive) "Due Waiver" else "Additional Charge"
-                feeAdjustments.add(
-                    FeeAdjustmentItem(
-                        id = randomUuid(),
-                        isWaive = isWaive,
-                        amount = amount,
-                        reason = reason
-                    )
-                )
                 showAdjustDuesSheet = false
-                if (student.id.isNotBlank()) {
-                    detailScope.launch {
-                        operationsRepository.postPath(
-                            "/api/v1/students/${student.id}/adjust-dues",
-                            buildMap {
-                                put("title", title)
-                                put("amount", signedAmount)
-                                if (reason.isNotBlank()) put("notes", reason)
-                            }
+                detailScope.launch {
+                    operationsRepository.postPath(
+                        "/api/v1/students/${student.id}/adjust-dues",
+                        buildMap {
+                            put("title", title)
+                            put("amount", signedAmount)
+                            put("dueDate", com.academymanager.core.common.currentTimeMillis().toFormattedDate("yyyy-MM-dd"))
+                            put("feeType", if (isWaive) "WAIVER" else "ADJUSTMENT")
+                            if (reason.isNotBlank()) put("notes", reason)
+                        }
+                    ).onSuccess {
+                        feeAdjustments.add(
+                            FeeAdjustmentItem(id = randomUuid(), isWaive = isWaive, amount = amount, reason = reason)
                         )
+                    }.onFailure {
+                        infoDialogMessage = "Dues not changed" to (it.message ?: "Please try again.")
                     }
                 }
             }
@@ -1497,39 +1356,32 @@ private fun StudentDetailContent(
     if (showPausedMonthsSheet) {
         AddPausedMonthsBottomSheet(
             onDismiss = { showPausedMonthsSheet = false },
-            onSave = { fromMonth, resumeMonth, pausedMonths, reason ->
-                fun toYearMonth(label: String): String {
-                    if (Regex("^\\d{4}-(0[1-9]|1[0-2])$").matches(label.trim())) return label.trim()
-                    val parts = label.trim().split(" ")
-                    val monthMap = mapOf(
-                        "JAN" to "01", "FEB" to "02", "MAR" to "03", "APR" to "04",
-                        "MAY" to "05", "JUN" to "06", "JUL" to "07", "AUG" to "08",
-                        "SEP" to "09", "OCT" to "10", "NOV" to "11", "DEC" to "12"
-                    )
-                    val mm = monthMap[parts.getOrNull(0)?.uppercase()?.take(3)] ?: "01"
-                    val yyyy = parts.getOrNull(1)?.take(4) ?: "2026"
-                    return "$yyyy-$mm"
-                }
-                pausedRanges.add(
-                    PausedMonthsItem(
-                        id = randomUuid(),
-                        fromMonth = fromMonth,
-                        resumeMonth = resumeMonth,
-                        pausedMonths = pausedMonths,
-                        reason = reason
-                    )
-                )
+            onSave = { fromMonth, resumeMonth, reason ->
                 showPausedMonthsSheet = false
-                if (student.id.isNotBlank()) {
-                    detailScope.launch {
-                        operationsRepository.postPath(
-                            "/api/v1/students/${student.id}/billing-pauses",
-                            buildMap {
-                                put("startMonth", toYearMonth(fromMonth))
-                                put("resumeMonth", toYearMonth(resumeMonth))
-                                if (reason.isNotBlank()) put("reason", reason)
-                            }
+                detailScope.launch {
+                    operationsRepository.postPath(
+                        "/api/v1/students/${student.id}/billing-pauses",
+                        buildMap {
+                            put("startMonth", fromMonth)
+                            put("resumeMonth", resumeMonth)
+                            if (reason.isNotBlank()) put("reason", reason)
+                        }
+                    ).onSuccess { res ->
+                        // The answer is the whole pause history; the new entry is the one with these months.
+                        val saved = res.rows("pauses").firstOrNull {
+                            it.text("removedAt").isBlank() && it.text("startMonth") == fromMonth && it.text("resumeMonth") == resumeMonth
+                        }
+                        pausedRanges.add(
+                            PausedMonthsItem(
+                                id = saved?.text("id") ?: res.text("id"),
+                                fromMonth = fromMonth,
+                                resumeMonth = resumeMonth,
+                                pausedMonths = monthKeysBetween(fromMonth, resumeMonth),
+                                reason = reason
+                            )
                         )
+                    }.onFailure {
+                        infoDialogMessage = "Pause not saved" to (it.message ?: "Please try again.")
                     }
                 }
             }
@@ -1888,26 +1740,20 @@ private fun AdjustDuesBottomSheet(
 @Composable
 private fun AddPausedMonthsBottomSheet(
     onDismiss: () -> Unit,
-    onSave: (fromMonth: String, resumeMonth: String, pausedMonths: List<String>, reason: String) -> Unit
+    onSave: (fromMonth: String, resumeMonth: String, reason: String) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val orderedMonths = remember {
-        listOf("Aug 2026", "Sep 2026", "Oct 2026", "Nov 2026", "Dec 2026", "Jan 2027", "Feb 2027")
-    }
-    val firstMonthOptions = remember {
-        listOf("Dec 2026", "Nov 2026", "Oct 2026", "Sep 2026", "Aug 2026")
-    }
-    val resumeMonthOptions = remember {
-        listOf("Jan 2027", "Dec 2026", "Nov 2026", "Oct 2026", "Sep 2026")
-    }
+    // "yyyy-MM", as the backend takes them.
+    val firstMonthOptions = remember { (0 downTo -4).map { monthStart(it).toMonthKey() } }
+    val resumeMonthOptions = remember { (1 downTo -3).map { monthStart(it).toMonthKey() } }
 
     var selectedFirstMonth by remember { mutableStateOf<String?>(null) }
     var selectedResumeMonth by remember { mutableStateOf<String?>(null) }
     var reason by remember { mutableStateOf("") }
 
-    val firstIndex = selectedFirstMonth?.let { orderedMonths.indexOf(it) } ?: -1
-    val resumeIndex = selectedResumeMonth?.let { orderedMonths.indexOf(it) } ?: -1
-    val canSave = firstIndex >= 0 && resumeIndex > firstIndex
+    val first = selectedFirstMonth
+    val resume = selectedResumeMonth
+    val canSave = first != null && resume != null && resume > first
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -1956,7 +1802,7 @@ private fun AddPausedMonthsBottomSheet(
                 items(firstMonthOptions) { month ->
                     val selected = selectedFirstMonth == month
                     MonthChip(
-                        label = month,
+                        label = isoToLocalLabel("$month-01", "MMM yyyy"),
                         selected = selected,
                         onClick = { selectedFirstMonth = month }
                     )
@@ -1974,7 +1820,7 @@ private fun AddPausedMonthsBottomSheet(
                 items(resumeMonthOptions) { month ->
                     val selected = selectedResumeMonth == month
                     MonthChip(
-                        label = month,
+                        label = isoToLocalLabel("$month-01", "MMM yyyy"),
                         selected = selected,
                         onClick = { selectedResumeMonth = month }
                     )
@@ -1993,13 +1839,7 @@ private fun AddPausedMonthsBottomSheet(
 
             Button(
                 onClick = {
-                    val pausedSlice = orderedMonths.subList(firstIndex, resumeIndex)
-                    onSave(
-                        selectedFirstMonth!!,
-                        selectedResumeMonth!!,
-                        pausedSlice,
-                        reason.trim()
-                    )
+                    if (first != null && resume != null) onSave(first, resume, reason.trim())
                 },
                 enabled = canSave,
                 shape = RoundedCornerShape(16.dp),

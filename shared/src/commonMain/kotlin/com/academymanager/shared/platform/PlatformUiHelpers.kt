@@ -15,6 +15,16 @@ interface PlatformNavigator {
 @Composable
 expect fun rememberPlatformNavigator(): PlatformNavigator
 
+interface PlatformLocationFetcher {
+    fun fetchCurrentLocation(
+        onSuccess: (latitude: Double, longitude: Double) -> Unit,
+        onError: (String) -> Unit
+    )
+}
+
+@Composable
+expect fun rememberPlatformLocationFetcher(): PlatformLocationFetcher
+
 @Composable
 expect fun AcademyAvatarImage(
     url: String,

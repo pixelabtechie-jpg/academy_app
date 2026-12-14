@@ -73,6 +73,8 @@ import com.academymanager.core.ui.components.GlassPalette
 import com.academymanager.core.ui.components.LightGlassBackdrop
 import com.academymanager.core.ui.components.LoadingScreen
 import com.academymanager.core.common.toFormattedDate
+import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.text.selection.SelectionContainer
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -85,7 +87,6 @@ fun AddEditStudentScreen(
     val state by viewModel.formState.collectAsState()
     var showDatePicker by remember { mutableStateOf(false) }
     var alternatePhone by remember { mutableStateOf("") }
-    var loginPassword by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
     var rfidUid by remember { mutableStateOf("") }
 
@@ -102,6 +103,35 @@ fun AddEditStudentScreen(
             viewModel.resetSaveState()
             onNavigateBack()
         }
+    }
+
+    state.createdLogin?.let { login ->
+        AlertDialog(
+            onDismissRequest = {},
+            containerColor = GlassPalette.PureWhite,
+            title = { Text("Sign-in details", fontWeight = FontWeight.Bold, color = GlassPalette.ObsidianBlack) },
+            text = {
+                SelectionContainer {
+                    Text(
+                        text = buildList {
+                            add("Note these down now. The passwords won't be shown again.")
+                            if (login.studentPassword.isNotBlank()) {
+                                add("Student\nSign in with: ${login.studentLogin}\nPassword: ${login.studentPassword}")
+                            }
+                            if (login.parentPassword.isNotBlank()) {
+                                add("Parent\nSign in with: ${login.parentLogin}\nPassword: ${login.parentPassword}")
+                            }
+                        }.joinToString("\n\n"),
+                        color = GlassPalette.ObsidianBlack
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = viewModel::dismissCreatedLogin) {
+                    Text("I've noted them", color = GlassPalette.ElectricBlue, fontWeight = FontWeight.Bold)
+                }
+            }
+        )
     }
 
     if (showDatePicker) {
@@ -291,7 +321,9 @@ fun AddEditStudentScreen(
                             OutlinedTextField(
                                 value = state.residentialAddress,
                                 onValueChange = viewModel::onResidentialAddressChange,
-                                label = { Text("Residential Address") },
+                                label = { Text("Residential Address *") },
+                                isError = state.addressError != null,
+                                supportingText = state.addressError?.let { error -> { Text(error) } },
                                 placeholder = { Text("Street, area, city") },
                                 leadingIcon = {
                                     Icon(
@@ -418,7 +450,9 @@ fun AddEditStudentScreen(
                             OutlinedTextField(
                                 value = state.parentName,
                                 onValueChange = viewModel::onParentNameChange,
-                                label = { Text("Parent Name") },
+                                label = { Text("Parent Name *") },
+                                isError = state.parentNameError != null,
+                                supportingText = state.parentNameError?.let { error -> { Text(error) } },
                                 placeholder = { Text("e.g. Mr. Dixit") },
                                 singleLine = true,
                                 shape = RoundedCornerShape(14.dp),
@@ -429,7 +463,9 @@ fun AddEditStudentScreen(
                             OutlinedTextField(
                                 value = state.emergencyContact,
                                 onValueChange = viewModel::onEmergencyContactChange,
-                                label = { Text("Parent / Emergency Phone") },
+                                label = { Text("Parent / Emergency Phone *") },
+                                isError = state.parentPhoneError != null,
+                                supportingText = state.parentPhoneError?.let { error -> { Text(error) } },
                                 placeholder = { Text("10 digit phone") },
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
@@ -501,10 +537,12 @@ fun AddEditStudentScreen(
                             )
 
                             OutlinedTextField(
-                                value = loginPassword,
-                                onValueChange = { loginPassword = it },
+                                value = state.loginPassword,
+                                onValueChange = viewModel::onLoginPasswordChange,
                                 label = { Text("Login Password") },
-                                placeholder = { Text("Min 6 characters") },
+                                placeholder = { Text("Optional · min 8 characters") },
+                                isError = state.loginPasswordError != null,
+                                supportingText = state.loginPasswordError?.let { error -> { Text(error) } },
                                 leadingIcon = {
                                     Icon(Icons.Default.Lock, null, tint = GlassPalette.ElectricBlue)
                                 },

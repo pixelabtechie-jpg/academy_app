@@ -70,6 +70,8 @@ import com.academymanager.shared.presentation.students.StudentAvatar
 import com.academymanager.core.common.addDaysToMillis
 import com.academymanager.core.common.daysBetweenMillis
 import com.academymanager.core.common.toFormattedDate
+import com.academymanager.shared.util.toColor
+import com.academymanager.shared.util.toLabel
 
 private val EmeraldGreen = Color(0xFF10B981)
 private val CrimsonRed = Color(0xFFDC2626)
@@ -502,6 +504,14 @@ private fun StudentAttendanceGlassRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                if (selectedStatus != null && selectedStatus != AttendanceStatus.PRESENT && selectedStatus != AttendanceStatus.ABSENT) {
+                    Text(
+                        text = "Marked: ${selectedStatus.toLabel()}",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = selectedStatus.toColor()
+                    )
+                }
                 Spacer(modifier = Modifier.height(4.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     listOf("M", "T", "W", "T", "F", "S").forEach { d ->

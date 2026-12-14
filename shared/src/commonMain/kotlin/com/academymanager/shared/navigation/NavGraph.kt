@@ -24,7 +24,6 @@ import com.academymanager.shared.presentation.attendance.StaffAttendanceScreen
 import com.academymanager.shared.presentation.auth.AuthViewModel
 import com.academymanager.shared.presentation.auth.GetStartedScreen
 import com.academymanager.shared.presentation.auth.OtpVerificationScreen
-import com.academymanager.shared.presentation.auth.RoleSelectionScreen
 import com.academymanager.shared.presentation.auth.SignInScreen
 import com.academymanager.shared.presentation.auth.SplashScreen
 import com.academymanager.shared.presentation.batches.AddEditBatchScreen
@@ -69,13 +68,16 @@ import com.academymanager.shared.presentation.students.StudentDetailScreen
 import com.academymanager.shared.presentation.students.StudentListScreen
 import com.academymanager.shared.presentation.updates.AcademyUpdatesScreen
 import com.academymanager.shared.presentation.updates.CreateUpdateScreen
+import androidx.compose.runtime.rememberCoroutineScope
+import com.academymanager.domain.repository.AuthRepository
+import kotlinx.coroutines.launch
+import org.koin.compose.koinInject
 
 sealed class Screen(val route: String) {
     object Splash : Screen("splash")
     object Auth : Screen("auth")
     object GetStarted : Screen("get_started")
     object OtpVerification : Screen("otp_verification")
-    object RoleSelect : Screen("role_select")
     object Dashboard : Screen("dashboard")
     object StudentList : Screen("student_list")
     object StudentDetail : Screen("student_detail/{studentId}") {
@@ -135,6 +137,9 @@ sealed class Screen(val route: String) {
     object HelpFaq : Screen("help_faq")
     object StudentProgress : Screen("student_progress")
     object StudentCertificates : Screen("student_certificates")
+    object ParentChildCertificates : Screen("parent_child_certificates/{studentId}") {
+        fun createRoute(studentId: String) = "parent_child_certificates/$studentId"
+    }
     object EditProfile : Screen("edit_profile")
     object Communicator : Screen("communicator")
     object CreateUpdate : Screen("create_update?updateId={updateId}") {
@@ -148,7 +153,9 @@ sealed class Screen(val route: String) {
     // Parent-specific
     object ParentDashboard : Screen("parent_dashboard")
     object StudentDashboard : Screen("student_dashboard")
-    object ParentChildDetail : Screen("parent_child_detail")
+    object ParentChildDetail : Screen("parent_child_detail/{studentId}") {
+        fun createRoute(studentId: String) = "parent_child_detail/$studentId"
+    }
     object ParentChangePassword : Screen("parent_change_password")
     object ParentFeeList : Screen("parent_fee_list")
 }
@@ -167,6 +174,8 @@ fun AcademyNavHost(
     userRole: UserRole? = null
 ) {
     val resolvedStartDestination = userRole?.toGraphRoute() ?: startDestination
+    val authRepository: AuthRepository = koinInject()
+    val signOutScope = rememberCoroutineScope()
 
     NavHost(
         navController = navController,
@@ -254,24 +263,7 @@ fun AcademyNavHost(
                 val authViewModel: AuthViewModel = koinViewModel(viewModelStoreOwner = parentEntry)
                 OtpVerificationScreen(
                     onBack = { navController.popBackStack() },
-                    onNavigateToRoleSelection = {
-                        navController.navigate(Screen.RoleSelect.route)
-                    },
                     onAuthSuccess = { role ->
-                        navController.navigate(role.toGraphRoute()) {
-                            popUpTo("auth_graph") { inclusive = true }
-                        }
-                    },
-                    viewModel = authViewModel
-                )
-            }
-            composable(Screen.RoleSelect.route) { backStackEntry ->
-                val parentEntry = remember(backStackEntry) {
-                    navController.getBackStackEntry("auth_graph")
-                }
-                val authViewModel: AuthViewModel = koinViewModel(viewModelStoreOwner = parentEntry)
-                RoleSelectionScreen(
-                    onRoleSelected = { role ->
                         navController.navigate(role.toGraphRoute()) {
                             popUpTo("auth_graph") { inclusive = true }
                         }
@@ -852,8 +844,11 @@ fun AcademyNavHost(
                     onNavigateToHolidays = { navController.navigate(Screen.Holidays.route) },
                     onNavigateToQrAttendance = { navController.navigate(Screen.QrAttendance.route) },
                     onLogout = {
-                        navController.navigate(Screen.Auth.route) {
-                            popUpTo(0) { inclusive = true }
+                        signOutScope.launch {
+                            authRepository.signOut()
+                            navController.navigate(Screen.Auth.route) {
+                                popUpTo(0) { inclusive = true }
+                            }
                         }
                     }
                 )
@@ -886,32 +881,43 @@ fun AcademyNavHost(
         navigation(startDestination = Screen.ParentDashboard.route, route = "parent_graph") {
             composable(Screen.ParentDashboard.route) {
                 ParentPortalScreen(
-                    onNavigateToChildDetails = { navController.navigate(Screen.ParentChildDetail.route) },
+                    onNavigateToChildDetails = { navController.navigate(Screen.ParentChildDetail.createRoute(it)) },
                     onNavigateToChangePassword = { navController.navigate(Screen.ParentChangePassword.route) },
                     onNavigateToUpdates = { navController.navigate(Screen.AcademyUpdates.route) },
                     onNavigateToHolidays = { navController.navigate(Screen.Holidays.route) },
                     onLogout = {
-                        navController.navigate(Screen.Auth.route) {
-                            popUpTo(0) { inclusive = true }
+                        signOutScope.launch {
+                            authRepository.signOut()
+                            navController.navigate(Screen.Auth.route) {
+                                popUpTo(0) { inclusive = true }
+                            }
                         }
                     }
                 )
             }
-            composable(Screen.ParentChildDetail.route) {
+            composable(
+                route = Screen.ParentChildDetail.route,
+                arguments = listOf(navArgument("studentId") { type = NavType.StringType })
+            ) { backStackEntry ->
+                val studentId = backStackEntry.arguments?.getString("studentId") ?: return@composable
                 ParentChildDetailScreen(
+                    studentId = studentId,
                     onBack = { navController.popBackStack() },
-                    onNavigateToCertificates = { navController.navigate(Screen.StudentCertificates.route) }
+                    onNavigateToCertificates = {
+                        navController.navigate(Screen.ParentChildCertificates.createRoute(studentId))
+                    }
                 )
             }
             composable(Screen.ParentChangePassword.route) {
                 ParentChangePasswordScreen(onBack = { navController.popBackStack() })
             }
-            composable(Screen.StudentProgress.route) {
-                StudentProgressScreen(onBack = { navController.popBackStack() })
-            }
-            composable(Screen.StudentCertificates.route) {
+            composable(
+                route = Screen.ParentChildCertificates.route,
+                arguments = listOf(navArgument("studentId") { type = NavType.StringType })
+            ) { backStackEntry ->
+                val studentId = backStackEntry.arguments?.getString("studentId") ?: return@composable
                 StudentCertificatesScreen(
-                    subtitle = "Sandesh S · 0 certificates",
+                    basePath = "/api/parent/students/$studentId",
                     onBack = { navController.popBackStack() }
                 )
             }

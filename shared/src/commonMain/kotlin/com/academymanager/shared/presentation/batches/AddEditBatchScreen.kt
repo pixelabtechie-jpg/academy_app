@@ -341,14 +341,18 @@ fun AddEditBatchScreen(
                     ) {
                         SectionLabel("LOCATION & TIMING")
 
-                        val presetLocations = emptyList<String>()
+                        val selectedLocationName = formState.locations
+                            .firstOrNull { it.id == formState.courtId }
+                            ?.let { if (it.city.isNotBlank()) "${it.name} (${it.city})" else it.name }
+                            ?: formState.courtId
                         ExposedDropdownMenuBox(
                             expanded = locationExpanded,
                             onExpandedChange = { locationExpanded = !locationExpanded }
                         ) {
                             OutlinedTextField(
-                                value = formState.courtId,
-                                onValueChange = viewModel::onCourtChange,
+                                value = selectedLocationName,
+                                onValueChange = {},
+                                readOnly = true,
                                 placeholder = { Text("Select a location (optional)", color = GlassPalette.MutedSlate) },
                                 leadingIcon = {
                                     Icon(Icons.Default.LocationOn, null, tint = GlassPalette.ElectricBlue)
@@ -367,14 +371,23 @@ fun AddEditBatchScreen(
                                 expanded = locationExpanded,
                                 onDismissRequest = { locationExpanded = false }
                             ) {
-                                presetLocations.forEach { loc ->
+                                if (formState.locations.isEmpty()) {
                                     DropdownMenuItem(
-                                        text = { Text(loc) },
-                                        onClick = {
-                                            viewModel.onCourtChange(loc)
-                                            locationExpanded = false
-                                        }
+                                        text = { Text("No locations available", color = GlassPalette.MutedSlate) },
+                                        enabled = false,
+                                        onClick = {}
                                     )
+                                } else {
+                                    formState.locations.forEach { loc ->
+                                        val label = if (loc.city.isNotBlank()) "${loc.name} (${loc.city})" else loc.name
+                                        DropdownMenuItem(
+                                            text = { Text(label) },
+                                            onClick = {
+                                                viewModel.onCourtChange(loc.id)
+                                                locationExpanded = false
+                                            }
+                                        )
+                                    }
                                 }
                             }
                         }
