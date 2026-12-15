@@ -86,9 +86,7 @@ fun AddEditStudentScreen(
 ) {
     val state by viewModel.formState.collectAsState()
     var showDatePicker by remember { mutableStateOf(false) }
-    var alternatePhone by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
-    var rfidUid by remember { mutableStateOf("") }
 
     LaunchedEffect(studentId, preselectedBatchId) {
         if (studentId.isNullOrBlank()) {
@@ -300,8 +298,8 @@ fun AddEditStudentScreen(
                             )
 
                             OutlinedTextField(
-                                value = alternatePhone,
-                                onValueChange = { alternatePhone = it.filter { c -> c.isDigit() }.take(10) },
+                                value = state.alternatePhone,
+                                onValueChange = viewModel::onAlternatePhoneChange,
                                 label = { Text("Alternate Phone") },
                                 placeholder = { Text("Alternate number") },
                                 leadingIcon = {
@@ -567,8 +565,8 @@ fun AddEditStudentScreen(
                             )
 
                             OutlinedTextField(
-                                value = rfidUid,
-                                onValueChange = { rfidUid = it },
+                                value = state.rfidUid,
+                                onValueChange = viewModel::onRfidUidChange,
                                 label = { Text("RFID Card UID (Optional)") },
                                 placeholder = { Text("Scan or type card UID") },
                                 singleLine = true,

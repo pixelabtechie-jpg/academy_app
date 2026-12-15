@@ -55,7 +55,8 @@ sealed interface FeeDetailUiState {
     data class Loaded(
         val invoice: FeeInvoice,
         val student: Student?,
-        val paymentState: PaymentState = PaymentState.Idle
+        val paymentState: PaymentState = PaymentState.Idle,
+        val canPay: Boolean = false
     ) : FeeDetailUiState
 
     data class Error(val message: String) : FeeDetailUiState
@@ -199,6 +200,7 @@ class FeeViewModel constructor(
                         return@launch
                     }
                     cachedAcademyId = profile.academyId
+                    cachedRole = profile.role
                     profile.academyId
                 }
 
@@ -209,7 +211,8 @@ class FeeViewModel constructor(
                     _detailUiState.value = FeeDetailUiState.Loaded(
                         invoice = invoice,
                         student = student,
-                        paymentState = PaymentState.Idle
+                        paymentState = PaymentState.Idle,
+                        canPay = cachedRole == UserRole.PARENT
                     )
                 }.onFailure { e ->
                     _detailUiState.value = FeeDetailUiState.Error(

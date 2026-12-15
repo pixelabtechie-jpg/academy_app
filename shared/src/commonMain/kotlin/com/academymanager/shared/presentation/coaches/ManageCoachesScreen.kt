@@ -345,7 +345,10 @@ fun ManageCoachesScreen(
                                 selectedCoach = updated
                             },
                             onAssignRfid = { uid ->
-                                dialogInfo = "RFID Assigned" to "Card $uid assigned to ${coach.name}."
+                                val updated = coach.copy(rfidUid = uid.trim())
+                                viewModel.updateCoach(updated)
+                                selectedCoach = updated
+                                dialogInfo = "RFID Assigned" to "Card ${uid.trim()} assigned to ${coach.name}."
                             }
                         )
                     }
@@ -632,7 +635,7 @@ private fun CoachDetailsContent(
     onAssignRfid: (String) -> Unit
 ) {
     val initials = coachInitials(coach.name)
-    var rfidUid by remember { mutableStateOf("") }
+    var rfidUid by remember(coach.id) { mutableStateOf(coach.rfidUid) }
     var showAssignBatchSheet by remember { mutableStateOf(false) }
 
     val assignedBatches = remember(coach.batchIds, allBatches) {
@@ -1091,7 +1094,7 @@ private fun CoachPermissionsContent(
     var enabledSections by remember {
         mutableStateOf(setOf("Students", "Batches", "Assessments"))
     }
-    var allLocationsAccess by remember { mutableStateOf(true) }
+    var allLocationsAccess by remember(coach.id) { mutableStateOf(coach.allLocations) }
 
     Column(
         modifier = Modifier

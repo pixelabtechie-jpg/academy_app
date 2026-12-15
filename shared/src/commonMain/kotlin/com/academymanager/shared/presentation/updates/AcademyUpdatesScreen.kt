@@ -175,6 +175,20 @@ class AcademyUpdatesViewModel constructor(
         val id = (this["id"] as? String)?.takeIf { it.isNotBlank() } ?: return null
         val rawCategory = (this["category"] as? String ?: this["updateType"] as? String).orEmpty()
         val rawStatus = (this["status"] as? String).orEmpty().uppercase()
+        val rawAudience = (this["audience"] as? String).orEmpty().uppercase()
+        val audienceLabel = when (rawAudience) {
+            "COACHES" -> "Coaches"
+            "STUDENTS" -> "Students"
+            "PARENTS" -> "Parents"
+            "MANAGERS" -> "Managers"
+            else -> "Entire academy"
+        }
+        val mappedStatus = when {
+            this["expired"] as? Boolean == true -> UpdatePostStatus.EXPIRED
+            rawStatus == "DRAFT" -> UpdatePostStatus.DRAFT
+            rawStatus == "ARCHIVED" -> UpdatePostStatus.ARCHIVED
+            else -> UpdatePostStatus.PUBLISHED
+        }
         return AcademyUpdateItem(
             id = id,
             type = rawCategory.lowercase().split('_', ' ').filter { it.isNotBlank() }
@@ -185,8 +199,8 @@ class AcademyUpdatesViewModel constructor(
             youtubeLink = (this["youtubeUrl"] as? String).orEmpty(),
             imageUrl = (this["imageUrl"] as? String).orEmpty(),
             expiresAt = (this["expiresAt"] as? String).orEmpty(),
-            audience = (this["audience"] as? String)?.takeIf { it.isNotBlank() } ?: "Entire academy",
-            status = if (rawStatus == "ARCHIVED") UpdatePostStatus.ARCHIVED else UpdatePostStatus.PUBLISHED,
+            audience = audienceLabel,
+            status = mappedStatus,
             isPinned = this["pinned"] as? Boolean ?: false,
             isImportant = this["important"] as? Boolean ?: false,
             dateLabel = isoToDisplayDate(this["createdAt"] as? String)
@@ -210,13 +224,27 @@ class AcademyUpdatesViewModel constructor(
         }
     }
 
+    private fun normalizeAudience(raw: String): String = when (raw.trim().uppercase()) {
+        "COACHES" -> "COACHES"
+        "STUDENTS" -> "STUDENTS"
+        "PARENTS" -> "PARENTS"
+        "MANAGERS" -> "MANAGERS"
+        else -> "ALL"
+    }
+
     private fun AcademyUpdateItem.toPayload(): Map<String, Any> = buildMap {
         put("category", normalizeUpdateCategory(type))
         put("title", title)
         put("body", description.ifBlank { title })
-        put("status", if (status == UpdatePostStatus.ARCHIVED) "ARCHIVED" else "PUBLISHED")
+        put("status", when (status) {
+            UpdatePostStatus.DRAFT -> "DRAFT"
+            UpdatePostStatus.ARCHIVED -> "ARCHIVED"
+            else -> "PUBLISHED"
+        })
         put("pinned", isPinned)
         put("important", isImportant)
+        put("audience", normalizeAudience(audience))
+        if (youtubeLink.isNotBlank()) put("youtubeUrl", youtubeLink.trim())
         if (imageUrl.isNotBlank()) put("imageUrl", imageUrl.trim())
         if (expiresAt.isNotBlank()) put("expiresAt", expiresAt.trim())
     }
@@ -226,7 +254,7 @@ class AcademyUpdatesViewModel constructor(
 
     fun saveUpdate(item: AcademyUpdateItem, isEdit: Boolean) {
         val previous = if (isEdit) _updates.value.firstOrNull { it.id == item.id } else null
-        val wasOnServer = previous != null && previous.status != UpdatePostStatus.DRAFT && uuidRegex.matches(previous.id)
+        val wasOnServer = previous != null && uuidRegex.matches(previous.id)
         val tempId = if (isEdit) item.id else randomUuid()
         val saved = item.copy(
             id = tempId,
@@ -237,14 +265,6 @@ class AcademyUpdatesViewModel constructor(
         }
 
         viewModelScope.launch {
-            if (saved.status == UpdatePostStatus.DRAFT) {
-                // No draft support on the backend: unpublish from the server, keep the copy locally.
-                if (wasOnServer) {
-                    operationsRepository.deleteCollectionItem(academyId, "updates", tempId)
-                        .onFailure { e -> _message.value = e.message ?: "Failed to unpublish update" }
-                }
-                return@launch
-            }
             if (wasOnServer) {
                 operationsRepository.updateCollectionItem(academyId, "updates", tempId, saved.toPayload())
                     .onSuccess { loadUpdates() }

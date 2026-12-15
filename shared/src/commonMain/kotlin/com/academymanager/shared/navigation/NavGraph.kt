@@ -644,10 +644,51 @@ fun AcademyNavHost(
         navigation(startDestination = Screen.CoachDashboard.route, route = "coach_graph") {
             composable(Screen.CoachDashboard.route) {
                 DashboardScreen(
+                    onNavigateToStudents = { navController.navigate(Screen.StudentList.route) },
                     onNavigateToBatches = { navController.navigate(Screen.CoachBatchList.route) },
+                    onNavigateToFees = { navController.navigate(Screen.FeeList.route) },
                     onNavigateToNotifications = { navController.navigate(Screen.NotificationCenter.route) },
+                    onNavigateToAddStudent = { navController.navigate(Screen.AddStudent.createRoute()) },
+                    onNavigateToAddBatch = { navController.navigate(Screen.AddBatch.route) },
+                    onNavigateToCoaches = { navController.navigate(Screen.ManageCoaches.route) },
+                    onNavigateToLocations = { navController.navigate(Screen.Locations.route) },
+                    onNavigateToOpsManagers = { navController.navigate(Screen.OperationsManagers.route) },
+                    onNavigateToEnquiries = { navController.navigate(Screen.Enquiries.route) },
+                    onNavigateToStaffAttendance = { navController.navigate(Screen.StaffAttendance.route) },
+                    onNavigateToMyAttendance = { navController.navigate(Screen.MyAttendance.route) },
+                    onNavigateToAcademySettings = { navController.navigate(Screen.AcademySettings.route) },
+                    onNavigateToAcademyUpdates = { navController.navigate(Screen.AcademyUpdates.route) },
+                    onNavigateToOwnerPanel = { navController.navigate(Screen.OwnerPanel.route) },
+                    onNavigateToHolidays = { navController.navigate(Screen.Holidays.route) },
+                    onNavigateToBilling = { navController.navigate(Screen.Billing.route) },
+                    onNavigateToSubscription = { navController.navigate(Screen.Subscription.route) },
+                    onNavigateToCommunicator = { navController.navigate(Screen.Communicator.route) },
+                    onNavigateToTournamentFees = { navController.navigate(Screen.TournamentFees.route) },
+                    onNavigateToTournaments = { navController.navigate(Screen.Tournaments.route) },
+                    onNavigateToDropoutPool = { navController.navigate(Screen.DropoutPool.route) },
+                    onNavigateToFeedback = { navController.navigate(Screen.Feedback.route) },
+                    onNavigateToHelpFaq = { navController.navigate(Screen.HelpFaq.route) },
+                    onNavigateToEditProfile = { navController.navigate(Screen.EditProfile.route) },
+                    onStudentClick = { studentId ->
+                        navController.navigate(Screen.StudentDetail.createRoute(studentId))
+                    },
+                    onFeeClick = { feeId ->
+                        navController.navigate(Screen.FeeDetail.createRoute(feeId))
+                    },
                     onBatchClick = { batchId ->
                         navController.navigate(Screen.AttendanceMarking.createRoute(batchId))
+                    },
+                    onEditBatch = { batchId ->
+                        navController.navigate(Screen.EditBatch.createRoute(batchId))
+                    },
+                    onMarkAttendance = { batchId ->
+                        navController.navigate(Screen.AttendanceMarking.createRoute(batchId))
+                    },
+                    onAddEnquiry = { batchId ->
+                        navController.navigate(Screen.AddEnquiry.createRoute(batchId))
+                    },
+                    onAddStudentForBatch = { batchId ->
+                        navController.navigate(Screen.AddStudent.createRoute(batchId))
                     },
                     onLogout = {
                         navController.navigate(Screen.Auth.route) {

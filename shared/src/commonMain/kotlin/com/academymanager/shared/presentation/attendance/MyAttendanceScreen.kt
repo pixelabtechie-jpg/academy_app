@@ -90,12 +90,21 @@ private data class CheckInRecord(
     val dateMillis: Long,
     val status: String,
     val checkInAt: String,
-    val distanceMeters: Double?
+    val distanceMeters: Double?,
+    val checkOutAt: String = "",
+    val workedMinutes: Long? = null
 )
 
 private fun Map<*, *>.toCheckInRecord(): CheckInRecord? {
     val date = isoToEpochMillis(text("attendanceDate")) ?: return null
-    return CheckInRecord(date, text("status"), text("checkInAt"), number("distanceMeters"))
+    return CheckInRecord(
+        dateMillis = date,
+        status = text("status"),
+        checkInAt = text("checkInAt"),
+        distanceMeters = number("distanceMeters"),
+        checkOutAt = text("checkOutAt"),
+        workedMinutes = number("workedMinutes")?.toLong()
+    )
 }
 
 @Composable
@@ -110,6 +119,8 @@ fun MyAttendanceScreen(
     var isBusy by remember { mutableStateOf(true) }
     var checkInError by remember { mutableStateOf<String?>(null) }
     var checkedInTime by remember { mutableStateOf<String?>(null) }
+    var checkedOutTime by remember { mutableStateOf<String?>(null) }
+    var workedMinutes by remember { mutableStateOf<Long?>(null) }
     val operationsRepository: OperationsRepository = koinInject()
     val locationFetcher = rememberPlatformLocationFetcher()
     val scope = rememberCoroutineScope()
@@ -135,8 +146,12 @@ fun MyAttendanceScreen(
         scope.launch {
             operationsRepository.getPath("/api/v1/coach-attendance/context")
                 .onSuccess { context ->
-                    checkedInTime = isoToLocalLabel(context.child("todayRecord").text("checkInAt"), "hh:mm a")
+                    val todayRec = context.child("todayRecord")
+                    checkedInTime = isoToLocalLabel(todayRec.text("checkInAt"), "hh:mm a")
                         .ifBlank { null }
+                    checkedOutTime = isoToLocalLabel(todayRec.text("checkOutAt"), "hh:mm a")
+                        .ifBlank { null }
+                    workedMinutes = todayRec.number("workedMinutes")?.toLong()
                 }
                 .onFailure { checkInError = it.message ?: "Couldn't load your attendance." }
         }
@@ -166,12 +181,34 @@ fun MyAttendanceScreen(
         scope.launch {
             operationsRepository.postPath(
                 "/api/v1/coach-attendance/check-in",
-                mapOf("latitude" to location.latitude, "longitude" to location.longitude)
+                mapOf("latitude" to location.latitude, "longitude" to location.longitude, "accuracyMeters" to 10.0)
             ).onSuccess {
                 checkedInTime = isoToLocalLabel(it.text("checkInAt"), "hh:mm a")
                     .ifBlank { currentTimeMillis().toFormattedDate("hh:mm a") }
+                checkedOutTime = isoToLocalLabel(it.text("checkOutAt"), "hh:mm a").ifBlank { null }
+                workedMinutes = it.number("workedMinutes")?.toLong()
             }.onFailure {
                 checkInError = it.message ?: "Check-in failed. Please try again."
+            }
+            isBusy = false
+        }
+    }
+
+    fun checkOut() {
+        val location = device ?: return
+        if (isBusy) return
+        isBusy = true
+        checkInError = null
+        scope.launch {
+            operationsRepository.postPath(
+                "/api/v1/coach-attendance/check-out",
+                mapOf("latitude" to location.latitude, "longitude" to location.longitude, "accuracyMeters" to 10.0)
+            ).onSuccess {
+                checkedOutTime = isoToLocalLabel(it.text("checkOutAt"), "hh:mm a")
+                    .ifBlank { currentTimeMillis().toFormattedDate("hh:mm a") }
+                workedMinutes = it.number("workedMinutes")?.toLong()
+            }.onFailure {
+                checkInError = it.message ?: "Check-out failed. Please try again."
             }
             isBusy = false
         }
@@ -278,8 +315,11 @@ fun MyAttendanceScreen(
                         insideGeofence = insideGeofence,
                         geofenceMessage = geofenceMessage,
                         checkedInTime = checkedInTime,
+                        checkedOutTime = checkedOutTime,
+                        workedMinutes = workedMinutes,
                         checkInError = checkInError,
                         onCheckIn = { checkIn() },
+                        onCheckOut = { checkOut() },
                         onRefresh = { refresh() },
                         modifier = Modifier.weight(1f)
                     )
@@ -298,8 +338,11 @@ private fun MyAttendanceCheckInTab(
     insideGeofence: Boolean,
     geofenceMessage: String,
     checkedInTime: String?,
+    checkedOutTime: String?,
+    workedMinutes: Long?,
     checkInError: String?,
     onCheckIn: () -> Unit,
+    onCheckOut: () -> Unit,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -382,6 +425,7 @@ private fun MyAttendanceCheckInTab(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = when {
+                                    checkedOutTime != null -> "Checked out today"
                                     checkedInTime != null -> "Checked in today"
                                     isBusy -> "Checking your distance…"
                                     insideGeofence -> "Inside the academy geofence"
@@ -391,8 +435,16 @@ private fun MyAttendanceCheckInTab(
                                 color = GlassPalette.ObsidianBlack,
                                 fontSize = 15.sp
                             )
+                            val statusSubtitle = when {
+                                checkedInTime != null && checkedOutTime != null -> {
+                                    val mins = workedMinutes?.let { " · ${it} min" }.orEmpty()
+                                    "In: $checkedInTime · Out: $checkedOutTime$mins"
+                                }
+                                checkedInTime != null -> "Checked in at $checkedInTime"
+                                else -> geofenceMessage
+                            }
                             Text(
-                                text = checkedInTime?.let { "Checked in at $it" } ?: geofenceMessage,
+                                text = statusSubtitle,
                                 fontSize = 12.sp,
                                 color = GlassPalette.DarkMuted
                             )
@@ -413,6 +465,21 @@ private fun MyAttendanceCheckInTab(
                                 .height(48.dp)
                         ) {
                             Text("Check In Now", color = Color.White, fontWeight = FontWeight.Bold)
+                        }
+                    } else if (insideGeofence && checkedInTime != null && checkedOutTime == null) {
+                        Button(
+                            onClick = onCheckOut,
+                            enabled = !isBusy,
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFF0F766E),
+                                contentColor = Color.White
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                        ) {
+                            Text("Check Out Now", color = Color.White, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -537,10 +604,17 @@ private fun MyAttendanceHistoryTab(modifier: Modifier = Modifier) {
                                 fontSize = 14.sp,
                                 color = GlassPalette.ObsidianBlack
                             )
-                            val time = isoToLocalLabel(record.checkInAt, "hh:mm a")
-                            val distance = record.distanceMeters?.let { "${it.toInt()} m from the academy" }
+                            val inTime = isoToLocalLabel(record.checkInAt, "hh:mm a")
+                            val outTime = isoToLocalLabel(record.checkOutAt, "hh:mm a")
+                            val timeLabel = when {
+                                inTime.isNotBlank() && outTime.isNotBlank() -> "$inTime – $outTime"
+                                inTime.isNotBlank() -> "In $inTime"
+                                else -> null
+                            }
+                            val minsLabel = record.workedMinutes?.let { "$it min" }
+                            val distance = record.distanceMeters?.let { "${it.toInt()} m" }
                             Text(
-                                text = listOfNotNull(time.ifBlank { null }, distance).joinToString(" · "),
+                                text = listOfNotNull(timeLabel, minsLabel, distance).joinToString(" · "),
                                 fontSize = 12.sp,
                                 color = GlassPalette.DarkMuted
                             )

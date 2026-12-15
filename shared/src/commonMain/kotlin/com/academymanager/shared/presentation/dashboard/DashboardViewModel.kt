@@ -83,8 +83,22 @@ data class DashboardUiState(
     val isCheckedIn: Boolean = false,
     val checkInTime: String? = null,
     val showSetupChecklist: Boolean = true,
-    val currentDateFormatted: String = currentTimeMillis().toFormattedDate("EEEE, dd MMMM")
+    val currentDateFormatted: String = currentTimeMillis().toFormattedDate("EEEE, dd MMMM"),
+    val permissions: Map<String, Set<String>> = emptyMap(),
+    val permissionsLoaded: Boolean = false
 ) {
+    fun hasPermission(resource: String, action: String = "VIEW"): Boolean {
+        if (permissionsLoaded) {
+            val actions = permissions[resource.uppercase()] ?: return false
+            return action.uppercase() in actions
+        }
+        return when (userRole) {
+            UserRole.OWNER -> true
+            UserRole.COACH -> resource.uppercase() in setOf("BATCHES", "STUDENTS", "ATTENDANCE", "NOTIFICATIONS") && action.uppercase() == "VIEW"
+            else -> false
+        }
+    }
+
     companion object {
         const val DEFAULT_ACADEMY_ID = "default_academy"
 
@@ -218,7 +232,28 @@ class DashboardViewModel constructor(
                     emit(isoToLocalLabel(checkInAt, "hh:mm a").ifBlank { null })
                 }
 
-                combine(coreFlow, locationsFlow, updatesFlow, checkInFlow) { state, branchNames, updates, checkedInAt ->
+                val permissionsFlow = flow {
+                    val items = operationsRepository.getCollectionItems(academyId, "auth/me/permissions")
+                        .getOrNull()
+                    if (items == null) {
+                        emit(false to emptyMap<String, Set<String>>())
+                    } else {
+                        val map = linkedMapOf<String, MutableSet<String>>()
+                        items.forEach { item ->
+                            val allowed = (item["allowed"] as? Boolean) ?: false
+                            if (allowed) {
+                                val res = item.text("resource").uppercase()
+                                val act = item.text("action").uppercase()
+                                if (res.isNotBlank() && act.isNotBlank()) {
+                                    map.getOrPut(res) { linkedSetOf() }.add(act)
+                                }
+                            }
+                        }
+                        emit(true to map.mapValues { it.value.toSet() })
+                    }
+                }
+
+                combine(coreFlow, locationsFlow, updatesFlow, checkInFlow, permissionsFlow) { state, branchNames, updates, checkedInAt, (permsLoaded, permsMap) ->
                     val resolvedLocations = branchNames.ifEmpty {
                         state.locations.filter { it != "All" }
                     }
@@ -227,7 +262,9 @@ class DashboardViewModel constructor(
                         latestUpdates = updates,
                         isCheckedIn = checkedInAt != null,
                         checkInTime = checkedInAt,
-                        unavailable = failures.keys.toList()
+                        unavailable = failures.keys.toList(),
+                        permissions = permsMap,
+                        permissionsLoaded = permsLoaded
                     )
                 }
             }

@@ -174,8 +174,9 @@ class OperationsManagersViewModel constructor(
                         phone = (doc["phone"] as? String).orEmpty(),
                         title = (doc["title"] as? String)?.takeIf { it.isNotBlank() } ?: "Operations Manager",
                         isActive = (doc["status"] as? String)?.uppercase() !in setOf("DISABLED", "INACTIVE"),
-                        allLocations = previous?.allLocations ?: true,
-                        assignedLocations = previous?.assignedLocations.orEmpty(),
+                        allLocations = (doc["allLocations"] as? Boolean) ?: previous?.allLocations ?: true,
+                        assignedLocations = (doc["assignedLocationIds"] as? List<*>)?.mapNotNull { it as? String }
+                            ?: previous?.assignedLocations.orEmpty(),
                         permissions = previous?.permissions ?: OperationsManager().permissions
                     )
                 }
@@ -209,6 +210,8 @@ class OperationsManagersViewModel constructor(
                     put("password", password)
                     if (phone.isNotBlank()) put("phone", phone.trim())
                     put("title", cleanTitle)
+                    put("allLocations", allLocations)
+                    if (!allLocations && locations.isNotEmpty()) put("assignedLocationIds", locations)
                 }
                 operationsRepository.addCollectionItem(ACADEMY, COLLECTION, payload)
                     .onSuccess { newId ->
@@ -235,6 +238,8 @@ class OperationsManagersViewModel constructor(
                     put("title", cleanTitle)
                     // The backend has no INACTIVE status for staff accounts.
                     put("status", if (isActive) "ACTIVE" else "DISABLED")
+                    put("allLocations", allLocations)
+                    if (!allLocations && locations.isNotEmpty()) put("assignedLocationIds", locations)
                 }
                 operationsRepository.updateCollectionItem(ACADEMY, COLLECTION, editingId, payload)
                     .onSuccess {

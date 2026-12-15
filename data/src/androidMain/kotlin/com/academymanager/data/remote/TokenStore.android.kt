@@ -41,6 +41,10 @@ actual fun defaultApiBaseUrl(): String {
         Build.MODEL.contains("google_sdk") ||
         Build.MODEL.contains("Emulator") ||
         Build.MODEL.contains("Android SDK built for x86") ||
+        Build.MODEL.contains("sdk_gphone") ||
+        Build.PRODUCT.contains("sdk_gphone") ||
+        Build.HARDWARE.contains("goldfish") ||
+        Build.HARDWARE.contains("ranchu") ||
         Build.MANUFACTURER.contains("Genymotion") ||
         (Build.BRAND.startsWith("generic") && Build.DEVICE.startsWith("generic")) ||
         Build.PRODUCT == "google_sdk"

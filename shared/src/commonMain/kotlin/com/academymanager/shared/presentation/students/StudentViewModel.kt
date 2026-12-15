@@ -68,6 +68,8 @@ data class AddEditStudentUiState(
     val joiningDate: String = "",
     val medicalInfo: String = "",
     val additionalInfo: String = "",
+    val alternatePhone: String = "",
+    val rfidUid: String = "",
     /** Server copy being edited; carries fields the form doesn't show (status, admission no...). */
     val originalStudent: Student? = null,
     val nameError: String? = null,
@@ -367,6 +369,8 @@ class StudentViewModel constructor(
                             joiningDate = student.joiningDate,
                             medicalInfo = student.medicalInfo,
                             additionalInfo = student.additionalInfo,
+                            alternatePhone = student.alternatePhone,
+                            rfidUid = student.rfidUid,
                             originalStudent = student,
                             error = null
                         )
@@ -473,6 +477,25 @@ class StudentViewModel constructor(
         return if (digits.length == 12 && digits.startsWith("91")) digits.drop(2) else digits
     }
 
+    fun onAlternatePhoneChange(value: String) {
+        _formState.update { it.copy(alternatePhone = value.filter { c -> c.isDigit() }.take(10), error = null) }
+    }
+
+    fun onRfidUidChange(value: String) {
+        _formState.update { it.copy(rfidUid = value, error = null) }
+    }
+
+    fun updateStudentRfid(student: Student, rfidUid: String, onDone: (String?) -> Unit) {
+        viewModelScope.launch {
+            studentRepository.updateStudent(student.copy(rfidUid = rfidUid.trim()))
+                .onSuccess {
+                    loadStudentDetail(student.id)
+                    onDone(null)
+                }
+                .onFailure { e -> onDone(e.message ?: "Failed to update RFID card") }
+        }
+    }
+
     fun saveStudent() {
         val current = _formState.value
         val trimmedName = current.name.trim()
@@ -547,7 +570,9 @@ class StudentViewModel constructor(
                 monthlyFee = monthlyFee,
                 joiningDate = current.joiningDate.trim(),
                 medicalInfo = current.medicalInfo.trim(),
-                additionalInfo = current.additionalInfo.trim()
+                additionalInfo = current.additionalInfo.trim(),
+                alternatePhone = current.alternatePhone.trim(),
+                rfidUid = current.rfidUid.trim()
             )
 
             val result = if (current.isEditMode && !current.studentId.isNullOrBlank()) {

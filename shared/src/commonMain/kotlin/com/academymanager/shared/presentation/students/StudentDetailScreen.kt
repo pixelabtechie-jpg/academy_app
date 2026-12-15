@@ -201,7 +201,10 @@ fun StudentDetailScreen(
                         onNavigateBack = onNavigateBack,
                         onEditStudentClick = { onEditStudentClick(studentId) },
                         onFeeClick = onFeeClick,
-                        onDeleteClick = { showDeleteDialog = true }
+                        onDeleteClick = { showDeleteDialog = true },
+                        onUpdateRfid = { uid, onDone ->
+                            viewModel.updateStudentRfid(state.student!!, uid, onDone)
+                        }
                     )
                 }
             }
@@ -218,13 +221,19 @@ private fun StudentDetailContent(
     onNavigateBack: () -> Unit,
     onEditStudentClick: () -> Unit,
     onFeeClick: ((String) -> Unit)?,
-    onDeleteClick: () -> Unit
+    onDeleteClick: () -> Unit,
+    onUpdateRfid: (String, (String?) -> Unit) -> Unit
 ) {
     val platformNavigator = rememberPlatformNavigator()
     var isActive by remember(student.id, student.status) {
         mutableStateOf(student.status.isBlank() || student.status.equals("ACTIVE", ignoreCase = true))
     }
     var infoDialogMessage by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var showRfidDialog by remember { mutableStateOf(false) }
+    var rfidInput by remember(student.id, student.rfidUid) { mutableStateOf(student.rfidUid) }
+    var showAddNoteDialog by remember { mutableStateOf(false) }
+    var newNoteInput by remember { mutableStateOf("") }
+    val coachNotes = remember(student.id) { mutableStateListOf<Map<String, Any?>>() }
     var showAdjustDuesSheet by remember { mutableStateOf(false) }
     var showPausedMonthsSheet by remember { mutableStateOf(false) }
     val feeAdjustments = remember(student.id) { mutableStateListOf<FeeAdjustmentItem>() }
@@ -234,6 +243,11 @@ private fun StudentDetailContent(
 
     LaunchedEffect(student.id) {
         if (student.id.isNotBlank()) {
+            operationsRepository.getCollectionItems(student.academyId, "students/${student.id}/coach-notes")
+                .onSuccess { list ->
+                    coachNotes.clear()
+                    coachNotes.addAll(list)
+                }
             operationsRepository.getPath("/api/v1/students/${student.id}/billing-pauses").onSuccess { res ->
                 pausedRanges.clear()
                 res.rows("pauses").filter { it.text("removedAt").isBlank() }.forEach { p ->
@@ -288,6 +302,92 @@ private fun StudentDetailContent(
     val amountDue = (totalCharged - totalPaid).coerceAtLeast(0.0)
     val nextDueDate = remember(feeInvoices) {
         feeInvoices.firstOrNull { it.status != FeeStatus.PAID }?.dueDate?.toFormattedDate() ?: "No dues"
+    }
+
+    if (showRfidDialog) {
+        AlertDialog(
+            onDismissRequest = { showRfidDialog = false },
+            containerColor = GlassPalette.PureWhite,
+            title = { Text("Assign RFID Card", fontWeight = FontWeight.Bold, color = GlassPalette.ObsidianBlack) },
+            text = {
+                OutlinedTextField(
+                    value = rfidInput,
+                    onValueChange = { rfidInput = it },
+                    label = { Text("RFID Card UID") },
+                    placeholder = { Text("e.g. 04A31B9C") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = glassTextFieldColors(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val uid = rfidInput.trim()
+                    showRfidDialog = false
+                    onUpdateRfid(uid) { err ->
+                        if (err != null) infoDialogMessage = "RFID Card" to err
+                    }
+                }) {
+                    Text("Save", color = GlassPalette.ElectricBlue, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRfidDialog = false }) {
+                    Text("Cancel", color = GlassPalette.DarkMuted)
+                }
+            }
+        )
+    }
+
+    if (showAddNoteDialog) {
+        AlertDialog(
+            onDismissRequest = { showAddNoteDialog = false },
+            containerColor = GlassPalette.PureWhite,
+            title = { Text("Add Coach Note", fontWeight = FontWeight.Bold, color = GlassPalette.ObsidianBlack) },
+            text = {
+                OutlinedTextField(
+                    value = newNoteInput,
+                    onValueChange = { newNoteInput = it },
+                    label = { Text("Observation") },
+                    placeholder = { Text("Write a note about this student") },
+                    minLines = 3,
+                    maxLines = 5,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = glassTextFieldColors(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val text = newNoteInput.trim()
+                    if (text.isBlank()) return@TextButton
+                    showAddNoteDialog = false
+                    detailScope.launch {
+                        operationsRepository.addCollectionItem(
+                            student.academyId,
+                            "students/${student.id}/coach-notes",
+                            mapOf("note" to text)
+                        ).onSuccess {
+                            operationsRepository.getCollectionItems(student.academyId, "students/${student.id}/coach-notes")
+                                .onSuccess { list ->
+                                    coachNotes.clear()
+                                    coachNotes.addAll(list)
+                                }
+                        }.onFailure { err ->
+                            infoDialogMessage = "Coach Note" to (err.message ?: "Failed to save note")
+                        }
+                    }
+                }) {
+                    Text("Save", color = GlassPalette.ElectricBlue, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAddNoteDialog = false }) {
+                    Text("Cancel", color = GlassPalette.DarkMuted)
+                }
+            }
+        )
     }
 
     infoDialogMessage?.let { (title, body) ->
@@ -828,14 +928,18 @@ private fun StudentDetailContent(
                     ) {
                         SectionHeader(icon = Icons.Default.Info, title = "RFID CARD", tint = GlassPalette.ElectricBlue)
                         SmallActionPill(
-                            label = "+ Assign",
-                            onClick = { infoDialogMessage = "RFID card" to "RFID cards can't be assigned yet: the server has no place to store them." }
+                            label = if (student.rfidUid.isBlank()) "+ Assign" else "Edit",
+                            onClick = {
+                                rfidInput = student.rfidUid
+                                showRfidDialog = true
+                            }
                         )
                     }
                     Text(
-                        text = "No RFID card assigned",
+                        text = student.rfidUid.ifBlank { "No RFID card assigned" },
                         style = MaterialTheme.typography.bodySmall,
-                        color = GlassPalette.DarkMuted
+                        fontWeight = if (student.rfidUid.isNotBlank()) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (student.rfidUid.isNotBlank()) GlassPalette.ObsidianBlack else GlassPalette.DarkMuted
                     )
                 }
             }
@@ -1204,21 +1308,65 @@ private fun StudentDetailContent(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(50))
                                 .background(GlassPalette.ElectricBlue)
-                                .clickable { infoDialogMessage = "Coach notes" to "Notes can't be saved yet: the server has no place to store them." }
+                                .clickable {
+                                    newNoteInput = ""
+                                    showAddNoteDialog = true
+                                }
                                 .padding(horizontal = 12.dp, vertical = 6.dp)
                         ) {
                             Text("+ Add Note", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                         }
                     }
 
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 10.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text("No notes yet", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = GlassPalette.DarkMuted)
-                        Text("Add a coach observation about this student", fontSize = 11.sp, color = GlassPalette.MutedSlate)
+                    if (coachNotes.isEmpty()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text("No notes yet", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = GlassPalette.DarkMuted)
+                            Text("Add a coach observation about this student", fontSize = 11.sp, color = GlassPalette.MutedSlate)
+                        }
+                    } else {
+                        coachNotes.forEach { n ->
+                            val noteId = (n["id"] as? String).orEmpty()
+                            val noteText = (n["note"] as? String).orEmpty()
+                            val author = (n["authorName"] as? String).orEmpty()
+                            val editable = n["editable"] as? Boolean ?: false
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(GlassPalette.IceBlue)
+                                    .padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(noteText, fontSize = 13.sp, color = GlassPalette.ObsidianBlack)
+                                    if (author.isNotBlank()) {
+                                        Text("By $author", fontSize = 11.sp, color = GlassPalette.DarkMuted)
+                                    }
+                                }
+                                if (editable && noteId.isNotBlank()) {
+                                    IconButton(onClick = {
+                                        detailScope.launch {
+                                            operationsRepository.deleteCollectionItem(
+                                                student.academyId,
+                                                "students/${student.id}/coach-notes",
+                                                noteId
+                                            ).onSuccess {
+                                                coachNotes.removeAll { (it["id"] as? String) == noteId }
+                                            }.onFailure {
+                                                infoDialogMessage = "Delete Note" to (it.message ?: "Failed to delete note")
+                                            }
+                                        }
+                                    }) {
+                                        Icon(Icons.Default.Delete, contentDescription = "Delete note", tint = CrimsonError, modifier = Modifier.size(18.dp))
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }

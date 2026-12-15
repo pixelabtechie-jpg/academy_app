@@ -1,6 +1,6 @@
 Academy Manager - Missing Backend APIs & Missing Backend Payloads Report
-Source Swagger Spec: http://localhost:8083/swagger-ui/index.html (/v3/api-docs, 365 paths, 434 endpoints)
-Updated: 2026-12-14
+Audited against: d:\academy (app) vs academy_backend commits 7268dc5 (14-12-26) & 6192bb0 (sheet2)
+Updated: 2026-12-15
 
 ====================================================================
 PART 1: MISSING BACKEND APIS (ENDPOINTS NOT IN BACKEND)
@@ -13,133 +13,84 @@ PART 1: MISSING BACKEND APIS (ENDPOINTS NOT IN BACKEND)
    - GET  /api/v1/attendance/qr/{batchId}   (Generate rotating QR token for batch display)
    - POST /api/student/attendance/qr-scan   (Student submits scanned QR token to mark Present/Late)
 
-3. COACH CHECK-OUT (MY ATTENDANCE)
-   - POST /api/v1/coach-attendance/check-out (Backend only has /check-in; no check-out endpoint or checkOutAt field)
-
-4. HELP & FAQ
+3. HELP & FAQ
    - No /api/v1/help or /api/v1/faq endpoints (currently static in HelpFaqScreen.kt)
 
-5. ACADEMY SEAL / SIGNATURE UPLOAD
+4. ACADEMY SEAL / SIGNATURE UPLOAD
    - POST /api/v1/settings/seal (Backend only has /api/v1/settings/logo; no seal/signature upload)
 
-6. RFID CARD ASSIGNMENT (STUDENTS & COACHES)
-   - No RFID assignment endpoints or fields for students/coaches
+5. PUBLIC ENQUIRY FORM
+   - POST /api/v1/enquiries requires authentication (401 without login).
+     Visitors need a public rate-limited endpoint to submit an enquiry from the sign-in screen.
 
-7. BACKEND 500 ERRORS OBSERVED DURING TESTING
-   - Retested 2026-12-14 on a fresh local database: POST /api/v1/students and the coach@demo.academy
-     login both worked. Keep an eye on them, but they no longer reproduce.
-   - The 500s that do reproduce are in Part 3, section B.
+6. STAFF ATTENDANCE UNDO
+   - No DELETE /api/v1/staff-attendance (or clear/unmark endpoint) to reset a saved staff mark back to UNMARKED.
 
-8. PUBLIC ENQUIRY FORM
-   - POST /api/v1/enquiries returns 401 without a login. Visitors need a public endpoint
-     (with rate limiting) to send an enquiry from the sign-in screen.
+7. SIGNED WAIVER NOTE (STUDENTS)
+   - No endpoint or field on StudentUpsertRequest/StudentResponse to store a parent's signed waiver note (StudentDetailScreen.kt).
 
-9. OWN PROFILE UPDATE
-   - PUT /api/v1/users/{userId} returns 403 when non-admin users edit themselves.
-     Needed: PUT /api/v1/auth/me (fullName, phone).
+8. HOLIDAY IMPORT BY YEAR
+   - POST /api/v1/holidays/import-defaults exists (no parameters),
+     but there is no endpoint/parameter to import public holidays for a specific year.
 
-10. STAFF ATTENDANCE UNDO
-   - No way to clear a staff mark (back to UNMARKED) once saved.
+9. BRANCH / LOCATION HARD DELETE
+   - DELETE /api/v1/sub-academies/{branchId} does not exist (LocationsScreen.kt can only deactivate via PUT status=INACTIVE).
 
-11. SIGNED WAIVER NOTE (STUDENTS)
-   - No endpoint or field to store a parent's waiver note.
+10. MANAGER INVITE BY PHONE
+   - No endpoint to invite/link an existing user as Operations Manager by phone number (OperationsManagersScreen.kt).
 
-12. HOLIDAY IMPORT (BY YEAR)
-   - POST /api/v1/holidays/import-defaults now exists in the backend (no parameters, returns count),
-     but there is still no endpoint/parameter to import public holidays for a specific year ("Import Indian" by year).
+11. COACH PROFILE PHOTO UPLOAD
+   - Students have POST /api/v1/students/photos, but coaches have no photo upload endpoint (CoachContactDto.photoUrl stays null).
 
 ====================================================================
 PART 2: PAYLOAD FIELDS APP NEEDS THAT ARE NOT AVAILABLE IN BACKEND
 ====================================================================
 
-1. ACADEMY SETTINGS (PUT /api/v1/settings -> UpdateSettingsRequest / SettingsResponse)
-   App needs/collects in AcademySettingsScreen.kt:
-     - dueDay (int) — Monthly Fee Due Day (1..28) not in UpdateSettingsRequest or SettingsResponse
-     - sports (List<String>) — Enabled academy sports list not in UpdateSettingsRequest or SettingsResponse
+1. ATTENDANCE SETTINGS (AttendanceSettingsScreen in OwnerOperationsScreens.kt)
+   UpdateSettingsRequest / SettingsResponse only has attendanceMode. The app also collects:
+     - qrRotationSeconds / QR rotation time
+     - checkInWindowMinutes / check-in window
+     - lateGraceMinutes / late grace minutes
+     - autoMarkAbsent (boolean)
+     - notifyParentsOnAbsence / message parents on absence (boolean)
 
-2. STUDENTS (POST/PUT /api/v1/students -> StudentUpsertRequest / StudentResponse)
-   App needs/collects in AddEditStudentScreen.kt & StudentDetailScreen.kt:
-     - alternatePhone (string) — Alternate phone number not in StudentUpsertRequest or StudentResponse
-     - photoUrl (string) — Student profile photo URL not in StudentUpsertRequest or StudentResponse
-     - rfidUid (string) — RFID card UID not in StudentUpsertRequest or StudentResponse
-     - coachNotes (List<String> / string) — Coach notes not in StudentResponse (no dedicated notes field/endpoint)
+2. ACADEMY UPDATES (AcademyUpdatesScreen.kt)
+   UpdateRequest / UpdateDto now supports youtubeUrl, audience, and DRAFT status, but still lacks:
+     - allowExternalSharing (boolean)
+     - disableComments (boolean)
+     - showAsPopup (boolean)
 
-3. COACHES (POST/PUT /api/v1/coaches -> CoachUpsertRequest / CoachResponse)
-   App needs/collects in ManageCoachesScreen.kt & Coach.kt:
-     - salary (number) — Coach monthly salary not in CoachUpsertRequest or CoachResponse
-     - rfidUid (string) — Coach RFID card UID not in CoachUpsertRequest or CoachResponse
-     - assignedLocationIds (List<uuid>) / allLocations (boolean) — Multi-location assignment not in CoachUpsertRequest (only single subAcademyId)
-
-4. OPERATIONS MANAGERS (POST/PUT /api/v1/managers -> CreateManagerRequest / UpdateManagerRequest)
-   App needs/collects in OperationsManagersScreen.kt:
-     - allLocations (boolean) — "Access all locations" toggle not in CreateManagerRequest / UpdateManagerRequest
-     - assignedLocationIds / assignedLocations (List<uuid/string>) — Multi-branch assignment not in CreateManagerRequest / UpdateManagerRequest (only single subAcademyId)
-
-5. ACADEMY UPDATES (POST/PUT /api/v1/updates -> UpdateRequest / UpdateDto)
-   App needs/collects in AcademyUpdatesScreen.kt:
-     - youtubeUrl (string) — YouTube video link is on CreateNotificationRequest, but missing from UpdateRequest & UpdateDto
-     - audience (string) — Target audience ("Entire academy", "Coaches", "Parents", etc.) missing from UpdateRequest & UpdateDto
-     - status = "DRAFT" — UpdateRequest.status only allows PUBLISHED | ARCHIVED (no DRAFT status)
-
-6. SKILL MANAGEMENT (POST /api/v1/skills -> SkillRequest)
-   App needs/collects in SkillManagementScreen.kt:
-     - Ability to create a standalone Skill Category without a skill item (SkillRequest requires both "category" and "name")
-
-7. EDIT PROFILE (PUT /api/v1/users/{userId} -> UpdateUserRequest / UserResponse)
-   App needs/collects in EditProfileScreen.kt:
-     - dateOfBirth (date) — Date of Birth field not in UpdateUserRequest or UserResponse
-     - email (string) — Email update not supported in UpdateUserRequest
-
-8. MY ATTENDANCE (POST /api/v1/coach-attendance/check-in -> CoachAttendanceRecord)
-   App needs/displays in MyAttendanceScreen.kt:
-     - checkOutAt (date-time) — Check-out timestamp not in CoachAttendanceRecord
-
-9. REPORTS (GET /api/v1/reports/analytics, GET /api/v1/reports/centers/{centerId})
-   These now cover profit & loss, per-center and per-coach figures, and the app uses them. Still missing:
-     - A weekly period (shortest is 1M)
-     - Fees collected and pending per coach (coachPerformance has attendance only)
-     - Lists of recent payments and pending students in the center report
-
-10. ATTENDANCE SETTINGS (AttendanceSettingsScreen.kt)
-   SettingsResponse only has attendanceMode. The app also collects:
-     - QR rotation time, check-in window, late grace minutes, auto-mark absent, message parents on absence
-
-11. PAYMENTS (POST /api/v1/fees/students/{id}/payments)
+3. PAYMENTS (POST /api/v1/fees/{feeId}/pay -> RecordPaymentRequest)
      - receivedOn (date) - payments can only be recorded as received now
 
-12. FEES (FeeResponse)
+4. FEES (GET /api/v1/fees -> FeeResponse)
      - paidAmount and remainingAmount - a part-paid fee looks the same as an unpaid one in the list
-     - Status is never OVERDUE, so the app has to work it out from dueDate
+     - Status is never OVERDUE on FeeResponse, so the app derives it from dueDate
 
-13. CURRENT USER (GET /api/v1/auth/me)
+5. CURRENT USER (GET /api/v1/auth/me -> UserSummaryDto)
      - coachId and studentId - a coach's user id differs from the coachId on batches, so the app
-       needs an extra call to find a coach's own batches
+       needs an extra call (/api/v1/coach-attendance/context) to find a coach's own batches
 
-14. STUDENT & PARENT PORTALS (/api/student/..., /api/parent/...)
-     - Coach name and phone, academy contact details, batch days and times
+6. MANAGERS (PUT /api/v1/managers/{managerId} -> UpdateManagerRequest)
+     - email and password updates are not supported on UpdateManagerRequest
+
+7. REPORTS (GET /api/v1/reports/analytics, GET /api/v1/reports/centers/{centerId})
+   Note: /api/v1/reports/profit-loss, /coach-fees, and /centers were added in 14-12-26. Still missing:
+     - A weekly period on /api/v1/reports/analytics (shortest is 1M)
+     - Lists of recent payments and pending students in CenterReport (/api/v1/reports/centers/{centerId})
 
 ====================================================================
-PART 3: BACKEND BEHAVIOUR TO FIX (ENDPOINTS EXIST)
+RESOLVED IN BACKEND COMMITS 7268dc5 (14-12-26) & 6192bb0 (sheet2)
 ====================================================================
-
-A. PRIVACY - FIX FIRST
-   1. GET /api/v1/fees and GET /api/v1/fees/kpis return the whole academy's fees to a PARENT login.
-      Limit both to the parent's own children.
-   2. GET /api/v1/fees has no studentId filter.
-
-B. WRONG STATUS CODES
-   1. Invalid enum or date values return 500; should be 400 with a field message.
-      Example: PUT /api/v1/managers/{id} with status INACTIVE.
-   2. Unknown URLs return 500 (NoResourceFoundException); should be 404.
-   3. URLs the role may not use return 401; should be 403. The app treats 401 as an expired session.
-
-C. PERMISSIONS
-   1. GET /api/v1/holidays returns 403 for managers, coaches, students and parents.
-      They need to read it; only editing should be restricted.
-   2. The demo manager has only DASHBOARD and TOURNAMENTS permissions, so most manager
-      screens return 403. New managers need sensible default view permissions.
-
-D. WRONG FIGURES
-   1. /api/v1/reports/analytics counts the full amount of a part-paid fee as pending.
-      Seen: fee 200, paid 174 -> pending 200, expected 374, 47% collected.
-      /api/v1/reports/centers/{id} gets the same case right: outstanding 26, 87%.
+- Academy Settings: dueDay, sports, and GET /api/v1/settings/form-defaults
+- Own Profile: GET/PUT /api/v1/users/me with dateOfBirth, email, currentPassword, nameEditable
+- Students: alternatePhone, photoUrl, rfidUid, POST /api/v1/students/photos, and /api/v1/students/{id}/coach-notes CRUD
+- Coaches: salary, rfidUid, assignedLocationIds, allLocations
+- Managers: allLocations, assignedLocationIds + default permissions
+- Coach Self-Attendance: POST /api/v1/coach-attendance/check-out + checkOutAt, workedMinutes, canCheckOut
+- Academy Updates: youtubeUrl, audience, DRAFT status
+- Skill Categories: GET/POST/PUT/DELETE /api/v1/skill-categories + optional SkillRequest.name
+- Reports: GET /api/v1/reports/profit-loss, /coach-fees, /centers (+ /export) & partial-payment accuracy
+- Fees: GET /api/v1/fees?studentId= filter, parent scoping, expanded FeeKpisResponse
+- Student & Parent Portals: academy, coach, and batches (trainingDays, startTime, endTime) on StudentProfileSummary
+- Holidays & Validation: GET /api/v1/holidays open to all academy roles; 400 field validation responses

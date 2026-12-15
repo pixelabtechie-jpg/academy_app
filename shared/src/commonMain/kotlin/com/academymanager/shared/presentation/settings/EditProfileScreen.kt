@@ -69,8 +69,9 @@ import org.koin.compose.koinInject
 @Composable
 fun EditProfileScreen(onBack: () -> Unit) {
     var userId by remember { mutableStateOf("") }
-    var userStatus by remember { mutableStateOf("ACTIVE") }
-    var subAcademyId by remember { mutableStateOf<String?>(null) }
+    var originalEmail by remember { mutableStateOf("") }
+    var nameEditable by remember { mutableStateOf(true) }
+    var roleLabel by remember { mutableStateOf("Owner") }
     var fullName by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
@@ -86,14 +87,30 @@ fun EditProfileScreen(onBack: () -> Unit) {
     val operationsRepository: OperationsRepository = koinInject()
 
     androidx.compose.runtime.LaunchedEffect(Unit) {
-        operationsRepository.getPath("/api/v1/auth/me").onSuccess { me ->
-            userId = (me["id"] as? String).orEmpty()
-            fullName = (me["fullName"] as? String).orEmpty()
-            email = (me["email"] as? String).orEmpty()
-            phone = (me["phone"] as? String).orEmpty()
-            (me["status"] as? String)?.takeIf { it.isNotBlank() }?.let { userStatus = it }
-            (me["subAcademyId"] as? String)?.takeIf { it.isNotBlank() }?.let { subAcademyId = it }
-        }
+        operationsRepository.getPath("/api/v1/users/me")
+            .onSuccess { me ->
+                userId = (me["id"] as? String).orEmpty()
+                fullName = (me["fullName"] as? String).orEmpty()
+                val loadedEmail = (me["email"] as? String).orEmpty()
+                email = loadedEmail
+                originalEmail = loadedEmail
+                phone = (me["phone"] as? String).orEmpty()
+                dob = (me["dateOfBirth"] as? String).orEmpty()
+                nameEditable = (me["nameEditable"] as? Boolean) ?: true
+                (me["role"] as? String)?.takeIf { it.isNotBlank() }?.let { r ->
+                    roleLabel = r.lowercase().replaceFirstChar { c -> c.uppercase() }
+                }
+            }
+            .onFailure {
+                operationsRepository.getPath("/api/v1/auth/me").onSuccess { me ->
+                    userId = (me["id"] as? String).orEmpty()
+                    fullName = (me["fullName"] as? String).orEmpty()
+                    val loadedEmail = (me["email"] as? String).orEmpty()
+                    email = loadedEmail
+                    originalEmail = loadedEmail
+                    phone = (me["phone"] as? String).orEmpty()
+                }
+            }
     }
 
     LightGlassBackdrop {
@@ -148,17 +165,27 @@ fun EditProfileScreen(onBack: () -> Unit) {
                                             snackbarHostState.showSnackbar("Full name is required")
                                             return@launch
                                         }
-                                        val updateErr = if (userId.isNotBlank()) {
-                                            operationsRepository.putPath(
-                                                "/api/v1/users/$userId",
-                                                buildMap {
-                                                    put("fullName", fullName.trim())
-                                                    if (phone.isNotBlank()) put("phone", phone.trim())
-                                                    put("status", userStatus)
-                                                    subAcademyId?.let { put("subAcademyId", it) }
+                                        val emailChanged = email.trim().isNotBlank() &&
+                                            !email.trim().equals(originalEmail.trim(), ignoreCase = true)
+                                        val updateErr = operationsRepository.putPath(
+                                            "/api/v1/users/me",
+                                            buildMap {
+                                                put("fullName", fullName.trim())
+                                                if (phone.isNotBlank()) put("phone", phone.trim())
+                                                if (dob.trim().matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) {
+                                                    put("dateOfBirth", dob.trim())
                                                 }
-                                            ).exceptionOrNull()
-                                        } else null
+                                                if (emailChanged) {
+                                                    put("email", email.trim())
+                                                    if (currentPassword.isNotBlank()) {
+                                                        put("currentPassword", currentPassword)
+                                                    }
+                                                }
+                                            }
+                                        ).exceptionOrNull()
+                                        if (updateErr == null && emailChanged) {
+                                            originalEmail = email.trim()
+                                        }
 
                                         if (currentPassword.isNotBlank() || newPassword.isNotBlank()) {
                                             if (newPassword.length < 8) {
@@ -247,7 +274,7 @@ fun EditProfileScreen(onBack: () -> Unit) {
                         ) {
                             Icon(Icons.Default.CheckCircle, null, tint = GlassPalette.ElectricBlue, modifier = Modifier.size(14.dp))
                             Spacer(modifier = Modifier.width(5.dp))
-                            Text("Owner", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = GlassPalette.ElectricBlue)
+                            Text(roleLabel, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = GlassPalette.ElectricBlue)
                         }
                     }
 

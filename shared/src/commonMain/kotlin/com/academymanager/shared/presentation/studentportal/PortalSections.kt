@@ -23,6 +23,8 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -35,7 +37,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -330,6 +334,14 @@ private fun paymentLine(payment: Map<*, *>): String = listOf(
 internal fun PortalFeesSection(basePath: String) {
     val source = rememberPortalData("$basePath/fees")
     var openPayment by remember { mutableStateOf<Map<*, *>?>(null) }
+    val operationsRepository: OperationsRepository = koinInject()
+    val scope = rememberCoroutineScope()
+    var isPaying by remember { mutableStateOf(false) }
+    var paymentMessage by remember { mutableStateOf<String?>(null) }
+    val isParentPortal = basePath.startsWith("/api/parent/students/")
+    val studentId = if (isParentPortal) {
+        basePath.removePrefix("/api/parent/students/").substringBefore("/")
+    } else ""
 
     PortalContent(source) { data ->
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -359,6 +371,64 @@ internal fun PortalFeesSection(basePath: String) {
                 PortalRow("Total charged", formatCurrencyInr(data.amount("totalCourseFees")), bold = true)
                 PortalRow("Paid", formatCurrencyInr(data.amount("totalAmountPaid")), PortalEmerald)
                 PortalRow("Balance due", formatCurrencyInr(balance), if (balance > 0) PortalRed else PortalEmerald, bold = true)
+
+                if (isParentPortal && balance > 0.0 && studentId.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Button(
+                        onClick = {
+                            if (isPaying) return@Button
+                            isPaying = true
+                            paymentMessage = null
+                            scope.launch {
+                                operationsRepository.postPath(
+                                    "/api/parent/payments/checkout",
+                                    mapOf("items" to listOf(mapOf("studentId" to studentId, "amount" to balance)))
+                                ).onSuccess { checkout ->
+                                    val orderId = checkout.text("orderId")
+                                    val testMode = checkout.flag("testMode")
+                                    if (testMode && orderId.isNotBlank()) {
+                                        operationsRepository.postPath(
+                                            "/api/parent/payments/$orderId/test-complete",
+                                            emptyMap()
+                                        ).onSuccess {
+                                            paymentMessage = "Payment completed successfully."
+                                            source.retry()
+                                        }.onFailure { err ->
+                                            paymentMessage = err.message ?: "Failed to complete payment."
+                                        }
+                                    } else {
+                                        paymentMessage = "Checkout order $orderId created. Complete payment in gateway."
+                                    }
+                                }.onFailure { err ->
+                                    paymentMessage = err.message ?: "Unable to start payment."
+                                }
+                                isPaying = false
+                            }
+                        },
+                        enabled = !isPaying,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = GlassPalette.ElectricBlue,
+                            contentColor = Color.White
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = if (isPaying) "Processing..." else "Pay ${formatCurrencyInr(balance)}",
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                    }
+                }
+
+                paymentMessage?.let { msg ->
+                    Text(
+                        text = msg,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (msg.contains("completed", ignoreCase = true)) PortalEmerald else PortalRed
+                    )
+                }
             }
             PortalCard(title = "Payments") {
                 val payments = data.rows("paymentHistory")

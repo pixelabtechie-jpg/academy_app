@@ -141,17 +141,6 @@ fun AcademySettingsScreen(
     // Fill the form from the backend so saving never overwrites real settings with blanks.
     val loadedSettings by viewModel.settings.collectAsState()
     val loadError by viewModel.loadError.collectAsState()
-    LaunchedEffect(loadedSettings) {
-        loadedSettings?.let { s ->
-            fun str(key: String) = (s[key] as? String).orEmpty()
-            academyName = str("academyName")
-            phoneNumber = str("contactPhone")
-            academyEmail = str("contactEmail")
-            address = str("address")
-            billingName = str("billingName")
-            billingAddress = str("billingAddress")
-        }
-    }
     LaunchedEffect(loadError) {
         loadError?.let { snackbarHostState.showSnackbar(it) }
     }
@@ -172,6 +161,28 @@ fun AcademySettingsScreen(
     var customSportInput by remember { mutableStateOf("") }
 
     var dueDay by remember { mutableIntStateOf(1) }
+
+    LaunchedEffect(loadedSettings) {
+        loadedSettings?.let { s ->
+            fun str(key: String) = (s[key] as? String).orEmpty()
+            academyName = str("academyName")
+            phoneNumber = str("contactPhone")
+            academyEmail = str("contactEmail")
+            address = str("address")
+            billingName = str("billingName")
+            billingAddress = str("billingAddress")
+            (s["dueDay"] as? Number)?.toInt()?.takeIf { it in 1..28 }?.let { dueDay = it }
+            val serverSports = (s["sports"] as? List<*>)?.mapNotNull { it as? String }?.filter { it.isNotBlank() }
+            if (serverSports != null) {
+                enabledSports.clear()
+                serverSports.forEach { sp ->
+                    if (sportsList.none { it.equals(sp, ignoreCase = true) }) sportsList.add(sp)
+                    val matchedKey = sportsList.firstOrNull { it.equals(sp, ignoreCase = true) } ?: sp
+                    enabledSports[matchedKey] = true
+                }
+            }
+        }
+    }
     var lateFee by remember { mutableStateOf("0") }
     var discount3M by remember { mutableStateOf("0") }
     var discount6M by remember { mutableStateOf("0") }

@@ -188,10 +188,12 @@ fun DashboardScreen(
             containerColor = GlassPalette.PureWhite
         ) {
             AllSectionsSheetContent(
+                uiState = uiState,
                 onDismiss = { showAllSectionsSheet = false },
                 onSelectSection = { section ->
                     showAllSectionsSheet = false
                     when (section) {
+                        "My Attendance" -> onNavigateToMyAttendance()
                         "Students" -> selectedTab = HomeNavTab.STUDENTS
                         "Dropout Pool" -> onNavigateToDropoutPool()
                         "Batches" -> selectedTab = HomeNavTab.BATCHES
@@ -321,7 +323,7 @@ fun DashboardScreen(
                 },
                 bottomBar = {
                     FloatingGlassBottomBar(
-                        role = uiState.userRole,
+                        uiState = uiState,
                         selectedTab = selectedTab,
                         onSelectTab = { selectedTab = it }
                     )
@@ -690,47 +692,57 @@ private fun ModernHomeContent(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        item {
-                            HeroMiniMetric(
-                                value = uiState.stats.totalStudents.toString(),
-                                label = "Students",
-                                onClick = onNavigateToStudents,
-                                modifier = Modifier.width(96.dp)
-                            )
+                        if (uiState.hasPermission("STUDENTS")) {
+                            item {
+                                HeroMiniMetric(
+                                    value = uiState.stats.totalStudents.toString(),
+                                    label = "Students",
+                                    onClick = onNavigateToStudents,
+                                    modifier = Modifier.width(96.dp)
+                                )
+                            }
                         }
-                        item {
-                            HeroMiniMetric(
-                                value = uiState.stats.todayBatchCount.coerceAtLeast(uiState.todayBatches.size).toString(),
-                                label = "Batches",
-                                onClick = onNavigateToBatches,
-                                modifier = Modifier.width(96.dp)
-                            )
+                        if (uiState.hasPermission("BATCHES")) {
+                            item {
+                                HeroMiniMetric(
+                                    value = uiState.stats.todayBatchCount.coerceAtLeast(uiState.todayBatches.size).toString(),
+                                    label = "Batches",
+                                    onClick = onNavigateToBatches,
+                                    modifier = Modifier.width(96.dp)
+                                )
+                            }
                         }
-                        item {
-                            HeroMiniMetric(
-                                value = (uiState.locations.size - 1).coerceAtLeast(0).toString(),
-                                label = "Locations",
-                                onClick = onNavigateToLocations,
-                                modifier = Modifier.width(96.dp)
-                            )
+                        if (uiState.hasPermission("SUB_ACADEMIES")) {
+                            item {
+                                HeroMiniMetric(
+                                    value = (uiState.locations.size - 1).coerceAtLeast(0).toString(),
+                                    label = "Locations",
+                                    onClick = onNavigateToLocations,
+                                    modifier = Modifier.width(96.dp)
+                                )
+                            }
                         }
-                        item {
-                            HeroMiniMetric(
-                                value = uiState.coaches.size.toString(),
-                                label = "Coaches",
-                                onClick = onNavigateToCoaches,
-                                modifier = Modifier.width(96.dp)
-                            )
+                        if (uiState.hasPermission("COACHES")) {
+                            item {
+                                HeroMiniMetric(
+                                    value = uiState.coaches.size.toString(),
+                                    label = "Coaches",
+                                    onClick = onNavigateToCoaches,
+                                    modifier = Modifier.width(96.dp)
+                                )
+                            }
                         }
-                        item {
-                            HeroMiniMetric(
-                                value = sportsCount.toString(),
-                                label = "Sports",
-                                onClick = onNavigateToBatches,
-                                modifier = Modifier.width(96.dp)
-                            )
+                        if (uiState.hasPermission("BATCHES")) {
+                            item {
+                                HeroMiniMetric(
+                                    value = sportsCount.toString(),
+                                    label = "Sports",
+                                    onClick = onNavigateToBatches,
+                                    modifier = Modifier.width(96.dp)
+                                )
+                            }
                         }
-                        if (uiState.userRole != UserRole.COACH) {
+                        if (uiState.userRole != UserRole.COACH && uiState.hasPermission("FEES")) {
                             item {
                                 HeroMiniMetric(
                                     value = uiState.pendingDuesCount.toString(),
@@ -739,6 +751,69 @@ private fun ModernHomeContent(
                                     modifier = Modifier.width(104.dp)
                                 )
                             }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2b. Coach Geofence Check-In Banner (prominent at top for coaches)
+        if (uiState.userRole == UserRole.COACH) {
+            item {
+                GlassCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                        .clickable(onClick = onNavigateToMyAttendance),
+                    cornerRadius = 20.dp,
+                    alpha = 0.90f
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (uiState.isCheckedIn) GlassPalette.SuccessTint else GlassPalette.IceBlue),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.LocationOn,
+                                contentDescription = null,
+                                tint = if (uiState.isCheckedIn) Color(0xFF059669) else GlassPalette.ElectricBlue,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (uiState.isCheckedIn) "Geofence Checked In" else "Geofence Check-In",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp,
+                                color = GlassPalette.ObsidianBlack
+                            )
+                            Text(
+                                text = uiState.checkInTime?.let { "Checked in today at $it" } ?: "Tap to mark your location attendance",
+                                fontSize = 12.sp,
+                                color = GlassPalette.DarkMuted
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(if (uiState.isCheckedIn) GlassPalette.SuccessTint else GlassPalette.ElectricBlue)
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = if (uiState.isCheckedIn) "View →" else "Check In →",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (uiState.isCheckedIn) Color(0xFF059669) else Color.White
+                            )
                         }
                     }
                 }
@@ -787,72 +862,58 @@ private fun ModernHomeContent(
             }
         }
 
-        // 4. Bento Quick Actions (2x3 Frosted White Glass + Blue Accents)
+        // 4. Bento Quick Actions (filtered by role & permissions)
         if (uiState.userRole != UserRole.PARENT) {
-            item {
-                SectionHeader(title = "Quick Actions")
-                Spacer(modifier = Modifier.height(10.dp))
-                Column(
-                    modifier = Modifier.padding(horizontal = 20.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        BentoActionTile(
-                            title = "Add Location",
-                            subtitle = "New training venue",
-                            icon = Icons.Default.LocationOn,
-                            onClick = onNavigateToLocations,
-                            modifier = Modifier.weight(1f)
-                        )
-                        BentoActionTile(
-                            title = "Add Coach",
-                            subtitle = "Invite new staff",
-                            icon = Icons.Default.Person,
-                            onClick = onNavigateToCoaches,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        BentoActionTile(
-                            title = "Add Student",
-                            subtitle = "Enroll new member",
-                            icon = Icons.Default.Face,
-                            onClick = onNavigateToAddStudent,
-                            modifier = Modifier.weight(1f)
-                        )
-                        if (uiState.userRole == UserRole.OWNER) {
-                            BentoActionTile(
-                                title = "Collect Fee",
-                                subtitle = "Record payment",
-                                icon = WalletPaymentIcon,
-                                onClick = onNavigateToFees,
-                                modifier = Modifier.weight(1f)
-                            )
-                        } else {
-                            BentoActionTile(
-                                title = "Batches",
-                                subtitle = "View schedule",
-                                icon = Icons.Default.DateRange,
-                                onClick = onNavigateToBatches,
-                                modifier = Modifier.weight(1f)
-                            )
+            val quickActions = buildList {
+                if (uiState.userRole == UserRole.COACH) {
+                    add(Triple("My Attendance", "Geofenced check-in", Icons.Default.LocationOn) to onNavigateToMyAttendance)
+                }
+                if (uiState.hasPermission("SUB_ACADEMIES", "CREATE")) {
+                    add(Triple("Add Location", "New training venue", Icons.Default.LocationOn) to onNavigateToLocations)
+                }
+                if (uiState.hasPermission("COACHES", "CREATE")) {
+                    add(Triple("Add Coach", "Invite new staff", Icons.Default.Person) to onNavigateToCoaches)
+                }
+                if (uiState.hasPermission("STUDENTS", "CREATE")) {
+                    add(Triple("Add Student", "Enroll new member", Icons.Default.Face) to onNavigateToAddStudent)
+                }
+                if (uiState.hasPermission("FEES")) {
+                    add(Triple("Collect Fee", "Record payment", WalletPaymentIcon) to onNavigateToFees)
+                }
+                if (uiState.hasPermission("BATCHES")) {
+                    add(Triple("Batches", "View schedule", Icons.Default.DateRange) to onNavigateToBatches)
+                }
+                if (uiState.hasPermission("ATTENDANCE") || uiState.hasPermission("BATCHES")) {
+                    add(Triple("Mark Attendance", "Record today's session", Icons.Default.CheckCircle) to onNavigateToBatches)
+                }
+                if (uiState.hasPermission("MANAGERS")) {
+                    add(Triple("Ops Managers", "Delegate operations", Icons.Default.AccountBox) to onNavigateToOpsManagers)
+                }
+            }
+            if (quickActions.isNotEmpty()) {
+                item {
+                    SectionHeader(title = "Quick Actions")
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Column(
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        quickActions.chunked(2).forEach { rowItems ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                rowItems.forEach { (meta, action) ->
+                                    BentoActionTile(
+                                        title = meta.first,
+                                        subtitle = meta.second,
+                                        icon = meta.third,
+                                        onClick = action,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                if (rowItems.size == 1) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
                         }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        BentoActionTile(
-                            title = "Mark Attendance",
-                            subtitle = "Record today's session",
-                            icon = Icons.Default.CheckCircle,
-                            onClick = onNavigateToBatches,
-                            modifier = Modifier.weight(1f)
-                        )
-                        BentoActionTile(
-                            title = "Ops Managers",
-                            subtitle = "Delegate operations",
-                            icon = Icons.Default.AccountBox,
-                            onClick = onNavigateToOpsManagers,
-                            modifier = Modifier.weight(1f)
-                        )
                     }
                 }
             }
@@ -1140,7 +1201,7 @@ private fun ModernHomeContent(
  */
 @Composable
 private fun FloatingGlassBottomBar(
-    role: UserRole,
+    uiState: DashboardUiState,
     selectedTab: HomeNavTab,
     onSelectTab: (HomeNavTab) -> Unit
 ) {
@@ -1190,13 +1251,15 @@ private fun FloatingGlassBottomBar(
                 selected = selectedTab == HomeNavTab.HOME,
                 onClick = { onSelectTab(HomeNavTab.HOME) }
             )
-            FloatingNavItem(
-                icon = Icons.Default.DateRange,
-                label = HomeNavTab.BATCHES.barLabel,
-                selected = selectedTab == HomeNavTab.BATCHES,
-                onClick = { onSelectTab(HomeNavTab.BATCHES) }
-            )
-            if (role != UserRole.PARENT) {
+            if (uiState.hasPermission("BATCHES")) {
+                FloatingNavItem(
+                    icon = Icons.Default.DateRange,
+                    label = HomeNavTab.BATCHES.barLabel,
+                    selected = selectedTab == HomeNavTab.BATCHES,
+                    onClick = { onSelectTab(HomeNavTab.BATCHES) }
+                )
+            }
+            if (uiState.userRole != UserRole.PARENT && uiState.hasPermission("STUDENTS")) {
                 FloatingNavItem(
                     icon = Icons.Default.Face,
                     label = HomeNavTab.STUDENTS.barLabel,
@@ -1204,7 +1267,7 @@ private fun FloatingGlassBottomBar(
                     onClick = { onSelectTab(HomeNavTab.STUDENTS) }
                 )
             }
-            if (role != UserRole.COACH) {
+            if (uiState.hasPermission("FEES")) {
                 FloatingNavItem(
                     icon = WalletPaymentIcon,
                     label = HomeNavTab.FEES.barLabel,
@@ -1212,12 +1275,14 @@ private fun FloatingGlassBottomBar(
                     onClick = { onSelectTab(HomeNavTab.FEES) }
                 )
             }
-            FloatingNavItem(
-                icon = Icons.AutoMirrored.Filled.List,
-                label = HomeNavTab.REPORTS.barLabel,
-                selected = selectedTab == HomeNavTab.REPORTS,
-                onClick = { onSelectTab(HomeNavTab.REPORTS) }
-            )
+            if (uiState.hasPermission("REPORTS")) {
+                FloatingNavItem(
+                    icon = Icons.AutoMirrored.Filled.List,
+                    label = HomeNavTab.REPORTS.barLabel,
+                    selected = selectedTab == HomeNavTab.REPORTS,
+                    onClick = { onSelectTab(HomeNavTab.REPORTS) }
+                )
+            }
         }
     }
 }
@@ -1813,40 +1878,50 @@ private fun AcademyDrawerContent(
                 alpha = 0.90f
             ) {
                 Column(modifier = Modifier.padding(vertical = 4.dp)) {
+                    var hasOpsItem = false
                     if (uiState.userRole == UserRole.COACH) {
                         DrawerMenuItem(
                             icon = Icons.Default.LocationOn,
                             title = "My Attendance",
                             subtitle = "Geofenced check-in"
                         ) { onMenuAction("My Attendance") }
+                        hasOpsItem = true
                     }
-                    if (uiState.userRole == UserRole.OWNER) {
+                    if (uiState.hasPermission("STAFF_ATTENDANCE")) {
+                        if (hasOpsItem) DrawerDivider()
                         DrawerMenuItem(
                             icon = Icons.Default.CheckCircle,
                             title = "Staff Attendance",
                             subtitle = "Mark coaches & ops attendance"
                         ) { onMenuAction("Staff Attendance") }
+                        hasOpsItem = true
                     }
-                    DrawerDivider()
-                    DrawerMenuItem(
-                        icon = Icons.Default.DateRange,
-                        title = "Batches",
-                        subtitle = "Schedules & timetables"
-                    ) { onMenuAction("Batches") }
-                    if (uiState.userRole != UserRole.PARENT) {
-                        DrawerDivider()
+                    if (uiState.hasPermission("BATCHES")) {
+                        if (hasOpsItem) DrawerDivider()
+                        DrawerMenuItem(
+                            icon = Icons.Default.DateRange,
+                            title = "Batches",
+                            subtitle = "Schedules & timetables"
+                        ) { onMenuAction("Batches") }
+                        hasOpsItem = true
+                    }
+                    if (uiState.userRole != UserRole.PARENT && uiState.hasPermission("STUDENTS")) {
+                        if (hasOpsItem) DrawerDivider()
                         DrawerMenuItem(
                             icon = Icons.Default.Face,
                             title = "Students",
                             subtitle = "Enrolled athletes"
                         ) { onMenuAction("Students") }
+                        hasOpsItem = true
                     }
-                    DrawerDivider()
-                    DrawerMenuItem(
-                        icon = Icons.Default.Notifications,
-                        title = "Communicator",
-                        subtitle = "Notices & announcements"
-                    ) { onMenuAction("Communicator") }
+                    if (uiState.userRole == UserRole.COACH || uiState.hasPermission("NOTIFICATIONS")) {
+                        if (hasOpsItem) DrawerDivider()
+                        DrawerMenuItem(
+                            icon = Icons.Default.Notifications,
+                            title = "Communicator",
+                            subtitle = "Notices & announcements"
+                        ) { onMenuAction("Communicator") }
+                    }
                 }
             }
 
@@ -1858,16 +1933,29 @@ private fun AcademyDrawerContent(
                 alpha = 0.90f
             ) {
                 Column(modifier = Modifier.padding(vertical = 4.dp)) {
-                    DrawerMenuItem(Icons.Default.Person, "Enquiries", "Track leads & follow ups") { onMenuAction("Enquiries") }
-                    DrawerDivider()
-                    DrawerMenuItem(Icons.Default.DateRange, "Holidays", "Academy off-days") { onMenuAction("Holidays") }
-                    DrawerDivider()
-                    DrawerMenuItem(Icons.Default.Star, "Tournaments", "Events across sports") { onMenuAction("Tournaments") }
-                    DrawerDivider()
-                    DrawerMenuItem(WalletPaymentIcon, "Tournament Fee", "Split cost across players") { onMenuAction("Tournament Fee") }
-                    DrawerDivider()
-                    DrawerMenuItem(Icons.Default.Settings, "Academy Settings", null) { onMenuAction("Academy Settings") }
-                    DrawerDivider()
+                    var hasSupportItem = false
+                    if (uiState.hasPermission("ENQUIRIES")) {
+                        DrawerMenuItem(Icons.Default.Person, "Enquiries", "Track leads & follow ups") { onMenuAction("Enquiries") }
+                        hasSupportItem = true
+                    }
+                    if (uiState.hasPermission("HOLIDAYS")) {
+                        if (hasSupportItem) DrawerDivider()
+                        DrawerMenuItem(Icons.Default.DateRange, "Holidays", "Academy off-days") { onMenuAction("Holidays") }
+                        hasSupportItem = true
+                    }
+                    if (uiState.hasPermission("TOURNAMENTS")) {
+                        if (hasSupportItem) DrawerDivider()
+                        DrawerMenuItem(Icons.Default.Star, "Tournaments", "Events across sports") { onMenuAction("Tournaments") }
+                        DrawerDivider()
+                        DrawerMenuItem(WalletPaymentIcon, "Tournament Fee", "Split cost across players") { onMenuAction("Tournament Fee") }
+                        hasSupportItem = true
+                    }
+                    if (uiState.hasPermission("SETTINGS")) {
+                        if (hasSupportItem) DrawerDivider()
+                        DrawerMenuItem(Icons.Default.Settings, "Academy Settings", null) { onMenuAction("Academy Settings") }
+                        hasSupportItem = true
+                    }
+                    if (hasSupportItem) DrawerDivider()
                     DrawerMenuItem(Icons.Default.Edit, "Edit Profile", null) { onMenuAction("Edit Profile") }
                     DrawerDivider()
                     DrawerMenuItem(Icons.Default.Info, "Give Feedback", null) { onMenuAction("Give Feedback") }
@@ -2092,31 +2180,54 @@ private fun NotificationsPopupDialog(
 
 @Composable
 private fun AllSectionsSheetContent(
+    uiState: DashboardUiState,
     onDismiss: () -> Unit,
     onSelectSection: (String) -> Unit
 ) {
-    val sections = remember {
-        listOf(
-            listOf(
-                Triple("Students", Icons.Default.Face, GlassPalette.ElectricBlue),
-                Triple("Batches", Icons.Default.DateRange, Color(0xFF10B981)),
-                Triple("Fees", WalletPaymentIcon, GlassPalette.PurpleAccent),
-                Triple("Reports", Icons.AutoMirrored.Filled.List, Color(0xFFEA580C))
-            ),
-            listOf(
-                Triple("Team", Icons.Default.Person, Color(0xFF0D9488)),
-                Triple("Enquiries", Icons.Default.Notifications, GlassPalette.PurpleAccent),
-                Triple("Tournaments", Icons.Default.Star, Color(0xFFD97706)),
-                Triple("Staff Attendance", Icons.Default.CheckCircle, GlassPalette.ElectricBlue)
-            ),
-            listOf(
-                Triple("Accounts", WalletPaymentIcon, Color(0xFF059669)),
-                Triple("Communicator", Icons.Default.Notifications, Color(0xFFEA580C)),
-                Triple("Dropout Pool", Icons.Default.Close, Color(0xFFDC2626)),
-                Triple("Settings", Icons.Default.Settings, GlassPalette.DarkMuted)
-            )
-        )
+    val allItems = remember(uiState.userRole, uiState.permissions, uiState.permissionsLoaded) {
+        buildList {
+            if (uiState.userRole == UserRole.COACH) {
+                add(Triple("My Attendance", Icons.Default.LocationOn, Color(0xFF059669)))
+            }
+            if (uiState.userRole != UserRole.PARENT && uiState.hasPermission("STUDENTS")) {
+                add(Triple("Students", Icons.Default.Face, GlassPalette.ElectricBlue))
+            }
+            if (uiState.hasPermission("BATCHES")) {
+                add(Triple("Batches", Icons.Default.DateRange, Color(0xFF10B981)))
+            }
+            if (uiState.hasPermission("FEES")) {
+                add(Triple("Fees", WalletPaymentIcon, GlassPalette.PurpleAccent))
+            }
+            if (uiState.hasPermission("REPORTS")) {
+                add(Triple("Reports", Icons.AutoMirrored.Filled.List, Color(0xFFEA580C)))
+            }
+            if (uiState.hasPermission("COACHES")) {
+                add(Triple("Team", Icons.Default.Person, Color(0xFF0D9488)))
+            }
+            if (uiState.hasPermission("ENQUIRIES")) {
+                add(Triple("Enquiries", Icons.Default.Notifications, GlassPalette.PurpleAccent))
+            }
+            if (uiState.hasPermission("TOURNAMENTS")) {
+                add(Triple("Tournaments", Icons.Default.Star, Color(0xFFD97706)))
+            }
+            if (uiState.hasPermission("STAFF_ATTENDANCE")) {
+                add(Triple("Staff Attendance", Icons.Default.CheckCircle, GlassPalette.ElectricBlue))
+            }
+            if (uiState.hasPermission("ACCOUNTS")) {
+                add(Triple("Accounts", WalletPaymentIcon, Color(0xFF059669)))
+            }
+            if (uiState.userRole == UserRole.COACH || uiState.hasPermission("NOTIFICATIONS")) {
+                add(Triple("Communicator", Icons.Default.Notifications, Color(0xFFEA580C)))
+            }
+            if (uiState.userRole == UserRole.OWNER && uiState.hasPermission("STUDENTS")) {
+                add(Triple("Dropout Pool", Icons.Default.Close, Color(0xFFDC2626)))
+            }
+            if (uiState.hasPermission("SETTINGS")) {
+                add(Triple("Settings", Icons.Default.Settings, GlassPalette.DarkMuted))
+            }
+        }
     }
+    val sections = remember(allItems) { allItems.chunked(4) }
 
     Column(
         modifier = Modifier
@@ -2138,7 +2249,7 @@ private fun AllSectionsSheetContent(
                     color = GlassPalette.ObsidianBlack
                 )
                 Text(
-                    text = "12 accessible areas",
+                    text = "${allItems.size} accessible areas",
                     style = MaterialTheme.typography.bodySmall,
                     color = GlassPalette.DarkMuted
                 )

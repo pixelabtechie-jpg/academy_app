@@ -314,7 +314,10 @@ class ApiStudentRepository(
         parentName = parentName.trim().ifBlank { null },
         parentPhone = emergencyContact.trim().ifBlank { null },
         parentEmail = parentEmail.trim().ifBlank { null },
-        batchIds = batchIds
+        batchIds = batchIds,
+        alternatePhone = alternatePhone.trim().ifBlank { null },
+        photoUrl = photoUrl.trim().ifBlank { null },
+        rfidUid = rfidUid.trim().ifBlank { null }
     )
 
     /** A student can only join batches of their own branch, so the chosen batches decide the branch. */
@@ -411,7 +414,7 @@ class ApiStudentRepository(
         name = fullName,
         phone = phone.orEmpty(),
         dob = isoToDisplayDate(dateOfBirth),
-        photoUrl = "",
+        photoUrl = photoUrl.orEmpty(),
         batchIds = resolveBatchIds(batchNames.orEmpty(), subAcademyId, batches),
         emergencyContact = parentPhone.orEmpty(),
         residentialAddress = residentialAddress.orEmpty(),
@@ -431,6 +434,8 @@ class ApiStudentRepository(
         additionalInfo = additionalInfo.orEmpty(),
         parentName = parentName.orEmpty(),
         parentEmail = parentEmail.orEmpty(),
+        alternatePhone = alternatePhone.orEmpty(),
+        rfidUid = rfidUid.orEmpty(),
         batchNames = batchNames.orEmpty(),
         pendingFeeAmount = pendingFeeAmount ?: 0.0,
         studentUsername = studentUsername.orEmpty(),
@@ -865,7 +870,11 @@ class ApiCoachRepository(
                         sports = coach.sports.ifBlank { null },
                         specialization = coach.specialization.ifBlank { null },
                         dateOfBirth = coach.dateOfBirth.ifBlank { null },
-                        joiningDate = coach.joiningDate.ifBlank { null }
+                        joiningDate = coach.joiningDate.ifBlank { null },
+                        salary = coach.salary.takeIf { it > 0.0 },
+                        rfidUid = coach.rfidUid.trim().ifBlank { null },
+                        assignedLocationIds = coach.assignedLocationIds.takeIf { !coach.allLocations && it.isNotEmpty() },
+                        allLocations = coach.allLocations
                     )
                 )
             }
@@ -893,7 +902,11 @@ class ApiCoachRepository(
                         // Not edited in the app; keep the server's values so the PUT doesn't clear them.
                         status = existing?.status ?: "ACTIVE",
                         dateOfBirth = coach.dateOfBirth.ifBlank { existing?.dateOfBirth },
-                        joiningDate = coach.joiningDate.ifBlank { existing?.joiningDate }
+                        joiningDate = coach.joiningDate.ifBlank { existing?.joiningDate },
+                        salary = coach.salary.takeIf { it > 0.0 } ?: existing?.salary,
+                        rfidUid = coach.rfidUid.trim().ifBlank { null },
+                        assignedLocationIds = coach.assignedLocationIds.takeIf { !coach.allLocations && it.isNotEmpty() },
+                        allLocations = coach.allLocations
                     )
                 )
             }
@@ -914,14 +927,17 @@ class ApiCoachRepository(
         name = fullName,
         phone = phone.orEmpty(),
         batchIds = assignedBatchNames.orEmpty(),
-        salary = 0.0,
+        salary = salary ?: 0.0,
         email = email.orEmpty(),
         title = title.orEmpty(),
         gender = gender.orEmpty(),
         sports = sports.orEmpty(),
         specialization = specialization.orEmpty(),
         dateOfBirth = dateOfBirth.orEmpty(),
-        joiningDate = joiningDate.orEmpty()
+        joiningDate = joiningDate.orEmpty(),
+        rfidUid = rfidUid.orEmpty(),
+        assignedLocationIds = assignedLocationIds.orEmpty(),
+        allLocations = allLocations ?: true
     )
 }
 

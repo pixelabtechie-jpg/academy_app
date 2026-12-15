@@ -104,13 +104,14 @@ fun FeeDetailScreen(
                     FeeDetailContent(
                         invoice = state.invoice,
                         student = state.student,
+                        canPay = state.canPay,
                         onPayClick = {
                             viewModel.resetPaymentState()
                             showPaymentSheet = true
                         }
                     )
 
-                    if (showPaymentSheet) {
+                    if (showPaymentSheet && state.canPay) {
                         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
                         ModalBottomSheet(
                             onDismissRequest = {
@@ -147,6 +148,7 @@ fun FeeDetailScreen(
 private fun FeeDetailContent(
     invoice: FeeInvoice,
     student: Student?,
+    canPay: Boolean,
     onPayClick: () -> Unit
 ) {
     Column(
@@ -272,7 +274,7 @@ private fun FeeDetailContent(
                     )
                 }
             }
-        } else {
+        } else if (canPay) {
             Button(
                 onClick = onPayClick,
                 modifier = Modifier
@@ -283,6 +285,20 @@ private fun FeeDetailContent(
                     text = "Pay ${formatInr(invoice.amount)}",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold
+                )
+            }
+        } else {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.medium,
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+            ) {
+                Text(
+                    text = "Pending payment from parent",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(16.dp)
                 )
             }
         }

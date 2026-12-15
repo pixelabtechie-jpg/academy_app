@@ -14,5 +14,8 @@ data class Coach(
     val sports: String = "",
     val specialization: String = "",
     val dateOfBirth: String = "",
-    val joiningDate: String = ""
+    val joiningDate: String = "",
+    val rfidUid: String = "",
+    val assignedLocationIds: List<String> = emptyList(),
+    val allLocations: Boolean = true
 )

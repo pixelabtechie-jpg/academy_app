@@ -30,6 +30,8 @@ data class Student(
     val additionalInfo: String = "",
     val parentName: String = "",
     val parentEmail: String = "",
+    val alternatePhone: String = "",
+    val rfidUid: String = "",
     val batchNames: List<String> = emptyList(),
     val pendingFeeAmount: Double = 0.0,
     val studentUsername: String = "",

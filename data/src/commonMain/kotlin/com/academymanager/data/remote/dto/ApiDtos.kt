@@ -79,7 +79,10 @@ data class StudentDto(
     val createdAt: String? = null,
     val batchNames: List<String>? = null,
     val pendingFeeAmount: Double? = null,
-    val generatedCredentials: GeneratedCredentialsDto? = null
+    val generatedCredentials: GeneratedCredentialsDto? = null,
+    val alternatePhone: String? = null,
+    val photoUrl: String? = null,
+    val rfidUid: String? = null
 )
 
 @Serializable
@@ -115,7 +118,11 @@ data class StudentUpsertDto(
     val parentName: String? = null,
     val parentPhone: String? = null,
     val parentEmail: String? = null,
-    val batchIds: List<String>? = null
+    val batchIds: List<String>? = null,
+    val alternatePhone: String? = null,
+    val photoUrl: String? = null,
+    val rfidUid: String? = null,
+    val coachNotes: List<String>? = null
 )
 
 @Serializable
@@ -275,7 +282,11 @@ data class CoachDto(
     val specialization: String? = null,
     val status: String? = null,
     val dateOfBirth: String? = null,
-    val joiningDate: String? = null
+    val joiningDate: String? = null,
+    val salary: Double? = null,
+    val rfidUid: String? = null,
+    val assignedLocationIds: List<String>? = null,
+    val allLocations: Boolean? = null
 )
 
 @Serializable
@@ -292,7 +303,11 @@ data class CreateCoachDto(
     val status: String? = "ACTIVE",
     /** PUT /coaches/{id} sets dateOfBirth to whatever is sent (null clears it). */
     val dateOfBirth: String? = null,
-    val joiningDate: String? = null
+    val joiningDate: String? = null,
+    val salary: Double? = null,
+    val rfidUid: String? = null,
+    val assignedLocationIds: List<String>? = null,
+    val allLocations: Boolean? = null
 )
 
 @Serializable

@@ -89,6 +89,15 @@ fun SkillManagementScreen(onBack: () -> Unit) {
     val totalSkills = sportSkills.size
 
     androidx.compose.runtime.LaunchedEffect(Unit) {
+        operationsRepository.getCollectionItems("default_academy", "skill-categories")
+            .onSuccess { cats ->
+                newCategories.clear()
+                cats.forEach { cat ->
+                    val sport = cat.text("sport").ifBlank { "Cricket" }
+                    val name = cat.text("name")
+                    if (name.isNotBlank()) newCategories.add(sport to name)
+                }
+            }
         operationsRepository.getCollectionItems("default_academy", "skills")
             .onSuccess { items ->
                 skills.clear()
@@ -314,9 +323,22 @@ fun SkillManagementScreen(onBack: () -> Unit) {
                                 )
                                 Button(
                                     onClick = {
-                                        if (newCategoryName.isNotBlank()) {
-                                            newCategories.add(selectedSport to newCategoryName.trim())
+                                        val catName = newCategoryName.trim()
+                                        if (catName.isNotBlank()) {
                                             newCategoryName = ""
+                                            scope.launch {
+                                                operationsRepository.addCollectionItem(
+                                                    "default_academy",
+                                                    "skill-categories",
+                                                    mapOf("sport" to selectedSport, "name" to catName)
+                                                ).onSuccess {
+                                                    if (newCategories.none { it.first.equals(selectedSport, ignoreCase = true) && it.second.equals(catName, ignoreCase = true) }) {
+                                                        newCategories.add(selectedSport to catName)
+                                                    }
+                                                }.onFailure {
+                                                    snackbarHostState.showSnackbar(it.message ?: "Category not added")
+                                                }
+                                            }
                                         }
                                     },
                                     shape = RoundedCornerShape(12.dp),
