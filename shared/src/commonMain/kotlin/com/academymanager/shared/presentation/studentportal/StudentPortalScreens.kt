@@ -68,7 +68,6 @@ fun StudentPortalScreen(
     onNavigateToCertificates: () -> Unit,
     onNavigateToUpdates: () -> Unit,
     onNavigateToHolidays: () -> Unit,
-    onNavigateToQrAttendance: () -> Unit,
     onLogout: () -> Unit
 ) {
     val dashboard = rememberPortalData("/api/student/dashboard")
@@ -235,42 +234,7 @@ fun StudentPortalScreen(
                     }
                 }
 
-                // 2. Scan Attendance QR CTA
-                item {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp)
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(
-                                Brush.horizontalGradient(
-                                    colors = listOf(Color(0xFF0B132B), Color(0xFF1C2541))
-                                )
-                            )
-                            .clickable(onClick = onNavigateToQrAttendance)
-                            .padding(16.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(42.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(Color(0xFFF59E0B).copy(alpha = 0.2f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(Icons.Default.CheckCircle, null, tint = Color(0xFFFBBF24), modifier = Modifier.size(24.dp))
-                            }
-                            Spacer(modifier = Modifier.width(14.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("Scan Attendance QR", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                                Text("Point at the QR on the academy screen", color = Color.White.copy(alpha = 0.72f), fontSize = 11.sp)
-                            }
-                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Color.White)
-                        }
-                    }
-                }
-
-                // 3. Today's attendance, KPIs and batches
+                // 2. Today's attendance, KPIs and batches
                 item {
                     Column(
                         modifier = Modifier.padding(horizontal = 16.dp),

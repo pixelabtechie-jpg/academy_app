@@ -152,8 +152,11 @@ fun BatchDetailScreen(
     }
 
     if (showEnrollDialog) {
+        val batchBranchId = detailState.batch?.courtId.orEmpty()
+        val batchBranchName = detailState.batch?.branchName.orEmpty().ifBlank { "this branch" }
         val availableStudents = detailState.allStudents.filter { s ->
-            detailState.enrolledStudents.none { it.id == s.id }
+            detailState.enrolledStudents.none { it.id == s.id } &&
+                (batchBranchId.isBlank() || s.subAcademyId.isBlank() || s.subAcademyId == batchBranchId || s.batchIds.isEmpty())
         }
         AlertDialog(
             onDismissRequest = { showEnrollDialog = false },
@@ -163,7 +166,10 @@ fun BatchDetailScreen(
             },
             text = {
                 if (availableStudents.isEmpty()) {
-                    Text("All academy students are already enrolled in this batch.", color = GlassPalette.DarkMuted)
+                    Text(
+                        "No unenrolled students available for $batchBranchName.",
+                        color = GlassPalette.DarkMuted
+                    )
                 } else {
                     LazyColumn(
                         modifier = Modifier.height(260.dp),

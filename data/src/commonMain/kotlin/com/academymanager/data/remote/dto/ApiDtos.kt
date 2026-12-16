@@ -37,7 +37,9 @@ data class UserResponseDto(
     val primaryRole: String? = null,
     val academyId: String? = null,
     val academyName: String? = null,
-    val academyLogoUrl: String? = null
+    val academyLogoUrl: String? = null,
+    val coachId: String? = null,
+    val studentId: String? = null
 )
 
 @Serializable
@@ -232,7 +234,11 @@ data class FeeDto(
     val paymentMode: String? = null,
     val feeType: String? = null,
     val notes: String? = null,
-    val billingFrequency: String? = null
+    val billingFrequency: String? = null,
+    val totalAmount: Double? = null,
+    val paidAmount: Double? = null,
+    val remainingAmount: Double? = null,
+    val paymentStatus: String? = null
 )
 
 @Serializable
@@ -264,7 +270,8 @@ data class RecordPaymentDto(
     val amountPaid: Double,
     val paymentMethod: String = "CASH",
     val referenceNo: String? = null,
-    val notes: String? = null
+    val notes: String? = null,
+    val receivedOn: String? = null
 )
 
 @Serializable

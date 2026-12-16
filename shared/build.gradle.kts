@@ -56,6 +56,7 @@ kotlin {
             implementation(libs.activity.compose)
             implementation(libs.koin.android)
             implementation(libs.coil.compose)
+            implementation(libs.razorpay.checkout)
         }
     }
 }

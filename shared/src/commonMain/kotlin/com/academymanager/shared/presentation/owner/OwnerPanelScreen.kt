@@ -103,7 +103,6 @@ fun OwnerPanelScreen(
     onNavigateToBilling: () -> Unit = onNavigateToFees,
     onNavigateToHolidays: () -> Unit = {},
     onNavigateToBatchSignups: () -> Unit = {},
-    onNavigateToQrAttendance: () -> Unit,
     onNavigateToSettings: () -> Unit,
     onNavigateToStaffAttendance: () -> Unit,
     dashboardViewModel: DashboardViewModel = koinViewModel(),
@@ -293,7 +292,6 @@ fun OwnerPanelScreen(
                         OwnerGridItem("Batch Signups", "Approve student requests", Icons.Default.CheckCircle, GlassPalette.WarningText, GlassPalette.WarningTint, onNavigateToBatchSignups),
                         OwnerGridItem("Academy Updates", "News · achievements · posters", Icons.Default.Notifications, GlassPalette.PurpleAccent, GlassPalette.PurpleTint, onNavigateToAcademyUpdates),
                         OwnerGridItem("Fee Payments", "Collect & track student fees", WalletPaymentIcon, EmeraldSuccess, GlassPalette.SuccessTint, onNavigateToFeePayments),
-                        OwnerGridItem("QR Attendance", "Physical QR attendance", Icons.Default.Info, GlassPalette.ObsidianBlack, GlassPalette.SubtleFill, onNavigateToQrAttendance),
                         OwnerGridItem("Attendance Settings", "GPS radius · time rules", Icons.Default.Settings, Color(0xFFD97706), GlassPalette.WarningTint, onNavigateToSettings),
                         OwnerGridItem("Billing", "Plans & invoices", WalletPaymentIcon, Color(0xFFDC2626), GlassPalette.DangerTintStrong, onNavigateToBilling),
                         OwnerGridItem("Holidays", "Off-days & vacations", Icons.Default.DateRange, Color(0xFF0284C7), GlassPalette.SkyTint, onNavigateToHolidays),
@@ -500,71 +498,6 @@ private fun OwnerManageTile(item: OwnerGridItem, modifier: Modifier = Modifier) 
             ) {
                 Text(item.subtitle, fontSize = 10.sp, color = GlassPalette.DarkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = item.tint, modifier = Modifier.size(16.dp))
-            }
-        }
-    }
-}
-
-@Composable
-fun QrAttendanceScreen(onBack: () -> Unit) {
-    LightGlassBackdrop {
-        Scaffold(
-            containerColor = Color.Transparent,
-            contentWindowInsets = WindowInsets(0, 0, 0, 0)
-        ) { innerPadding ->
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .navigationBarsPadding()
-                    .padding(innerPadding)
-            ) {
-                OwnerSubHeader(title = "QR Attendance", onBack = onBack)
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .padding(24.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp, alpha = 0.90f) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(28.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(64.dp)
-                                    .clip(CircleShape)
-                                    .background(GlassPalette.WarningTint),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(Icons.Default.Warning, null, tint = Color(0xFFD97706), modifier = Modifier.size(34.dp))
-                            }
-                            Text(
-                                text = "QR attendance isn't available yet",
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = GlassPalette.ObsidianBlack
-                            )
-                            Text(
-                                text = "The server can't create or check attendance QR codes yet. Coaches can mark attendance from the batch screen.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = GlassPalette.DarkMuted,
-                                textAlign = TextAlign.Center
-                            )
-                            Button(
-                                onClick = onBack,
-                                shape = RoundedCornerShape(14.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = GlassPalette.ElectricBlue)
-                            ) {
-                                Text("Go back", color = Color.White, fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
-                }
             }
         }
     }

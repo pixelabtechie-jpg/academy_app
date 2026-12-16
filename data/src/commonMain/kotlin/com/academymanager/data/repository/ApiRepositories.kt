@@ -363,14 +363,27 @@ class ApiStudentRepository(
         // PUT replaces the whole profile, so start from the server copy for fields the app may not carry.
         val existing: StudentDto = api.requireSuccess(api.http.get("/api/v1/students/${student.id}"))
             .body<ApiResponse<StudentDto>>().data ?: error("Student not found")
-        val subAcademyId = student.subAcademyId.takeIf { uuidRegex.matches(it) }
+        val allBatches = fetchBatches()
+        val currentSubAcademyId = student.subAcademyId.takeIf { uuidRegex.matches(it) }
             ?: existing.subAcademyId?.takeIf { it.isNotBlank() }
             ?: api.resolveDefaultSubAcademyId()
         val admissionNo = student.admissionNumber.ifBlank { existing.admissionNumber.orEmpty() }
             .ifBlank { "ADM-${student.id.take(8)}" }
 
-        val requestedBatchIds = batchIdsForSave(student, subAcademyId)
-        val currentBatchIds = resolveBatchIds(existing.batchNames.orEmpty(), subAcademyId, fetchBatches())
+        val requestedBatchIds = batchIdsForSave(student, currentSubAcademyId)
+        val batchBranches = allBatches
+            .filter { it.id in requestedBatchIds }
+            .mapNotNull { it.subAcademyId?.takeIf { id -> id.isNotBlank() } }
+            .distinct()
+        if (batchBranches.size > 1) {
+            error("The selected batches are in different branches. Choose batches from one branch.")
+        }
+        val subAcademyId = if (existing.batchNames.isNullOrEmpty() && batchBranches.size == 1) {
+            batchBranches.first()
+        } else {
+            currentSubAcademyId
+        }
+        val currentBatchIds = resolveBatchIds(existing.batchNames.orEmpty(), subAcademyId, allBatches)
         // null = leave enrollments untouched; only send a list when they actually changed.
         val batchIds = requestedBatchIds.takeIf { it.toSet() != currentBatchIds.toSet() }
 
@@ -707,7 +720,13 @@ class ApiFeeRepository(
         getFeeInvoices(academyId).map { list -> list.filter { it.status == status } }
 
     override fun getFeeInvoicesByStudent(academyId: String, studentId: String): Flow<List<FeeInvoice>> =
-        getFeeInvoices(academyId).map { list -> list.filter { it.studentId == studentId } }
+        refreshTrigger.map {
+            when (parseRoleOrNull(tokenStore.getRole())) {
+                UserRole.STUDENT, UserRole.PARENT -> fetchInvoices(academyId).filter { it.studentId == studentId }
+                else -> api.getAllPages<FeeDto>("/api/v1/fees") { parameter("studentId", studentId) }
+                    .map { it.toDomain(academyId) }
+            }
+        }
 
     override suspend fun getFeeInvoice(academyId: String, feeId: String): Result<FeeInvoice> = runCatching {
         fetchInvoices(academyId).firstOrNull { it.id == feeId } ?: error("Invoice not found")
@@ -806,7 +825,7 @@ class ApiFeeRepository(
             studentId = studentId,
             amount = amount,
             dueDate = due ?: currentTimeMillis(),
-            status = feeStatus(status, due),
+            status = feeStatus(paymentStatus?.takeIf { it.isNotBlank() } ?: status, due),
             paidAt = isoToEpochMillis(paidAt),
             title = title.orEmpty().ifBlank { "Monthly Fee" },
             paymentDurationMonths = paymentDurationMonths,
@@ -1032,7 +1051,8 @@ class ApiOperationsRepository(
         val allowed = setOf(
             "timezone", "currency", "attendanceMode", "allowParentPortal", "academyName", "contactPhone",
             "contactEmail", "address", "billingName", "billingAddress", "receiptFooter", "durationDiscountsJson",
-            "paymentGatewayEnabled", "razorpayKeyId", "razorpayKeySecret", "webhookSecret"
+            "paymentGatewayEnabled", "razorpayKeyId", "razorpayKeySecret", "webhookSecret",
+            "dueDay", "sports"
         )
         val payload = buildMap<String, Any> {
             // Secrets come back masked; never echo them. Leaving them out keeps the stored ones.

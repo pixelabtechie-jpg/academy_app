@@ -21,6 +21,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import coil.compose.AsyncImage
+import com.razorpay.Checkout
+import org.json.JSONObject
 
 @Composable
 actual fun rememberPlatformActivityRef(): Any? {
@@ -169,6 +171,92 @@ actual fun rememberPlatformLocationFetcher(): PlatformLocationFetcher {
                             Manifest.permission.ACCESS_COARSE_LOCATION
                         )
                     )
+                }
+            }
+        }
+    }
+}
+
+object RazorpayCallbackBridge {
+    private var activeOrderId: String = ""
+    private var onSuccessCallback: ((String, String, String) -> Unit)? = null
+    private var onFailureCallback: ((Int, String, Boolean) -> Unit)? = null
+
+    fun register(
+        orderId: String,
+        onSuccess: (String, String, String) -> Unit,
+        onFailure: (Int, String, Boolean) -> Unit
+    ) {
+        activeOrderId = orderId
+        onSuccessCallback = onSuccess
+        onFailureCallback = onFailure
+    }
+
+    fun dispatchSuccess(paymentId: String?, orderId: String?, signature: String?) {
+        val cb = onSuccessCallback
+        val fallbackOrderId = activeOrderId
+        clear()
+        cb?.invoke(
+            paymentId.orEmpty(),
+            orderId?.takeIf { it.isNotBlank() } ?: fallbackOrderId,
+            signature.orEmpty()
+        )
+    }
+
+    fun dispatchFailure(code: Int, description: String?) {
+        val cb = onFailureCallback
+        clear()
+        val cancelled = code == Checkout.PAYMENT_CANCELED
+        cb?.invoke(
+            code,
+            description?.takeIf { it.isNotBlank() }
+                ?: if (cancelled) "Payment cancelled" else "Payment failed",
+            cancelled
+        )
+    }
+
+    private fun clear() {
+        activeOrderId = ""
+        onSuccessCallback = null
+        onFailureCallback = null
+    }
+}
+
+@Composable
+actual fun rememberPlatformRazorpayLauncher(): PlatformRazorpayLauncher {
+    val context = LocalContext.current
+    return remember(context) {
+        object : PlatformRazorpayLauncher {
+            override fun startCheckout(
+                request: RazorpayCheckoutRequest,
+                onSuccess: (paymentId: String, orderId: String, signature: String) -> Unit,
+                onFailure: (code: Int, description: String, cancelled: Boolean) -> Unit
+            ) {
+                val activity = context as? Activity
+                if (activity == null) {
+                    onFailure(-1, "Unable to open Razorpay checkout from this context", false)
+                    return
+                }
+                RazorpayCallbackBridge.register(request.orderId, onSuccess, onFailure)
+                try {
+                    val checkout = Checkout()
+                    checkout.setKeyID(request.keyId)
+                    val options = JSONObject().apply {
+                        put("name", request.name.ifBlank { "Academy Manager" })
+                        if (request.description.isNotBlank()) put("description", request.description)
+                        put("order_id", request.orderId)
+                        put("currency", request.currency.ifBlank { "INR" })
+                        put("amount", request.amountInPaise)
+                        val prefill = JSONObject().apply {
+                            if (request.prefillName.isNotBlank()) put("name", request.prefillName)
+                            if (request.prefillEmail.isNotBlank()) put("email", request.prefillEmail)
+                            if (request.prefillContact.isNotBlank()) put("contact", request.prefillContact)
+                        }
+                        if (prefill.length() > 0) put("prefill", prefill)
+                    }
+                    checkout.open(activity, options)
+                } catch (e: Exception) {
+                    RazorpayCallbackBridge.dispatchFailure(-1, e.message ?: "Failed to launch Razorpay checkout")
                 }
             }
         }

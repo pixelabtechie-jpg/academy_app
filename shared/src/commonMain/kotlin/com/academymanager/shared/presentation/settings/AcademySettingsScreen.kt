@@ -137,6 +137,10 @@ fun AcademySettingsScreen(
     var address by remember { mutableStateOf("") }
     var billingName by remember { mutableStateOf("") }
     var billingAddress by remember { mutableStateOf("") }
+    var showRazorpayDialog by remember { mutableStateOf(false) }
+    var rzpEnabled by remember { mutableStateOf(false) }
+    var rzpKeyId by remember { mutableStateOf("") }
+    var rzpKeySecret by remember { mutableStateOf("") }
 
     // Fill the form from the backend so saving never overwrites real settings with blanks.
     val loadedSettings by viewModel.settings.collectAsState()
@@ -171,6 +175,8 @@ fun AcademySettingsScreen(
             address = str("address")
             billingName = str("billingName")
             billingAddress = str("billingAddress")
+            rzpEnabled = s["paymentGatewayEnabled"] as? Boolean ?: false
+            rzpKeyId = str("razorpayKeyId")
             (s["dueDay"] as? Number)?.toInt()?.takeIf { it in 1..28 }?.let { dueDay = it }
             val serverSports = (s["sports"] as? List<*>)?.mapNotNull { it as? String }?.filter { it.isNotBlank() }
             if (serverSports != null) {
@@ -194,6 +200,75 @@ fun AcademySettingsScreen(
     var expenseCatInput by remember { mutableStateOf("") }
 
     var infoDialog by remember { mutableStateOf<Pair<String, String>?>(null) }
+
+    if (showRazorpayDialog) {
+        AlertDialog(
+            onDismissRequest = { showRazorpayDialog = false },
+            containerColor = GlassPalette.PureWhite,
+            title = { Text("Razorpay Settings", fontWeight = FontWeight.Bold, color = GlassPalette.ObsidianBlack) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Enable Online Payments", fontWeight = FontWeight.SemiBold, color = GlassPalette.ObsidianBlack)
+                        Switch(
+                            checked = rzpEnabled,
+                            onCheckedChange = { rzpEnabled = it },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = GlassPalette.ElectricBlue
+                            )
+                        )
+                    }
+                    OutlinedTextField(
+                        value = rzpKeyId,
+                        onValueChange = { rzpKeyId = it },
+                        label = { Text("Razorpay Key ID") },
+                        placeholder = { Text("rzp_test_...") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = glassTextFieldColors(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = rzpKeySecret,
+                        onValueChange = { rzpKeySecret = it },
+                        label = { Text("Razorpay Key Secret") },
+                        placeholder = { Text("Leave blank to keep existing secret") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = glassTextFieldColors(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val payload = buildMap<String, Any> {
+                        put("paymentGatewayEnabled", rzpEnabled)
+                        if (rzpKeyId.isNotBlank()) put("razorpayKeyId", rzpKeyId.trim())
+                        if (rzpKeySecret.isNotBlank()) put("razorpayKeySecret", rzpKeySecret.trim())
+                    }
+                    showRazorpayDialog = false
+                    viewModel.saveSettings(payload) { err ->
+                        scope.launch {
+                            snackbarHostState.showSnackbar(err ?: "Razorpay settings saved")
+                        }
+                    }
+                }) {
+                    Text("Save", color = GlassPalette.ElectricBlue, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRazorpayDialog = false }) {
+                    Text("Cancel", color = GlassPalette.DarkMuted)
+                }
+            }
+        )
+    }
 
     infoDialog?.let { (title, body) ->
         AlertDialog(
@@ -436,9 +511,9 @@ fun AcademySettingsScreen(
                     SettingsNavTile(
                         icon = WalletPaymentIcon,
                         title = "Razorpay Settings",
-                        subtitle = "Configure online payment gateway",
+                        subtitle = if (rzpEnabled && rzpKeyId.isNotBlank()) "Enabled · $rzpKeyId" else "Configure online payment gateway",
                         tint = GlassPalette.ElectricBlue,
-                        onClick = { infoDialog = "Razorpay Settings" to "Connect your Razorpay Merchant ID to accept UPI & card payments." }
+                        onClick = { showRazorpayDialog = true }
                     )
                     SettingsNavTile(
                         icon = Icons.Default.Phone,

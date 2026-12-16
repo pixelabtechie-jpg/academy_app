@@ -203,6 +203,9 @@ class AcademyUpdatesViewModel constructor(
             status = mappedStatus,
             isPinned = this["pinned"] as? Boolean ?: false,
             isImportant = this["important"] as? Boolean ?: false,
+            allowExternalSharing = this["allowExternalSharing"] as? Boolean ?: false,
+            disableComments = this["disableComments"] as? Boolean ?: false,
+            showAsPopup = this["showAsPopup"] as? Boolean ?: false,
             dateLabel = isoToDisplayDate(this["createdAt"] as? String)
         )
     }
@@ -243,7 +246,13 @@ class AcademyUpdatesViewModel constructor(
         })
         put("pinned", isPinned)
         put("important", isImportant)
-        put("audience", normalizeAudience(audience))
+        val resolvedAudience = normalizeAudience(audience)
+        put("audience", resolvedAudience)
+        if (resolvedAudience == "ALL") {
+            put("allowExternalSharing", allowExternalSharing)
+        }
+        put("disableComments", disableComments)
+        put("showAsPopup", showAsPopup)
         if (youtubeLink.isNotBlank()) put("youtubeUrl", youtubeLink.trim())
         if (imageUrl.isNotBlank()) put("imageUrl", imageUrl.trim())
         if (expiresAt.isNotBlank()) put("expiresAt", expiresAt.trim())

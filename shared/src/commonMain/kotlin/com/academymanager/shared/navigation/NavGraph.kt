@@ -48,7 +48,6 @@ import com.academymanager.shared.presentation.owner.HolidayCalendarScreen
 import com.academymanager.shared.presentation.owner.OwnerAllBatchesScreen
 import com.academymanager.shared.presentation.owner.OwnerAllStudentsScreen
 import com.academymanager.shared.presentation.owner.OwnerPanelScreen
-import com.academymanager.shared.presentation.owner.QrAttendanceScreen
 import com.academymanager.shared.presentation.owner.SubscriptionScreen
 import com.academymanager.shared.presentation.owner.TournamentFeesScreen
 import com.academymanager.shared.presentation.owner.TournamentsScreen
@@ -120,7 +119,6 @@ sealed class Screen(val route: String) {
     object AcademySettings : Screen("academy_settings")
     object AcademyUpdates : Screen("academy_updates")
     object OwnerPanel : Screen("owner_panel")
-    object QrAttendance : Screen("qr_attendance")
     object OwnerAllBatches : Screen("owner_all_batches")
     object OwnerAllStudents : Screen("owner_all_students")
     object AttendanceSettings : Screen("attendance_settings")
@@ -578,7 +576,6 @@ fun AcademyNavHost(
                     onNavigateToBilling = { navController.navigate(Screen.Billing.route) },
                     onNavigateToHolidays = { navController.navigate(Screen.Holidays.route) },
                     onNavigateToBatchSignups = { navController.navigate(Screen.BatchSignups.route) },
-                    onNavigateToQrAttendance = { navController.navigate(Screen.QrAttendance.route) },
                     onNavigateToSettings = { navController.navigate(Screen.AttendanceSettings.route) },
                     onNavigateToStaffAttendance = { navController.navigate(Screen.StaffAttendance.route) }
                 )
@@ -609,9 +606,6 @@ fun AcademyNavHost(
             }
             composable(Screen.FeePayments.route) {
                 FeePaymentsScreen(onBack = { navController.popBackStack() })
-            }
-            composable(Screen.QrAttendance.route) {
-                QrAttendanceScreen(onBack = { navController.popBackStack() })
             }
             composable(Screen.OwnerAllBatches.route) {
                 OwnerAllBatchesScreen(
@@ -812,7 +806,6 @@ fun AcademyNavHost(
                     onNavigateToBilling = { navController.navigate(Screen.Billing.route) },
                     onNavigateToHolidays = { navController.navigate(Screen.Holidays.route) },
                     onNavigateToBatchSignups = { navController.navigate(Screen.BatchSignups.route) },
-                    onNavigateToQrAttendance = { navController.navigate(Screen.QrAttendance.route) },
                     onNavigateToSettings = { navController.navigate(Screen.AttendanceSettings.route) },
                     onNavigateToStaffAttendance = { navController.navigate(Screen.StaffAttendance.route) }
                 )
@@ -843,9 +836,6 @@ fun AcademyNavHost(
             }
             composable(Screen.FeePayments.route) {
                 FeePaymentsScreen(onBack = { navController.popBackStack() })
-            }
-            composable(Screen.QrAttendance.route) {
-                QrAttendanceScreen(onBack = { navController.popBackStack() })
             }
             composable(Screen.OwnerAllBatches.route) {
                 OwnerAllBatchesScreen(
@@ -883,7 +873,6 @@ fun AcademyNavHost(
                     onNavigateToCertificates = { navController.navigate(Screen.StudentCertificates.route) },
                     onNavigateToUpdates = { navController.navigate(Screen.AcademyUpdates.route) },
                     onNavigateToHolidays = { navController.navigate(Screen.Holidays.route) },
-                    onNavigateToQrAttendance = { navController.navigate(Screen.QrAttendance.route) },
                     onLogout = {
                         signOutScope.launch {
                             authRepository.signOut()
@@ -912,9 +901,6 @@ fun AcademyNavHost(
             }
             composable(Screen.Holidays.route) {
                 HolidayCalendarScreen(onBack = { navController.popBackStack() })
-            }
-            composable(Screen.QrAttendance.route) {
-                QrAttendanceScreen(onBack = { navController.popBackStack() })
             }
         }
 
@@ -964,9 +950,6 @@ fun AcademyNavHost(
             }
             composable(Screen.Holidays.route) {
                 HolidayCalendarScreen(onBack = { navController.popBackStack() })
-            }
-            composable(Screen.QrAttendance.route) {
-                QrAttendanceScreen(onBack = { navController.popBackStack() })
             }
             composable(Screen.ParentFeeList.route) {
                 FeeListScreen(
@@ -1066,7 +1049,6 @@ fun AcademyNavHost(
                     onNavigateToBilling = { navController.navigate(Screen.Billing.route) },
                     onNavigateToHolidays = { navController.navigate(Screen.Holidays.route) },
                     onNavigateToBatchSignups = { navController.navigate(Screen.BatchSignups.route) },
-                    onNavigateToQrAttendance = { navController.navigate(Screen.QrAttendance.route) },
                     onNavigateToSettings = { navController.navigate(Screen.AttendanceSettings.route) },
                     onNavigateToStaffAttendance = { navController.navigate(Screen.StaffAttendance.route) }
                 )
@@ -1097,9 +1079,6 @@ fun AcademyNavHost(
             }
             composable(Screen.FeePayments.route) {
                 FeePaymentsScreen(onBack = { navController.popBackStack() })
-            }
-            composable(Screen.QrAttendance.route) {
-                QrAttendanceScreen(onBack = { navController.popBackStack() })
             }
             composable(Screen.OwnerAllBatches.route) {
                 OwnerAllBatchesScreen(

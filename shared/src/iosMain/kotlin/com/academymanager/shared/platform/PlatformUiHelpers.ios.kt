@@ -73,6 +73,19 @@ actual fun rememberPlatformLocationFetcher(): PlatformLocationFetcher = remember
 }
 
 @Composable
+actual fun rememberPlatformRazorpayLauncher(): PlatformRazorpayLauncher = remember {
+    object : PlatformRazorpayLauncher {
+        override fun startCheckout(
+            request: RazorpayCheckoutRequest,
+            onSuccess: (paymentId: String, orderId: String, signature: String) -> Unit,
+            onFailure: (code: Int, description: String, cancelled: Boolean) -> Unit
+        ) {
+            onFailure(-1, "Razorpay iOS checkout is not configured yet", false)
+        }
+    }
+}
+
+@Composable
 actual fun AcademyAvatarImage(
     url: String,
     contentDescription: String?,

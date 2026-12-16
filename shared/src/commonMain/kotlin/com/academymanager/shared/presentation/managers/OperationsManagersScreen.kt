@@ -232,6 +232,8 @@ class OperationsManagersViewModel constructor(
                         ) else it
                     }
                 }
+                val emailChanged = email.trim().isNotBlank() &&
+                    email.trim() != before.firstOrNull { it.id == editingId }?.email
                 val payload = fullPayload(editingId) + buildMap {
                     put("fullName", name.trim())
                     put("phone", phone.trim())
@@ -240,15 +242,12 @@ class OperationsManagersViewModel constructor(
                     put("status", if (isActive) "ACTIVE" else "DISABLED")
                     put("allLocations", allLocations)
                     if (!allLocations && locations.isNotEmpty()) put("assignedLocationIds", locations)
+                    if (emailChanged) put("email", email.trim())
+                    if (password.length >= 6) put("password", password)
                 }
                 operationsRepository.updateCollectionItem(ACADEMY, COLLECTION, editingId, payload)
                     .onSuccess {
-                        val emailChanged = email.trim() != before.firstOrNull { it.id == editingId }?.email
-                        _message.value = when {
-                            password.isNotBlank() -> "${name.trim()} updated. Password can't be changed here."
-                            emailChanged -> "${name.trim()} updated. Email can't be changed here."
-                            else -> "${name.trim()} updated"
-                        }
+                        _message.value = "${name.trim()} updated"
                         load()
                     }
                     .onFailure { e ->

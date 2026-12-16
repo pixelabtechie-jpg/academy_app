@@ -25,6 +25,29 @@ interface PlatformLocationFetcher {
 @Composable
 expect fun rememberPlatformLocationFetcher(): PlatformLocationFetcher
 
+data class RazorpayCheckoutRequest(
+    val keyId: String,
+    val orderId: String,
+    val amountInPaise: Long,
+    val currency: String = "INR",
+    val name: String = "Academy Manager",
+    val description: String = "",
+    val prefillName: String = "",
+    val prefillEmail: String = "",
+    val prefillContact: String = ""
+)
+
+interface PlatformRazorpayLauncher {
+    fun startCheckout(
+        request: RazorpayCheckoutRequest,
+        onSuccess: (paymentId: String, orderId: String, signature: String) -> Unit,
+        onFailure: (code: Int, description: String, cancelled: Boolean) -> Unit
+    )
+}
+
+@Composable
+expect fun rememberPlatformRazorpayLauncher(): PlatformRazorpayLauncher
+
 @Composable
 expect fun AcademyAvatarImage(
     url: String,

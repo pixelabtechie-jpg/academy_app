@@ -258,8 +258,16 @@ class BatchViewModel constructor(
 
     fun enrollStudentInBatch(student: Student, batchId: String) {
         if (student.batchIds.contains(batchId)) return
+        val batchBranchId = _detailState.value.batch?.courtId.orEmpty()
         viewModelScope.launch {
-            val updatedStudent = student.copy(batchIds = (student.batchIds + batchId).distinct())
+            val updatedStudent = student.copy(
+                batchIds = (student.batchIds + batchId).distinct(),
+                subAcademyId = if (student.batchIds.isEmpty() && batchBranchId.isNotBlank()) {
+                    batchBranchId
+                } else {
+                    student.subAcademyId
+                }
+            )
             studentRepository.updateStudent(updatedStudent)
                 .onSuccess {
                     _detailState.update {

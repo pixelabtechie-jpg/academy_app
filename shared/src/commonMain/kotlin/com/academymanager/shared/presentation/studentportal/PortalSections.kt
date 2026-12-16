@@ -55,6 +55,8 @@ import com.academymanager.core.common.isoToLocalLabel
 import com.academymanager.core.ui.components.GlassCard
 import com.academymanager.core.ui.components.GlassPalette
 import com.academymanager.domain.repository.OperationsRepository
+import com.academymanager.shared.platform.RazorpayCheckoutRequest
+import com.academymanager.shared.platform.rememberPlatformRazorpayLauncher
 import com.academymanager.shared.util.amount
 import com.academymanager.shared.util.count
 import com.academymanager.shared.util.flag
@@ -335,6 +337,7 @@ internal fun PortalFeesSection(basePath: String) {
     val source = rememberPortalData("$basePath/fees")
     var openPayment by remember { mutableStateOf<Map<*, *>?>(null) }
     val operationsRepository: OperationsRepository = koinInject()
+    val razorpayLauncher = rememberPlatformRazorpayLauncher()
     val scope = rememberCoroutineScope()
     var isPaying by remember { mutableStateOf(false) }
     var paymentMessage by remember { mutableStateOf<String?>(null) }
@@ -386,6 +389,7 @@ internal fun PortalFeesSection(basePath: String) {
                                 ).onSuccess { checkout ->
                                     val orderId = checkout.text("orderId")
                                     val testMode = checkout.flag("testMode")
+                                    val keyId = checkout.text("razorpayKeyId")
                                     if (testMode && orderId.isNotBlank()) {
                                         operationsRepository.postPath(
                                             "/api/parent/payments/$orderId/test-complete",
@@ -396,13 +400,61 @@ internal fun PortalFeesSection(basePath: String) {
                                         }.onFailure { err ->
                                             paymentMessage = err.message ?: "Failed to complete payment."
                                         }
+                                        isPaying = false
+                                    } else if (keyId.isNotBlank() && orderId.isNotBlank()) {
+                                        val amountPaise = kotlin.math.round(checkout.amount("amount") * 100.0).toLong()
+                                            .coerceAtLeast(kotlin.math.round(balance * 100.0).toLong())
+                                        razorpayLauncher.startCheckout(
+                                            request = RazorpayCheckoutRequest(
+                                                keyId = keyId,
+                                                orderId = orderId,
+                                                amountInPaise = amountPaise,
+                                                currency = checkout.text("currency").ifBlank { "INR" },
+                                                description = checkout.text("description").ifBlank { "Academy Fee Payment" },
+                                                prefillName = checkout.text("payerName"),
+                                                prefillEmail = checkout.text("payerEmail")
+                                            ),
+                                            onSuccess = { paymentId, verifiedOrderId, signature ->
+                                                scope.launch {
+                                                    operationsRepository.postPath(
+                                                        "/api/parent/payments/verify",
+                                                        mapOf(
+                                                            "razorpayOrderId" to verifiedOrderId,
+                                                            "razorpayPaymentId" to paymentId,
+                                                            "razorpaySignature" to signature
+                                                        )
+                                                    ).onSuccess {
+                                                        paymentMessage = "Payment completed successfully."
+                                                        source.retry()
+                                                    }.onFailure { err ->
+                                                        paymentMessage = err.message ?: "Payment verification failed."
+                                                    }
+                                                    isPaying = false
+                                                }
+                                            },
+                                            onFailure = { code, description, cancelled ->
+                                                scope.launch {
+                                                    operationsRepository.postPath(
+                                                        "/api/v1/payments/orders/$orderId/failure",
+                                                        mapOf(
+                                                            "code" to code.toString(),
+                                                            "description" to description,
+                                                            "cancelled" to cancelled
+                                                        )
+                                                    )
+                                                    paymentMessage = description
+                                                    isPaying = false
+                                                }
+                                            }
+                                        )
                                     } else {
-                                        paymentMessage = "Checkout order $orderId created. Complete payment in gateway."
+                                        paymentMessage = "Payment gateway is not configured."
+                                        isPaying = false
                                     }
                                 }.onFailure { err ->
                                     paymentMessage = err.message ?: "Unable to start payment."
+                                    isPaying = false
                                 }
-                                isPaying = false
                             }
                         },
                         enabled = !isPaying,

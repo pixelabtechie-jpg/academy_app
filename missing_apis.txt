@@ -1,96 +1,13 @@
-Academy Manager - Missing Backend APIs & Missing Backend Payloads Report
-Audited against: d:\academy (app) vs academy_backend commits 7268dc5 (14-12-26) & 6192bb0 (sheet2)
-Updated: 2026-12-15
+Academy Manager - Missing Backend API / Feature
+Updated: 2026-12-16
 
-====================================================================
-PART 1: MISSING BACKEND APIS (ENDPOINTS NOT IN BACKEND)
-====================================================================
-1. AUTHENTICATION (PHONE OTP)
-   - POST /api/v1/auth/otp/send      (Send 6-digit SMS/WhatsApp OTP to phone number)
-   - POST /api/v1/auth/otp/verify    (Verify OTP and return JWT access/refresh tokens + user profile)
-
-2. QR ATTENDANCE (DISPLAY & STUDENT SCAN)
-   - GET  /api/v1/attendance/qr/{batchId}   (Generate rotating QR token for batch display)
-   - POST /api/student/attendance/qr-scan   (Student submits scanned QR token to mark Present/Late)
-
-3. HELP & FAQ
-   - No /api/v1/help or /api/v1/faq endpoints (currently static in HelpFaqScreen.kt)
-
-4. ACADEMY SEAL / SIGNATURE UPLOAD
-   - POST /api/v1/settings/seal (Backend only has /api/v1/settings/logo; no seal/signature upload)
-
-5. PUBLIC ENQUIRY FORM
-   - POST /api/v1/enquiries requires authentication (401 without login).
-     Visitors need a public rate-limited endpoint to submit an enquiry from the sign-in screen.
-
-6. STAFF ATTENDANCE UNDO
-   - No DELETE /api/v1/staff-attendance (or clear/unmark endpoint) to reset a saved staff mark back to UNMARKED.
-
-7. SIGNED WAIVER NOTE (STUDENTS)
-   - No endpoint or field on StudentUpsertRequest/StudentResponse to store a parent's signed waiver note (StudentDetailScreen.kt).
-
-8. HOLIDAY IMPORT BY YEAR
-   - POST /api/v1/holidays/import-defaults exists (no parameters),
-     but there is no endpoint/parameter to import public holidays for a specific year.
-
-9. BRANCH / LOCATION HARD DELETE
-   - DELETE /api/v1/sub-academies/{branchId} does not exist (LocationsScreen.kt can only deactivate via PUT status=INACTIVE).
-
-10. MANAGER INVITE BY PHONE
-   - No endpoint to invite/link an existing user as Operations Manager by phone number (OperationsManagersScreen.kt).
-
-11. COACH PROFILE PHOTO UPLOAD
-   - Students have POST /api/v1/students/photos, but coaches have no photo upload endpoint (CoachContactDto.photoUrl stays null).
-
-====================================================================
-PART 2: PAYLOAD FIELDS APP NEEDS THAT ARE NOT AVAILABLE IN BACKEND
-====================================================================
-
-1. ATTENDANCE SETTINGS (AttendanceSettingsScreen in OwnerOperationsScreens.kt)
-   UpdateSettingsRequest / SettingsResponse only has attendanceMode. The app also collects:
-     - qrRotationSeconds / QR rotation time
-     - checkInWindowMinutes / check-in window
-     - lateGraceMinutes / late grace minutes
-     - autoMarkAbsent (boolean)
-     - notifyParentsOnAbsence / message parents on absence (boolean)
-
-2. ACADEMY UPDATES (AcademyUpdatesScreen.kt)
-   UpdateRequest / UpdateDto now supports youtubeUrl, audience, and DRAFT status, but still lacks:
-     - allowExternalSharing (boolean)
-     - disableComments (boolean)
-     - showAsPopup (boolean)
-
-3. PAYMENTS (POST /api/v1/fees/{feeId}/pay -> RecordPaymentRequest)
-     - receivedOn (date) - payments can only be recorded as received now
-
-4. FEES (GET /api/v1/fees -> FeeResponse)
-     - paidAmount and remainingAmount - a part-paid fee looks the same as an unpaid one in the list
-     - Status is never OVERDUE on FeeResponse, so the app derives it from dueDate
-
-5. CURRENT USER (GET /api/v1/auth/me -> UserSummaryDto)
-     - coachId and studentId - a coach's user id differs from the coachId on batches, so the app
-       needs an extra call (/api/v1/coach-attendance/context) to find a coach's own batches
-
-6. MANAGERS (PUT /api/v1/managers/{managerId} -> UpdateManagerRequest)
-     - email and password updates are not supported on UpdateManagerRequest
-
-7. REPORTS (GET /api/v1/reports/analytics, GET /api/v1/reports/centers/{centerId})
-   Note: /api/v1/reports/profit-loss, /coach-fees, and /centers were added in 14-12-26. Still missing:
-     - A weekly period on /api/v1/reports/analytics (shortest is 1M)
-     - Lists of recent payments and pending students in CenterReport (/api/v1/reports/centers/{centerId})
-
-====================================================================
-RESOLVED IN BACKEND COMMITS 7268dc5 (14-12-26) & 6192bb0 (sheet2)
-====================================================================
-- Academy Settings: dueDay, sports, and GET /api/v1/settings/form-defaults
-- Own Profile: GET/PUT /api/v1/users/me with dateOfBirth, email, currentPassword, nameEditable
-- Students: alternatePhone, photoUrl, rfidUid, POST /api/v1/students/photos, and /api/v1/students/{id}/coach-notes CRUD
-- Coaches: salary, rfidUid, assignedLocationIds, allLocations
-- Managers: allLocations, assignedLocationIds + default permissions
-- Coach Self-Attendance: POST /api/v1/coach-attendance/check-out + checkOutAt, workedMinutes, canCheckOut
-- Academy Updates: youtubeUrl, audience, DRAFT status
-- Skill Categories: GET/POST/PUT/DELETE /api/v1/skill-categories + optional SkillRequest.name
-- Reports: GET /api/v1/reports/profit-loss, /coach-fees, /centers (+ /export) & partial-payment accuracy
-- Fees: GET /api/v1/fees?studentId= filter, parent scoping, expanded FeeKpisResponse
-- Student & Parent Portals: academy, coach, and batches (trainingDays, startTime, endTime) on StudentProfileSummary
-- Holidays & Validation: GET /api/v1/holidays open to all academy roles; 400 field validation responses
+1. AUTOMATIC MONTHLY STUDENT FEE GENERATION
+   - Currently, student fees do not automatically appear every month. Setting `monthlyFee`,
+     `nextFeeDueDate`, or academy `dueDay` only stores metadata; fees only appear when created
+     manually via POST /api/v1/fees.
+   - Needed in backend:
+     a) Scheduled job (@Scheduled) to automatically generate monthly Fee invoices for ACTIVE
+        students with `monthlyFee > 0` (respecting academy `dueDay`, active `BillingPause`
+        months, and avoiding duplicate invoices for the same student and billing month).
+     b) Optional manual/admin trigger endpoint (e.g. POST /api/v1/fees/generate-monthly) to
+        generate/backfill monthly fees for a given month (`YYYY-MM`) on demand.

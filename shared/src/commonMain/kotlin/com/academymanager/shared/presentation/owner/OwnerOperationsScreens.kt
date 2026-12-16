@@ -93,8 +93,6 @@ private val CrimsonError = Color(0xFFDC2626)
 
 @Composable
 fun AttendanceSettingsScreen(onBack: () -> Unit) {
-    var qrEnabled by remember { mutableStateOf(true) }
-    var qrRotationMinutes by remember { mutableIntStateOf(10) }
     var openBeforeMinutes by remember { mutableIntStateOf(15) }
     var closeAfterMinutes by remember { mutableIntStateOf(30) }
     var lateGraceMinutes by remember { mutableIntStateOf(10) }
@@ -125,25 +123,6 @@ fun AttendanceSettingsScreen(onBack: () -> Unit) {
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    SectionLabel("QR ATTENDANCE")
-                    GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp, alpha = 0.90f) {
-                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                            ToggleSettingRow(
-                                title = "Enable QR attendance",
-                                subtitle = "When off, only manual + RFID work. Students see a 'disabled' message.",
-                                checked = qrEnabled,
-                                onCheckedChange = { qrEnabled = it }
-                            )
-                            StepperSettingRow(
-                                title = "QR rotation (minutes)",
-                                subtitle = "How often the QR image refreshes on the display. Old QRs stop working after this window.",
-                                value = qrRotationMinutes,
-                                onDecrement = { if (qrRotationMinutes > 1) qrRotationMinutes-- },
-                                onIncrement = { qrRotationMinutes++ }
-                            )
-                        }
-                    }
-
                     SectionLabel("ATTENDANCE WINDOW (STUDENTS · COACHES)")
                     GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp, alpha = 0.90f) {
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -156,7 +135,7 @@ fun AttendanceSettingsScreen(onBack: () -> Unit) {
                             )
                             StepperSettingRow(
                                 title = "Close N minutes after batch starts",
-                                subtitle = "After this cutoff, both student QR scans and coach check-ins for that batch are rejected.",
+                                subtitle = "After this cutoff, attendance check-ins for that batch are rejected.",
                                 value = closeAfterMinutes,
                                 onDecrement = { if (closeAfterMinutes > 5) closeAfterMinutes -= 5 },
                                 onIncrement = { closeAfterMinutes += 5 }
