@@ -2,6 +2,7 @@ package com.academymanager.domain.model
 
 data class Coach(
     val id: String = "",
+    val userId: String = "",
     val academyId: String = "",
     val name: String = "",
     val phone: String = "",

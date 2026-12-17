@@ -80,6 +80,8 @@ import com.academymanager.core.ui.components.glassTextFieldColors
 import com.academymanager.domain.model.AttendanceStatus
 import com.academymanager.domain.model.Batch
 import com.academymanager.domain.model.Coach
+import com.academymanager.domain.model.FeeInvoice
+import com.academymanager.domain.model.FeeStatus
 import com.academymanager.domain.model.Student
 import com.academymanager.shared.presentation.attendance.AttendanceViewModel
 import com.academymanager.shared.presentation.students.StudentAvatar
@@ -391,6 +393,9 @@ fun BatchDetailScreen(
                             BatchDetailTab.FEES -> BatchFeesTabContent(
                                 batch = batch,
                                 students = students,
+                                feeInvoices = detailState.feeInvoices,
+                                markingStudentId = detailState.markingFeeStudentId,
+                                onMarkPaid = { student -> viewModel.markStudentFeePaid(student, batch) },
                                 onStudentClick = onStudentClick,
                                 modifier = Modifier.weight(1f)
                             )
@@ -943,25 +948,30 @@ private fun BatchAttendanceTabContent(
 private fun BatchFeesTabContent(
     batch: Batch,
     students: List<Student>,
+    feeInvoices: List<FeeInvoice>,
+    markingStudentId: String?,
+    onMarkPaid: (Student) -> Unit,
     onStudentClick: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var pendingOnly by remember { mutableStateOf(false) }
-    val paidMap = remember(students) {
-        mutableStateMapOf<String, Boolean>().apply {
-            students.forEachIndexed { index, student ->
-                put(student.id, index % 3 == 2)
-            }
-        }
+
+    val paidStudentIds = remember(students, feeInvoices) {
+        students.filter { student ->
+            val invoices = feeInvoices.filter { it.studentId == student.id }
+            val hasPending = invoices.any { it.status == FeeStatus.PENDING || it.status == FeeStatus.OVERDUE }
+            val hasPaid = invoices.any { it.status == FeeStatus.PAID }
+            !hasPending && hasPaid
+        }.map { it.id }.toSet()
     }
 
-    val filtered = remember(students, searchQuery, pendingOnly, paidMap.toMap()) {
+    val filtered = remember(students, searchQuery, pendingOnly, paidStudentIds) {
         students.filter { student ->
             val matchesSearch = searchQuery.isBlank() ||
                 student.name.contains(searchQuery, ignoreCase = true) ||
                 student.phone.contains(searchQuery, ignoreCase = true)
-            val isPaid = paidMap[student.id] == true
+            val isPaid = student.id in paidStudentIds
             matchesSearch && (!pendingOnly || !isPaid)
         }
     }
@@ -1015,7 +1025,13 @@ private fun BatchFeesTabContent(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             items(filtered, key = { it.id }) { student ->
-                val isPaid = paidMap[student.id] == true
+                val isPaid = student.id in paidStudentIds
+                val isMarking = markingStudentId == student.id
+                val studentPendingAmount = feeInvoices
+                    .firstOrNull { it.studentId == student.id && (it.status == FeeStatus.PENDING || it.status == FeeStatus.OVERDUE) }
+                    ?.amount
+                    ?: student.monthlyFee?.takeIf { it > 0.0 }
+                    ?: batch.feeAmount
                 GlassCard(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1041,7 +1057,7 @@ private fun BatchFeesTabContent(
                         }
                         Column(horizontalAlignment = Alignment.End) {
                             Text(
-                                text = "₹${batch.feeAmount.toInt()}/mo",
+                                text = "₹${studentPendingAmount.toInt()}/mo",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 13.sp,
                                 color = if (isPaid) EmeraldSuccess else CrimsonError
@@ -1056,11 +1072,15 @@ private fun BatchFeesTabContent(
                                         if (isPaid) EmeraldSuccess.copy(alpha = 0.35f) else CrimsonError.copy(alpha = 0.35f),
                                         RoundedCornerShape(10.dp)
                                     )
-                                    .clickable { paidMap[student.id] = !isPaid }
+                                    .clickable(enabled = !isPaid && !isMarking) { onMarkPaid(student) }
                                     .padding(horizontal = 10.dp, vertical = 4.dp)
                             ) {
                                 Text(
-                                    text = if (isPaid) "✓ PAID" else "MARK PAID",
+                                    text = when {
+                                        isMarking -> "SAVING..."
+                                        isPaid -> "✓ PAID"
+                                        else -> "MARK PAID"
+                                    },
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = if (isPaid) EmeraldSuccess else CrimsonError

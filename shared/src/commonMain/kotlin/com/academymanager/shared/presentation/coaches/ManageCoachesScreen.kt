@@ -110,7 +110,10 @@ import com.academymanager.domain.model.Coach
 import com.academymanager.domain.model.Sport
 import com.academymanager.domain.repository.BatchRepository
 import com.academymanager.domain.repository.CoachRepository
+import com.academymanager.domain.repository.OperationsRepository
 import com.academymanager.domain.usecase.GetCurrentUserProfileUseCase
+import com.academymanager.shared.util.loadPublishedSectionsForUser
+import com.academymanager.shared.util.publishSectionsForUser
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -136,6 +139,7 @@ data class ManageCoachesUiState(
 class CoachManagementViewModel constructor(
     private val coachRepository: CoachRepository,
     private val batchRepository: BatchRepository,
+    private val operationsRepository: OperationsRepository,
     private val getCurrentUserProfileUseCase: GetCurrentUserProfileUseCase
 ) : ViewModel() {
 
@@ -153,6 +157,48 @@ class CoachManagementViewModel constructor(
         loadCoaches()
     }
 
+    fun loadCoachPermissions(
+        coach: Coach,
+        onLoaded: (sections: Set<String>, allLocations: Boolean) -> Unit
+    ) {
+        val userId = coach.userId.ifBlank { return }
+        viewModelScope.launch {
+            loadPublishedSectionsForUser(operationsRepository, userId)
+                .onSuccess { (sections, allLocs) ->
+                    if (sections.isNotEmpty()) {
+                        onLoaded(sections, allLocs)
+                    }
+                }
+        }
+    }
+
+    fun saveCoachPermissions(
+        coach: Coach,
+        sections: Set<String>,
+        allLocations: Boolean,
+        onSuccess: (Int) -> Unit,
+        onError: (String) -> Unit
+    ) {
+        val userId = coach.userId
+        if (userId.isBlank()) {
+            onError("Coach user ID not found")
+            return
+        }
+        viewModelScope.launch {
+            publishSectionsForUser(
+                operationsRepository = operationsRepository,
+                userId = userId,
+                sections = sections,
+                allLocations = allLocations,
+                reason = "Updated coach permissions from mobile app"
+            ).onSuccess {
+                onSuccess(sections.size)
+            }.onFailure { e ->
+                onError(e.message ?: "Failed to save coach permissions")
+            }
+        }
+    }
+
     private fun loadCoaches() {
         viewModelScope.launch {
             val profile = getCurrentUserProfileUseCase().firstOrNull()
@@ -166,7 +212,15 @@ class CoachManagementViewModel constructor(
             }
             launch {
                 batchRepository.getBatches(academyId)
-                    .catch { e -> _uiState.update { it.copy(statusMessage = e.message ?: "Couldn't load batches") } }
+                    .catch { e ->
+                        val msg = e.message.orEmpty()
+                        val isPermissionGap = msg.contains("Missing permission", ignoreCase = true) ||
+                            msg.contains("FORBIDDEN", ignoreCase = true) ||
+                            msg.contains("403")
+                        if (!isPermissionGap) {
+                            _uiState.update { it.copy(statusMessage = msg.ifBlank { "Couldn't load batches" }) }
+                        }
+                    }
                     .collect { batchList ->
                         _uiState.update { it.copy(batches = batchList) }
                     }
@@ -356,12 +410,36 @@ fun ManageCoachesScreen(
                 CoachSubScreen.PERMISSIONS -> {
                     val coach = selectedCoach
                     if (coach != null) {
+                        var initialSections by remember(coach.id) {
+                            mutableStateOf(setOf("Students", "Batches", "Assessments"))
+                        }
+                        var initialAllLocations by remember(coach.id) {
+                            mutableStateOf(coach.allLocations)
+                        }
+                        LaunchedEffect(coach.id) {
+                            viewModel.loadCoachPermissions(coach) { sections, allLocs ->
+                                initialSections = sections
+                                initialAllLocations = allLocs
+                            }
+                        }
                         CoachPermissionsContent(
                             coach = coach,
+                            initialSections = initialSections,
+                            initialAllLocations = initialAllLocations,
                             onBack = { subScreen = CoachSubScreen.LIST },
-                            onSave = { count ->
-                                dialogInfo = "Permissions Saved" to "Updated $count section permissions for ${coach.name}."
-                                subScreen = CoachSubScreen.LIST
+                            onSave = { sections, allLocs ->
+                                viewModel.saveCoachPermissions(
+                                    coach = coach,
+                                    sections = sections,
+                                    allLocations = allLocs,
+                                    onSuccess = { count ->
+                                        dialogInfo = "Permissions Saved" to "Updated $count section permissions for ${coach.name}."
+                                        subScreen = CoachSubScreen.LIST
+                                    },
+                                    onError = { err ->
+                                        dialogInfo = "Permission Error" to err
+                                    }
+                                )
                             }
                         )
                     }
@@ -1068,8 +1146,10 @@ private fun CoachDetailsContent(
 @Composable
 private fun CoachPermissionsContent(
     coach: Coach,
+    initialSections: Set<String>,
+    initialAllLocations: Boolean,
     onBack: () -> Unit,
-    onSave: (Int) -> Unit
+    onSave: (sections: Set<String>, allLocations: Boolean) -> Unit
 ) {
     val allSections = remember {
         listOf(
@@ -1091,10 +1171,12 @@ private fun CoachPermissionsContent(
         )
     }
 
-    var enabledSections by remember {
-        mutableStateOf(setOf("Students", "Batches", "Assessments"))
+    var enabledSections by remember(coach.id, initialSections) {
+        mutableStateOf(initialSections)
     }
-    var allLocationsAccess by remember(coach.id) { mutableStateOf(coach.allLocations) }
+    var allLocationsAccess by remember(coach.id, initialAllLocations) {
+        mutableStateOf(initialAllLocations)
+    }
 
     Column(
         modifier = Modifier
@@ -1285,7 +1367,7 @@ private fun CoachPermissionsContent(
             }
 
             Button(
-                onClick = { onSave(enabledSections.size) },
+                onClick = { onSave(enabledSections, allLocationsAccess) },
                 shape = RoundedCornerShape(16.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = GlassPalette.ElectricBlue,

@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Clear
@@ -33,6 +34,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -44,6 +46,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -51,7 +55,10 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import com.academymanager.shared.platform.rememberPlatformNavigator
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,12 +69,13 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.koin.compose.viewmodel.koinViewModel
-import com.academymanager.core.ui.components.AcademyTopBar
 import com.academymanager.core.ui.components.EmptyState
 import com.academymanager.core.ui.components.ErrorScreen
 import com.academymanager.core.ui.components.GlassCard
+import com.academymanager.core.ui.components.GlassGradientHeader
 import com.academymanager.core.ui.components.GlassPalette
 import com.academymanager.core.ui.components.GlassPullToRefreshBox
+import com.academymanager.core.ui.components.LightGlassBackdrop
 import com.academymanager.core.ui.components.LoadingScreen
 import com.academymanager.core.ui.components.glassTextFieldColors
 import com.academymanager.core.common.toFormattedDate
@@ -85,64 +93,118 @@ fun FeeListScreen(
 ) {
     val uiState by viewModel.listUiState.collectAsState()
     val isRefreshing by viewModel.isRefreshing.collectAsState()
+    val isSendingReminder by viewModel.isSendingReminder.collectAsState()
     var showCreateDialog by remember { mutableStateOf(false) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val platformNavigator = rememberPlatformNavigator()
 
-    Scaffold(
-        containerColor = if (showTopBar) GlassPalette.CoolWhite else Color.Transparent,
-        topBar = {
-            if (showTopBar) {
-                AcademyTopBar(
-                    title = "Fee Management",
-                    onBack = onBack,
-                    actions = {
-                        IconButton(onClick = { viewModel.loadFees() }) {
-                            Icon(
-                                imageVector = Icons.Default.Refresh,
-                                contentDescription = "Refresh fees"
+    val scaffoldContent: @Composable () -> Unit = {
+        Scaffold(
+            containerColor = Color.Transparent,
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+            floatingActionButton = {
+                val successState = uiState as? FeeListUiState.Success
+                if (showTopBar && successState != null && successState.isOwner && successState.studentsMap.isNotEmpty()) {
+                    FloatingActionButton(
+                        onClick = { showCreateDialog = true },
+                        containerColor = GlassPalette.ElectricBlue,
+                        contentColor = Color.White,
+                        shape = CircleShape
+                    ) {
+                        Icon(imageVector = Icons.Default.Add, contentDescription = "Create Invoice")
+                    }
+                }
+            }
+        ) { innerPadding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
+                if (showTopBar) {
+                    GlassGradientHeader(
+                        title = "Fee Management",
+                        onBack = onBack,
+                        actions = {
+                            IconButton(
+                                onClick = { viewModel.loadFees() },
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.16f))
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Refresh,
+                                    contentDescription = "Refresh fees",
+                                    tint = Color.White
+                                )
+                            }
+                        }
+                    )
+                }
+                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    when (val state = uiState) {
+                        is FeeListUiState.Loading -> LoadingScreen()
+                        is FeeListUiState.Error -> ErrorScreen(
+                            message = state.message,
+                            onRetry = { viewModel.loadFees() }
+                        )
+                        is FeeListUiState.Success -> {
+                            FeeListContent(
+                                state = state,
+                                isRefreshing = isRefreshing,
+                                isSendingReminder = isSendingReminder,
+                                onRefresh = viewModel::refresh,
+                                onFilterSelected = viewModel::onFilterSelected,
+                                onSearchQueryChanged = viewModel::onSearchQueryChanged,
+                                onInvoiceClick = onInvoiceClick,
+                                onOpenCreateDialog = { showCreateDialog = true },
+                                onSendPendingReminders = {
+                                    val pendingInvoices = state.filteredInvoices
+                                    val studentIds = pendingInvoices.map { it.studentId }.distinct()
+                                    val singleInvoice = pendingInvoices.firstOrNull()
+                                    val singleStudent = singleInvoice?.let { state.studentsMap[it.studentId] }
+                                    viewModel.sendWhatsAppFeeReminders(
+                                        studentIds = studentIds,
+                                        onResult = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
+                                        onFallbackOpenWhatsApp = if (studentIds.size == 1 && singleInvoice != null) {
+                                            {
+                                                val waUrl = buildWhatsAppFeeUrl(singleStudent, singleInvoice)
+                                                if (waUrl != null) {
+                                                    platformNavigator.openUrl(waUrl)
+                                                } else {
+                                                    scope.launch { snackbarHostState.showSnackbar("Student phone number not available") }
+                                                }
+                                            }
+                                        } else null
+                                    )
+                                },
+                                onSendSingleReminder = { invoice, student ->
+                                    viewModel.sendWhatsAppFeeReminders(
+                                        studentIds = listOf(invoice.studentId),
+                                        onResult = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
+                                        onFallbackOpenWhatsApp = {
+                                            val waUrl = buildWhatsAppFeeUrl(student, invoice)
+                                            if (waUrl != null) {
+                                                platformNavigator.openUrl(waUrl)
+                                            } else {
+                                                scope.launch { snackbarHostState.showSnackbar("Student phone number not available") }
+                                            }
+                                        }
+                                    )
+                                }
                             )
                         }
                     }
-                )
-            }
-        },
-        floatingActionButton = {
-            val successState = uiState as? FeeListUiState.Success
-            if (showTopBar && successState != null && successState.isOwner && successState.studentsMap.isNotEmpty()) {
-                FloatingActionButton(
-                    onClick = { showCreateDialog = true },
-                    containerColor = GlassPalette.ElectricBlue,
-                    contentColor = Color.White,
-                    shape = CircleShape
-                ) {
-                    Icon(imageVector = Icons.Default.Add, contentDescription = "Create Invoice")
                 }
             }
         }
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-        ) {
-            when (val state = uiState) {
-                is FeeListUiState.Loading -> LoadingScreen()
-                is FeeListUiState.Error -> ErrorScreen(
-                    message = state.message,
-                    onRetry = { viewModel.loadFees() }
-                )
-                is FeeListUiState.Success -> {
-                    FeeListContent(
-                        state = state,
-                        isRefreshing = isRefreshing,
-                        onRefresh = viewModel::refresh,
-                        onFilterSelected = viewModel::onFilterSelected,
-                        onSearchQueryChanged = viewModel::onSearchQueryChanged,
-                        onInvoiceClick = onInvoiceClick,
-                        onOpenCreateDialog = { showCreateDialog = true }
-                    )
-                }
-            }
-        }
+    }
+    if (showTopBar) {
+        LightGlassBackdrop { scaffoldContent() }
+    } else {
+        scaffoldContent()
     }
 
     val successState = uiState as? FeeListUiState.Success
@@ -162,11 +224,14 @@ fun FeeListScreen(
 private fun FeeListContent(
     state: FeeListUiState.Success,
     isRefreshing: Boolean,
+    isSendingReminder: Boolean,
     onRefresh: () -> Unit,
     onFilterSelected: (FeeStatus?) -> Unit,
     onSearchQueryChanged: (String) -> Unit,
     onInvoiceClick: (String) -> Unit,
-    onOpenCreateDialog: () -> Unit
+    onOpenCreateDialog: () -> Unit,
+    onSendPendingReminders: () -> Unit,
+    onSendSingleReminder: (FeeInvoice, Student?) -> Unit
 ) {
     val pendingCount = state.allInvoices.count { it.status == FeeStatus.PENDING || it.status == FeeStatus.OVERDUE }
 
@@ -333,6 +398,44 @@ private fun FeeListContent(
             )
         )
 
+        if (state.selectedFilter == FeeStatus.PENDING && state.filteredInvoices.isNotEmpty()) {
+            val studentCount = state.filteredInvoices.map { it.studentId }.distinct().size
+            Button(
+                onClick = onSendPendingReminders,
+                enabled = !isSendingReminder,
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFF16A34A),
+                    contentColor = Color.White
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 10.dp)
+            ) {
+                if (isSendingReminder) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        color = Color.White,
+                        strokeWidth = 2.dp
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Sending WhatsApp Reminders...", fontWeight = FontWeight.Bold)
+                } else {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.Send,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Send WhatsApp Reminder ($studentCount ${if (studentCount == 1) "student" else "students"})",
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+
         GlassPullToRefreshBox(
             isRefreshing = isRefreshing,
             onRefresh = onRefresh,
@@ -367,11 +470,14 @@ private fun FeeListContent(
                         items = state.filteredInvoices,
                         key = { it.id }
                     ) { invoice ->
-                        val studentName = state.studentsMap[invoice.studentId]?.name
+                        val student = state.studentsMap[invoice.studentId]
+                        val studentName = student?.name
                             ?: "Student (${invoice.studentId.take(6)})"
                         FeeGlassInvoiceCard(
                             invoice = invoice,
                             studentName = studentName,
+                            showRemindButton = state.selectedFilter == FeeStatus.PENDING,
+                            onRemindClick = { onSendSingleReminder(invoice, student) },
                             onClick = { onInvoiceClick(invoice.id) }
                         )
                     }
@@ -417,6 +523,8 @@ private fun FeeGlassSummaryCard(
 private fun FeeGlassInvoiceCard(
     invoice: FeeInvoice,
     studentName: String,
+    showRemindButton: Boolean = false,
+    onRemindClick: () -> Unit = {},
     onClick: () -> Unit
 ) {
     val initials = studentName
@@ -528,8 +636,34 @@ private fun FeeGlassInvoiceCard(
                     text = statusText,
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = statusFg
+                    color = statusFg,
+                    modifier = Modifier.weight(1f)
                 )
+                if (showRemindButton) {
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(Color(0xFF16A34A))
+                            .clickable(onClick = onRemindClick)
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.Send,
+                            contentDescription = "Send WhatsApp reminder",
+                            tint = Color.White,
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Text(
+                            text = "Remind",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                    }
+                }
             }
         }
     }
@@ -554,7 +688,14 @@ private fun CreateFeeInvoiceDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = GlassPalette.PureWhite,
-        title = { Text("Create Fee Invoice", fontWeight = FontWeight.Bold, color = GlassPalette.ObsidianBlack) },
+        shape = RoundedCornerShape(24.dp),
+        title = {
+            Text(
+                "Create Fee Invoice",
+                fontWeight = FontWeight.ExtraBold,
+                color = GlassPalette.ObsidianBlack
+            )
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 ExposedDropdownMenuBox(
@@ -567,17 +708,26 @@ private fun CreateFeeInvoiceDialog(
                         readOnly = true,
                         label = { Text("Student") },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+                        shape = RoundedCornerShape(14.dp),
+                        colors = glassTextFieldColors(),
                         modifier = Modifier
                             .menuAnchor()
                             .fillMaxWidth()
                     )
                     ExposedDropdownMenu(
                         expanded = expanded,
-                        onDismissRequest = { expanded = false }
+                        onDismissRequest = { expanded = false },
+                        containerColor = GlassPalette.PureWhite
                     ) {
                         students.forEach { student ->
                             DropdownMenuItem(
-                                text = { Text(student.name) },
+                                text = {
+                                    Text(
+                                        text = student.name,
+                                        color = GlassPalette.ObsidianBlack,
+                                        fontWeight = if (selectedStudent?.id == student.id) FontWeight.Bold else FontWeight.Normal
+                                    )
+                                },
                                 onClick = {
                                     selectedStudent = student
                                     expanded = false
@@ -593,6 +743,8 @@ private fun CreateFeeInvoiceDialog(
                     label = { Text("Amount (₹)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = glassTextFieldColors(),
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -602,6 +754,8 @@ private fun CreateFeeInvoiceDialog(
                     label = { Text("Due in (days)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = glassTextFieldColors(),
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -615,20 +769,55 @@ private fun CreateFeeInvoiceDialog(
                     }
                 },
                 enabled = isValid,
+                shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = GlassPalette.ElectricBlue,
                     contentColor = Color.White
                 )
             ) {
-                Text("Create")
+                Text("Create", fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel", color = GlassPalette.DarkMuted)
+                Text("Cancel", color = GlassPalette.DarkMuted, fontWeight = FontWeight.SemiBold)
             }
         }
     )
 }
 
 internal fun formatInr(amount: Double): String = formatCurrencyInr(amount)
+
+private fun buildWhatsAppFeeUrl(student: Student?, invoice: FeeInvoice): String? {
+    val rawPhone = student?.emergencyContact?.takeIf { it.isNotBlank() }
+        ?: student?.phone?.takeIf { it.isNotBlank() }
+        ?: return null
+    val digits = rawPhone.filter { it.isDigit() }
+    if (digits.length < 10) return null
+    val normalized = if (digits.length == 10) "91$digits" else digits
+    val name = student?.name?.takeIf { it.isNotBlank() } ?: "Student"
+    val message = "Hi $name, your academy fee of ${formatInr(invoice.amount)} is pending (due ${invoice.dueDate.toFormattedDate()}). Please pay at your earliest convenience."
+    return "https://wa.me/$normalized?text=${encodeUrlComponent(message)}"
+}
+
+private fun encodeUrlComponent(value: String): String {
+    val hex = "0123456789ABCDEF"
+    val out = StringBuilder()
+    for (b in value.encodeToByteArray()) {
+        val c = b.toInt() and 0xFF
+        val isSafe = (c in 'A'.code..'Z'.code) ||
+            (c in 'a'.code..'z'.code) ||
+            (c in '0'.code..'9'.code) ||
+            c == '-'.code || c == '_'.code || c == '.'.code || c == '~'.code
+        if (isSafe) {
+            out.append(c.toChar())
+        } else if (c == ' '.code) {
+            out.append("%20")
+        } else {
+            out.append('%')
+            out.append(hex[(c ushr 4) and 0x0F])
+            out.append(hex[c and 0x0F])
+        }
+    }
+    return out.toString()
+}

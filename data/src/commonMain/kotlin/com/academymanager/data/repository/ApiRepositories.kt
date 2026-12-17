@@ -942,6 +942,7 @@ class ApiCoachRepository(
 
     private fun CoachDto.toDomain(fallbackAcademyId: String): Coach = Coach(
         id = id,
+        userId = userId.orEmpty(),
         academyId = academyId ?: fallbackAcademyId,
         name = fullName,
         phone = phone.orEmpty(),

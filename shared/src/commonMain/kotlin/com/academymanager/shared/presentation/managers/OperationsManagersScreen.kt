@@ -84,6 +84,9 @@ import com.academymanager.core.ui.components.GlassPalette
 import com.academymanager.core.ui.components.LightGlassBackdrop
 import com.academymanager.core.ui.components.glassTextFieldColors
 import com.academymanager.domain.repository.OperationsRepository
+import com.academymanager.shared.util.APP_SECTION_TO_RESOURCES
+import com.academymanager.shared.util.loadPublishedSectionsForUser
+import com.academymanager.shared.util.publishSectionsForUser
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -95,6 +98,7 @@ private val CrimsonError = Color(0xFFDC2626)
 
 data class OperationsManager(
     val id: String = "",
+    val userId: String = "",
     val name: String = "",
     val email: String = "",
     val phone: String = "",
@@ -169,6 +173,7 @@ class OperationsManagersViewModel constructor(
                     val previous = local[id]
                     OperationsManager(
                         id = id,
+                        userId = (doc["userId"] as? String).orEmpty(),
                         name = (doc["fullName"] as? String).orEmpty(),
                         email = (doc["email"] as? String).orEmpty(),
                         phone = (doc["phone"] as? String).orEmpty(),
@@ -216,7 +221,18 @@ class OperationsManagersViewModel constructor(
                 operationsRepository.addCollectionItem(ACADEMY, COLLECTION, payload)
                     .onSuccess { newId ->
                         _managers.update { list ->
-                            listOf(OperationsManager(newId, name.trim(), email.trim(), phone.trim(), cleanTitle, true, allLocations, locations)) + list
+                            listOf(
+                                OperationsManager(
+                                    id = newId,
+                                    name = name.trim(),
+                                    email = email.trim(),
+                                    phone = phone.trim(),
+                                    title = cleanTitle,
+                                    isActive = true,
+                                    allLocations = allLocations,
+                                    assignedLocations = locations
+                                )
+                            ) + list
                         }
                         _message.value = "${name.trim()} added"
                         load()
@@ -269,10 +285,47 @@ class OperationsManagersViewModel constructor(
         _message.value = "Inviting by phone isn't supported by the server. Use Create New with email and password."
     }
 
-    /** No backend field for permissions or locations: kept on this device only. */
+    fun loadPermissionsForManager(manager: OperationsManager, onLoaded: (OperationsManager) -> Unit) {
+        val userId = manager.userId.ifBlank { return }
+        viewModelScope.launch {
+            loadPublishedSectionsForUser(operationsRepository, userId)
+                .onSuccess { (resolvedSections, hasAllLocations) ->
+                    if (resolvedSections.isNotEmpty()) {
+                        val updated = manager.copy(
+                            permissions = resolvedSections,
+                            allLocations = hasAllLocations
+                        )
+                        _managers.update { list -> list.map { m -> if (m.id == updated.id) updated else m } }
+                        onLoaded(updated)
+                    }
+                }
+        }
+    }
+
     fun updatePermissions(id: String, permissions: Set<String>, allLocations: Boolean) {
+        val before = _managers.value
+        val target = before.firstOrNull { it.id == id } ?: return
         _managers.update { list ->
             list.map { m -> if (m.id == id) m.copy(permissions = permissions, allLocations = allLocations) else m }
+        }
+        val userId = target.userId
+        if (userId.isBlank()) {
+            _message.value = "Manager user ID not found"
+            return
+        }
+        viewModelScope.launch {
+            publishSectionsForUser(
+                operationsRepository = operationsRepository,
+                userId = userId,
+                sections = permissions,
+                allLocations = allLocations,
+                reason = "Updated manager permissions from mobile app"
+            ).onSuccess {
+                _message.value = "Permissions saved for ${target.name}"
+            }.onFailure { e ->
+                _managers.value = before
+                _message.value = e.message ?: "Failed to save permissions"
+            }
         }
     }
 
@@ -344,14 +397,21 @@ fun OperationsManagersScreen(
     }
 
     if (permissionsManager != null) {
+        LaunchedEffect(permissionsManager?.id) {
+            permissionsManager?.let { current ->
+                viewModel.loadPermissionsForManager(current) { updated ->
+                    if (permissionsManager?.id == updated.id) {
+                        permissionsManager = updated
+                    }
+                }
+            }
+        }
         ManagerPermissionsScreen(
             manager = permissionsManager!!,
             onBack = { permissionsManager = null },
             onSave = { perms, allLocs ->
                 viewModel.updatePermissions(permissionsManager!!.id, perms, allLocs)
-                val name = permissionsManager!!.name
                 permissionsManager = null
-                scope.launch { snackbarHostState.showSnackbar("Permissions updated for $name (saved on this device only)") }
             }
         )
         return
@@ -919,10 +979,10 @@ private fun ManagerPermissionsScreen(
     onBack: () -> Unit,
     onSave: (Set<String>, Boolean) -> Unit
 ) {
-    val selected = remember(manager.id) {
+    val selected = remember(manager.id, manager.permissions) {
         mutableStateListOf<String>().apply { addAll(manager.permissions) }
     }
-    var allLocations by remember(manager.id) { mutableStateOf(manager.allLocations) }
+    var allLocations by remember(manager.id, manager.allLocations) { mutableStateOf(manager.allLocations) }
 
     LightGlassBackdrop {
         Column(

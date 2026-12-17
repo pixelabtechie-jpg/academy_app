@@ -1,13 +1,38 @@
-Academy Manager - Missing Backend API / Feature
-Updated: 2026-12-16
+Academy Manager - Missing Backend API
+Updated: 2026-12-17
 
-1. AUTOMATIC MONTHLY STUDENT FEE GENERATION
-   - Currently, student fees do not automatically appear every month. Setting `monthlyFee`,
-     `nextFeeDueDate`, or academy `dueDay` only stores metadata; fees only appear when created
-     manually via POST /api/v1/fees.
+1. ACADEMY REGISTER / PUBLIC SIGNUP
+   - Currently, there is no enabled public endpoint for registering a new academy or
+     submitting a signup enquiry from the Get Started screen ("Launch Workspace"):
+     - POST /api/v1/auth/register is explicitly blocked (`@PreAuthorize("denyAll()")` in
+       AuthController and `.requestMatchers("/api/v1/auth/register").denyAll()` in
+       SecurityConfig).
+     - POST /api/v1/enquiries and POST /api/v1/billing/academy-requests both require an
+       authenticated JWT and return 401 Unauthorized when called during signup.
+
    - Needed in backend:
-     a) Scheduled job (@Scheduled) to automatically generate monthly Fee invoices for ACTIVE
-        students with `monthlyFee > 0` (respecting academy `dueDay`, active `BillingPause`
-        months, and avoiding duplicate invoices for the same student and billing month).
-     b) Optional manual/admin trigger endpoint (e.g. POST /api/v1/fees/generate-monthly) to
-        generate/backfill monthly fees for a given month (`YYYY-MM`) on demand.
+     Enable POST /api/v1/auth/register (or expose a public endpoint under `/api/v1/public/**`,
+     such as POST /api/v1/public/academy-requests or POST /api/v1/public/enquiries).
+
+   - Payloads:
+     a) Existing backend `RegisterAcademyRequest` DTO (`POST /api/v1/auth/register`):
+        {
+          "academyName": "String (required)",
+          "academyCode": "String (required)",
+          "adminName": "String (required)",
+          "adminEmail": "String (required, email)",
+          "password": "String (required, min 8 chars)",
+          "phone": "String (optional)",
+          "branchName": "String (optional)"
+        }
+
+     b) Current mobile app Get Started signup payload (`AuthViewModel.submitAcademyEnquiry`):
+        {
+          "fullName": "String (required)",
+          "phone": "String (required, 10+ digits)",
+          "email": "String (optional)",
+          "sport": "String (optional, first selected sport)",
+          "source": "Get Started",
+          "status": "NEW",
+          "notes": "Academy: <academyName>\nCity: <city>\nSports: <sports>\nStudents: <studentCountTier>\nHeard via: <referralSource>\n<message>"
+        }

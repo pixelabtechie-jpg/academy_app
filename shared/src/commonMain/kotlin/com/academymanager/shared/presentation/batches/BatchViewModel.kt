@@ -2,14 +2,18 @@ package com.academymanager.shared.presentation.batches
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.academymanager.core.common.currentTimeMillis
 import com.academymanager.domain.model.Batch
 import com.academymanager.domain.model.BatchSchedule
 import com.academymanager.domain.model.Coach
+import com.academymanager.domain.model.FeeInvoice
+import com.academymanager.domain.model.FeeStatus
 import com.academymanager.domain.model.Sport
 import com.academymanager.domain.model.Student
 import com.academymanager.domain.model.UserRole
 import com.academymanager.domain.repository.BatchRepository
 import com.academymanager.domain.repository.CoachRepository
+import com.academymanager.domain.repository.FeeRepository
 import com.academymanager.domain.repository.OperationsRepository
 import com.academymanager.domain.repository.StudentRepository
 import com.academymanager.domain.usecase.GetCurrentUserProfileUseCase
@@ -55,6 +59,8 @@ data class BatchDetailUiState(
     val coach: Coach? = null,
     val enrolledStudents: List<Student> = emptyList(),
     val allStudents: List<Student> = emptyList(),
+    val feeInvoices: List<FeeInvoice> = emptyList(),
+    val markingFeeStudentId: String? = null,
     val error: String? = null,
     val isDeleting: Boolean = false,
     val deleteSuccess: Boolean = false,
@@ -96,6 +102,7 @@ class BatchViewModel constructor(
     private val batchRepository: BatchRepository,
     private val coachRepository: CoachRepository,
     private val studentRepository: StudentRepository,
+    private val feeRepository: FeeRepository,
     private val operationsRepository: OperationsRepository,
     private val getCurrentUserProfileUseCase: GetCurrentUserProfileUseCase
 ) : ViewModel() {
@@ -235,6 +242,10 @@ class BatchViewModel constructor(
                     .catch { emit(emptyList()) }
                     .firstOrNull() ?: emptyList()
 
+                val feeInvoices = feeRepository.getFeeInvoices(academyId)
+                    .catch { emit(emptyList()) }
+                    .firstOrNull() ?: emptyList()
+
                 _detailState.update {
                     it.copy(
                         isLoading = false,
@@ -242,6 +253,7 @@ class BatchViewModel constructor(
                         coach = coach,
                         enrolledStudents = enrolledStudents,
                         allStudents = allStudents,
+                        feeInvoices = feeInvoices,
                         error = null
                     )
                 }
@@ -516,6 +528,68 @@ class BatchViewModel constructor(
 
     fun clearActionMessage() {
         _detailState.update { it.copy(actionMessage = null) }
+    }
+
+    fun markStudentFeePaid(student: Student, batch: Batch) {
+        viewModelScope.launch {
+            val academyId = resolveAcademyId()
+            if (academyId.isBlank()) {
+                _detailState.update { it.copy(actionMessage = "Academy ID not available") }
+                return@launch
+            }
+            _detailState.update { it.copy(markingFeeStudentId = student.id, actionMessage = null) }
+
+            val pendingInvoice = _detailState.value.feeInvoices
+                .filter { it.studentId == student.id && (it.status == FeeStatus.PENDING || it.status == FeeStatus.OVERDUE) }
+                .maxByOrNull { it.dueDate }
+
+            val result = if (pendingInvoice != null) {
+                feeRepository.markAsPaid(
+                    academyId = academyId,
+                    feeId = pendingInvoice.id,
+                    paymentMethod = "CASH"
+                )
+            } else {
+                val amount = student.monthlyFee?.takeIf { it > 0.0 } ?: batch.feeAmount
+                if (amount <= 0.0) {
+                    Result.failure(IllegalStateException("Fee amount is ₹0"))
+                } else {
+                    feeRepository.createFeeInvoice(
+                        FeeInvoice(
+                            academyId = academyId,
+                            studentId = student.id,
+                            title = "Monthly Fee - ${batch.name}",
+                            amount = amount,
+                            dueDate = currentTimeMillis(),
+                            status = FeeStatus.PAID,
+                            paidAt = currentTimeMillis(),
+                            paymentMode = "CASH",
+                            markPaidNow = true
+                        )
+                    ).map { Unit }
+                }
+            }
+
+            result.onSuccess {
+                val refreshedFees = feeRepository.getFeeInvoices(academyId)
+                    .catch { emit(_detailState.value.feeInvoices) }
+                    .firstOrNull() ?: _detailState.value.feeInvoices
+                _detailState.update {
+                    it.copy(
+                        feeInvoices = refreshedFees,
+                        markingFeeStudentId = null,
+                        actionMessage = "Marked ${student.name}'s fee as paid"
+                    )
+                }
+            }.onFailure { err ->
+                _detailState.update {
+                    it.copy(
+                        markingFeeStudentId = null,
+                        actionMessage = err.message ?: "Failed to mark fee as paid"
+                    )
+                }
+            }
+        }
     }
 
     fun resetSaveSuccess() {

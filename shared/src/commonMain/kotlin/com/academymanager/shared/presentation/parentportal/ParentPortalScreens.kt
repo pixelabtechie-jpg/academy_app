@@ -25,8 +25,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -57,6 +60,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.academymanager.shared.platform.rememberPlatformNavigator
 import com.academymanager.core.ui.components.GlassCard
 import com.academymanager.core.ui.components.GlassPalette
 import com.academymanager.core.ui.components.LightGlassBackdrop
@@ -271,6 +275,15 @@ private fun ChildCard(child: Map<*, *>, onClick: () -> Unit) {
     val attendance = summary.child("attendanceSummary")
     val fees = summary.child("feeSummary")
     val performance = summary.child("performanceSummary")
+    val selectedStudent = summary.child("selectedStudent")
+    val coach = child.child("coach")
+        ?: selectedStudent.child("coach")
+        ?: child.rows("batches").firstOrNull()?.child("coach")
+        ?: selectedStudent.rows("batches").firstOrNull()?.child("coach")
+    val coachName = coach.text("name")
+    val coachType = coach.text("title").ifBlank { "Coach" }
+    val coachPhone = coach.text("phone")
+    val platformNavigator = rememberPlatformNavigator()
 
     PortalCard(modifier = Modifier.clickable(onClick = onClick)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -314,6 +327,112 @@ private fun ChildCard(child: Map<*, *>, onClick: () -> Unit) {
                     GlassPalette.PurpleTint,
                     Modifier.weight(1f)
                 )
+            }
+        }
+        if (coachName.isNotBlank() || coachPhone.isNotBlank()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(GlassPalette.SubtleFill)
+                    .border(1.dp, GlassPalette.Hairline, RoundedCornerShape(14.dp))
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(GlassPalette.IceBlue),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Person,
+                        contentDescription = null,
+                        tint = GlassPalette.ElectricBlue,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = coachName.ifBlank { "Assigned Coach" },
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                        color = GlassPalette.ObsidianBlack,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = coachType,
+                        fontSize = 11.sp,
+                        color = GlassPalette.DarkMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (coachPhone.isNotBlank()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(GlassPalette.IceBlue)
+                                .clickable { platformNavigator.openDialer(coachPhone) }
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Phone,
+                                    contentDescription = "Call Coach",
+                                    tint = GlassPalette.ElectricBlue,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = "Call",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = GlassPalette.ElectricBlue
+                                )
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color(0xFF16A34A))
+                                .clickable {
+                                    val digits = coachPhone.filter { it.isDigit() }
+                                    val normalized = if (digits.length == 10) "91$digits" else digits
+                                    if (normalized.isNotBlank()) {
+                                        platformNavigator.openUrl("https://wa.me/$normalized")
+                                    }
+                                }
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.Send,
+                                    contentDescription = "WhatsApp Coach",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Text(
+                                    text = "WhatsApp",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
         Text("View Details →", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = GlassPalette.ElectricBlue)

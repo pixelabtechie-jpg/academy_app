@@ -24,10 +24,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -94,11 +98,24 @@ class StaffAttendanceViewModel constructor(
     private val _marksByDate = MutableStateFlow<Map<String, Map<String, StaffMark>>>(emptyMap())
     val marksByDate: StateFlow<Map<String, Map<String, StaffMark>>> = _marksByDate.asStateFlow()
 
+    private val _savedMarksByDate = MutableStateFlow<Map<String, Map<String, StaffMark>>>(emptyMap())
+    val savedMarksByDate: StateFlow<Map<String, Map<String, StaffMark>>> = _savedMarksByDate.asStateFlow()
+
     private val _isLoading = MutableStateFlow(true)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
+    private val _isSaving = MutableStateFlow(false)
+    val isSaving: StateFlow<Boolean> = _isSaving.asStateFlow()
+
+    private val _saveSuccess = MutableStateFlow(false)
+    val saveSuccess: StateFlow<Boolean> = _saveSuccess.asStateFlow()
+
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
+
+    fun clearSaveSuccess() {
+        _saveSuccess.value = false
+    }
 
     fun loadDate(dateKey: String) {
         viewModelScope.launch {
@@ -116,12 +133,12 @@ class StaffAttendanceViewModel constructor(
                             subAcademyId = it.text("subAcademyId")
                         )
                     }
-                    _marksByDate.update { all ->
-                        all + (dateKey to rows.mapNotNull { row ->
-                            StaffMark.entries.firstOrNull { it.name == row.text("status").uppercase() }
-                                ?.let { row.text("userId") to it }
-                        }.toMap())
-                    }
+                    val loadedMarks = rows.mapNotNull { row ->
+                        StaffMark.entries.firstOrNull { it.name == row.text("status").uppercase() }
+                            ?.let { row.text("userId") to it }
+                    }.toMap()
+                    _savedMarksByDate.update { it + (dateKey to loadedMarks) }
+                    _marksByDate.update { it + (dateKey to loadedMarks) }
                 }
                 .onFailure { _error.value = it.message ?: "Failed to load staff attendance" }
             _isLoading.value = false
@@ -129,27 +146,69 @@ class StaffAttendanceViewModel constructor(
     }
 
     fun setMark(dateKey: String, staffId: String, mark: StaffMark) {
-        val member = _staff.value.firstOrNull { it.id == staffId } ?: return
+        if (_staff.value.none { it.id == staffId }) return
         val previous = _marksByDate.value[dateKey]?.get(staffId)
         // The backend can change a mark but not clear it.
         if (previous == mark) return
+        _error.value = null
         showMark(dateKey, staffId, mark)
-        viewModelScope.launch {
-            _error.value = null
-            operationsRepository.postPath(
-                "/api/v1/staff-attendance",
-                buildMap {
-                    put("userId", member.id)
-                    put("staffName", member.name)
-                    put("staffRole", member.roleCode)
-                    if (member.subAcademyId.isNotBlank()) put("subAcademyId", member.subAcademyId)
-                    put("attendanceDate", dateKey)
-                    put("status", mark.name)
-                }
-            ).onFailure {
-                showMark(dateKey, staffId, previous)
-                _error.value = "${member.name} wasn't marked: ${it.message ?: "please try again"}"
+    }
+
+    fun saveAttendance(dateKey: String) {
+        if (_isSaving.value) return
+        val current = _marksByDate.value[dateKey].orEmpty()
+        val saved = _savedMarksByDate.value[dateKey].orEmpty()
+        val changed = current.entries.filter { (staffId, mark) -> saved[staffId] != mark }
+        if (changed.isEmpty()) {
+            if (current.isNotEmpty()) {
+                _saveSuccess.value = true
+            } else {
+                _error.value = "Mark at least one staff member before saving"
             }
+            return
+        }
+
+        viewModelScope.launch {
+            _isSaving.value = true
+            _error.value = null
+            val staffById = _staff.value.associateBy { it.id }
+            val newlySaved = mutableMapOf<String, StaffMark>()
+            val failedNames = mutableListOf<String>()
+            var lastFailureMessage: String? = null
+
+            for ((staffId, mark) in changed) {
+                val member = staffById[staffId] ?: continue
+                operationsRepository.postPath(
+                    "/api/v1/staff-attendance",
+                    buildMap {
+                        put("userId", member.id)
+                        put("staffName", member.name)
+                        put("staffRole", member.roleCode)
+                        if (member.subAcademyId.isNotBlank()) put("subAcademyId", member.subAcademyId)
+                        put("attendanceDate", dateKey)
+                        put("status", mark.name)
+                    }
+                ).onSuccess {
+                    newlySaved[staffId] = mark
+                }.onFailure {
+                    failedNames += member.name
+                    lastFailureMessage = it.message
+                }
+            }
+
+            if (newlySaved.isNotEmpty()) {
+                _savedMarksByDate.update { all ->
+                    all + (dateKey to (all[dateKey].orEmpty() + newlySaved))
+                }
+            }
+
+            if (failedNames.isEmpty()) {
+                _saveSuccess.value = true
+            } else {
+                _error.value = "Failed to save ${failedNames.joinToString(", ")}" +
+                    (lastFailureMessage?.let { ": $it" } ?: "")
+            }
+            _isSaving.value = false
         }
     }
 
@@ -169,13 +228,23 @@ fun StaffAttendanceScreen(
     val staffList by viewModel.staff.collectAsState()
     val marksByDate by viewModel.marksByDate.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
+    val isSaving by viewModel.isSaving.collectAsState()
+    val saveSuccess by viewModel.saveSuccess.collectAsState()
     val error by viewModel.error.collectAsState()
     var selectedDateMillis by remember { mutableLongStateOf(currentTimeMillis()) }
+    val snackbarHostState = remember { SnackbarHostState() }
 
     val selectedDateKey = remember(selectedDateMillis) { selectedDateMillis.toFormattedDate("yyyy-MM-dd") }
     val currentDayMarks = marksByDate[selectedDateKey].orEmpty()
 
     LaunchedEffect(selectedDateKey) { viewModel.loadDate(selectedDateKey) }
+
+    LaunchedEffect(saveSuccess) {
+        if (saveSuccess) {
+            snackbarHostState.showSnackbar("Staff attendance saved successfully")
+            viewModel.clearSaveSuccess()
+        }
+    }
 
     val presentCount = remember(currentDayMarks) { currentDayMarks.values.count { it == StaffMark.PRESENT } }
     val lateCount = remember(currentDayMarks) { currentDayMarks.values.count { it == StaffMark.LATE } }
@@ -193,7 +262,8 @@ fun StaffAttendanceScreen(
     LightGlassBackdrop {
         Scaffold(
             containerColor = Color.Transparent,
-            contentWindowInsets = WindowInsets(0, 0, 0, 0)
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            snackbarHost = { SnackbarHost(snackbarHostState) }
         ) { innerPadding ->
             Column(
                 modifier = Modifier
@@ -214,23 +284,68 @@ fun StaffAttendanceScreen(
                         .statusBarsPadding()
                         .padding(horizontal = 16.dp, vertical = 14.dp)
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(
-                            onClick = onBack,
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.16f))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
                         ) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White)
+                            IconButton(
+                                onClick = onBack,
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.16f))
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White)
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text(
+                                text = "Staff Attendance",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Text(
-                            text = "Staff Attendance",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = Color.White
-                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(Color.White.copy(alpha = 0.22f))
+                                .border(1.dp, Color.White.copy(alpha = 0.45f), RoundedCornerShape(50))
+                                .clickable(enabled = !isSaving && staffList.isNotEmpty()) {
+                                    viewModel.saveAttendance(selectedDateKey)
+                                }
+                                .padding(horizontal = 14.dp, vertical = 8.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (isSaving) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(14.dp),
+                                        color = Color.White,
+                                        strokeWidth = 2.dp
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Default.Check,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Save",
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp
+                                )
+                            }
+                        }
                     }
                 }
 

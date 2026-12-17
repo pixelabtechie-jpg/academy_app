@@ -60,12 +60,13 @@ import androidx.compose.ui.unit.dp
 import org.koin.compose.viewmodel.koinViewModel
 import com.academymanager.shared.platform.AcademyAvatarImage
 import com.academymanager.core.ui.components.AcademySportIcon
-import com.academymanager.core.ui.components.AcademyTopBar
 import com.academymanager.core.ui.components.EmptyState
 import com.academymanager.core.ui.components.ErrorScreen
 import com.academymanager.core.ui.components.GlassCard
+import com.academymanager.core.ui.components.GlassGradientHeader
 import com.academymanager.core.ui.components.GlassPullToRefreshBox
 import com.academymanager.core.ui.components.GlassPalette
+import com.academymanager.core.ui.components.LightGlassBackdrop
 import com.academymanager.core.ui.components.LoadingScreen
 import com.academymanager.core.common.toFormattedDate
 import com.academymanager.domain.model.Batch
@@ -101,37 +102,36 @@ fun StudentListScreen(
         )
     }
 
-    Scaffold(
-        containerColor = if (showTopBar) GlassPalette.CoolWhite else Color.Transparent,
-        topBar = {
-            if (showTopBar) {
-                AcademyTopBar(
-                    title = "Students",
-                    onBack = onNavigateBack
-                )
-            }
-        },
-        floatingActionButton = {
-            if (showTopBar) {
-                FloatingActionButton(
-                    onClick = onAddStudentClick,
-                    containerColor = GlassPalette.ElectricBlue,
-                    contentColor = Color.White,
-                    shape = CircleShape
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Add,
-                        contentDescription = "Add Student"
-                    )
+    val scaffoldContent: @Composable () -> Unit = {
+        Scaffold(
+            containerColor = Color.Transparent,
+            floatingActionButton = {
+                if (showTopBar) {
+                    FloatingActionButton(
+                        onClick = onAddStudentClick,
+                        containerColor = GlassPalette.ElectricBlue,
+                        contentColor = Color.White,
+                        shape = CircleShape
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = "Add Student"
+                        )
+                    }
                 }
             }
-        }
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-        ) {
+        ) { innerPadding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
+                if (showTopBar) {
+                    GlassGradientHeader(
+                        title = "Students",
+                        onBack = onNavigateBack
+                    )
+                }
             // Modern Header Row with Count Badge + Quick Enroll Button
             Row(
                 modifier = Modifier
@@ -147,8 +147,13 @@ fun StudentListScreen(
                         fontWeight = FontWeight.ExtraBold,
                         color = GlassPalette.ObsidianBlack
                     )
+                    val countLabel = if (state.selectedStatusFilter == StudentStatusFilter.ALL) {
+                        "${state.filteredStudents.size} total"
+                    } else {
+                        "${state.filteredStudents.size} ${state.selectedStatusFilter.label.lowercase()}"
+                    }
                     Text(
-                        text = "${state.filteredStudents.size} ${if (state.filteredStudents.size == 1) "student" else "students"} enrolled",
+                        text = countLabel,
                         style = MaterialTheme.typography.bodySmall,
                         color = GlassPalette.DarkMuted
                     )
@@ -233,26 +238,28 @@ fun StudentListScreen(
                 )
             )
 
-            // Pill Batch Filter Chips
-            if (state.batches.isNotEmpty()) {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    item {
-                        StudentFilterPill(
-                            label = "All",
-                            selected = state.selectedBatchId == null,
-                            onClick = { viewModel.onBatchFilterSelected(null) }
-                        )
+            // Pill Status Filter Chips: Active, Inactive, Dropout, All
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                StudentStatusFilter.entries.forEach { filter ->
+                    val isSelected = state.selectedStatusFilter == filter
+                    val activeColor = when (filter) {
+                        StudentStatusFilter.ACTIVE -> Color(0xFF16A34A)
+                        StudentStatusFilter.INACTIVE -> Color(0xFF64748B)
+                        StudentStatusFilter.DROPOUT -> Color(0xFFDC2626)
+                        StudentStatusFilter.ALL -> GlassPalette.ElectricBlue
                     }
-                    items(state.batches, key = { it.id }) { batch ->
-                        StudentFilterPill(
-                            label = "${AcademySportIcon(batch.sport)} ${batch.name}",
-                            selected = state.selectedBatchId == batch.id,
-                            onClick = { viewModel.onBatchFilterSelected(batch.id) }
-                        )
-                    }
+                    StudentFilterPill(
+                        label = if (isSelected && filter == StudentStatusFilter.ACTIVE) "• ${filter.label}" else filter.label,
+                        selected = isSelected,
+                        selectedColor = activeColor,
+                        onClick = { viewModel.onStatusFilterSelected(filter) },
+                        modifier = Modifier.weight(1f)
+                    )
                 }
             }
 
@@ -267,14 +274,14 @@ fun StudentListScreen(
                     )
                 }
                 state.filteredStudents.isEmpty() -> {
-                    val isFiltered = state.searchQuery.isNotBlank() || state.selectedBatchId != null
+                    val isFiltered = state.searchQuery.isNotBlank() || state.selectedStatusFilter != StudentStatusFilter.ALL
                     EmptyState(
                         icon = "🎓",
                         title = if (isFiltered) "No matching students" else "No students yet",
                         subtitle = if (isFiltered) {
-                            "Try adjusting your search or batch filter."
+                            "Try adjusting your search or status filter."
                         } else {
-                            "Tap Enroll above to add your first athlete."
+                            "Tap Add above to add your first athlete."
                         }
                     )
                 }
@@ -311,33 +318,43 @@ fun StudentListScreen(
             }
         }
     }
+    }
+    if (showTopBar) {
+        LightGlassBackdrop { scaffoldContent() }
+    } else {
+        scaffoldContent()
+    }
 }
 
 @Composable
 private fun StudentFilterPill(
     label: String,
     selected: Boolean,
-    onClick: () -> Unit
+    selectedColor: Color = GlassPalette.ElectricBlue,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Box(
-        modifier = Modifier
+        modifier = modifier
             .clip(RoundedCornerShape(50))
             .background(
-                if (selected) GlassPalette.ElectricBlue else GlassPalette.PureWhite.copy(alpha = 0.82f)
+                if (selected) selectedColor else GlassPalette.PureWhite.copy(alpha = 0.82f)
             )
             .border(
                 1.dp,
-                if (selected) GlassPalette.ElectricBlue else GlassPalette.Hairline,
+                if (selected) selectedColor else GlassPalette.Hairline,
                 RoundedCornerShape(50)
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 8.dp)
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            color = if (selected) Color.White else GlassPalette.ObsidianBlack
+            color = if (selected) Color.White else GlassPalette.ObsidianBlack,
+            maxLines = 1
         )
     }
 }

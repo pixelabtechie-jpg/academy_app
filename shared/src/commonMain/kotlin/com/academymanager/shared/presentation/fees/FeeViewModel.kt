@@ -7,6 +7,7 @@ import com.academymanager.domain.model.FeeStatus
 import com.academymanager.domain.model.Student
 import com.academymanager.domain.model.UserRole
 import com.academymanager.domain.repository.FeeRepository
+import com.academymanager.domain.repository.OperationsRepository
 import com.academymanager.domain.repository.StudentRepository
 import com.academymanager.domain.usecase.GetCurrentUserProfileUseCase
 import com.academymanager.domain.usecase.RecordFeePaymentUseCase
@@ -66,7 +67,8 @@ class FeeViewModel constructor(
     private val feeRepository: FeeRepository,
     private val studentRepository: StudentRepository,
     private val recordFeePaymentUseCase: RecordFeePaymentUseCase,
-    private val getCurrentUserProfileUseCase: GetCurrentUserProfileUseCase
+    private val getCurrentUserProfileUseCase: GetCurrentUserProfileUseCase,
+    private val operationsRepository: OperationsRepository
 ) : ViewModel() {
 
     private val _listUiState = MutableStateFlow<FeeListUiState>(FeeListUiState.Loading)
@@ -79,6 +81,9 @@ class FeeViewModel constructor(
     private val _searchQuery = MutableStateFlow("")
     private val _isRefreshing = MutableStateFlow(false)
     val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
+
+    private val _isSendingReminder = MutableStateFlow(false)
+    val isSendingReminder: StateFlow<Boolean> = _isSendingReminder.asStateFlow()
 
     private var cachedAcademyId: String? = null
     private var cachedRole: UserRole = UserRole.OWNER
@@ -166,6 +171,53 @@ class FeeViewModel constructor(
 
     fun onSearchQueryChanged(query: String) {
         _searchQuery.value = query
+    }
+
+    fun sendWhatsAppFeeReminders(
+        studentIds: List<String>,
+        onResult: (String) -> Unit,
+        onFallbackOpenWhatsApp: (() -> Unit)? = null
+    ) {
+        val distinctIds = studentIds.filter { it.isNotBlank() }.distinct()
+        if (distinctIds.isEmpty()) {
+            onResult("No pending students to remind")
+            return
+        }
+        viewModelScope.launch {
+            _isSendingReminder.value = true
+            operationsRepository.postPath(
+                "/api/v1/whatsapp/quick-actions",
+                mapOf(
+                    "action" to "FEE_PENDING_REMINDER",
+                    "studentIds" to distinctIds,
+                    "recipientType" to "BOTH"
+                )
+            ).onSuccess {
+                _isSendingReminder.value = false
+                onResult("WhatsApp reminder sent to ${distinctIds.size} student(s)")
+            }.onFailure { err ->
+                val msg = err.message.orEmpty()
+                val notConfigured = msg.contains("not configured", ignoreCase = true) ||
+                    msg.contains("WHATSAPP", ignoreCase = true)
+                if (notConfigured && onFallbackOpenWhatsApp != null) {
+                    _isSendingReminder.value = false
+                    onFallbackOpenWhatsApp()
+                } else if (notConfigured) {
+                    operationsRepository.postPath("/api/v1/fees/pending/remind-all", emptyMap())
+                        .onSuccess {
+                            _isSendingReminder.value = false
+                            onResult("Fee reminders sent to ${distinctIds.size} student(s)")
+                        }
+                        .onFailure { fallbackErr ->
+                            _isSendingReminder.value = false
+                            onResult(fallbackErr.message ?: "Unable to send fee reminders")
+                        }
+                } else {
+                    _isSendingReminder.value = false
+                    onResult(msg.ifBlank { "Unable to send WhatsApp reminders" })
+                }
+            }
+        }
     }
 
     fun createFeeInvoice(studentId: String, amount: Double, dueInDays: Int) {

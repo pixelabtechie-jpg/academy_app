@@ -22,6 +22,13 @@ import kotlinx.coroutines.launch
 import com.academymanager.domain.model.CreatedStudent
 import com.academymanager.domain.repository.OperationsRepository
 
+enum class StudentStatusFilter(val label: String) {
+    ACTIVE("Active"),
+    INACTIVE("Inactive"),
+    DROPOUT("Dropout"),
+    ALL("All")
+}
+
 data class StudentListUiState(
     val isLoading: Boolean = true,
     val isRefreshing: Boolean = false,
@@ -29,7 +36,7 @@ data class StudentListUiState(
     val filteredStudents: List<Student> = emptyList(),
     val batches: List<Batch> = emptyList(),
     val searchQuery: String = "",
-    val selectedBatchId: String? = null,
+    val selectedStatusFilter: StudentStatusFilter = StudentStatusFilter.ACTIVE,
     val error: String? = null
 )
 
@@ -164,7 +171,7 @@ class StudentViewModel constructor(
                             filteredStudents = filterStudents(
                                 students = sorted,
                                 query = state.searchQuery,
-                                batchId = state.selectedBatchId
+                                statusFilter = state.selectedStatusFilter
                             ),
                             error = null
                         )
@@ -201,21 +208,20 @@ class StudentViewModel constructor(
                 filteredStudents = filterStudents(
                     students = state.students,
                     query = query,
-                    batchId = state.selectedBatchId
+                    statusFilter = state.selectedStatusFilter
                 )
             )
         }
     }
 
-    fun onBatchFilterSelected(batchId: String?) {
+    fun onStatusFilterSelected(filter: StudentStatusFilter) {
         _listState.update { state ->
-            val nextBatchId = if (state.selectedBatchId == batchId) null else batchId
             state.copy(
-                selectedBatchId = nextBatchId,
+                selectedStatusFilter = filter,
                 filteredStudents = filterStudents(
                     students = state.students,
                     query = state.searchQuery,
-                    batchId = nextBatchId
+                    statusFilter = filter
                 )
             )
         }
@@ -224,15 +230,21 @@ class StudentViewModel constructor(
     private fun filterStudents(
         students: List<Student>,
         query: String,
-        batchId: String?
+        statusFilter: StudentStatusFilter
     ): List<Student> {
         val trimmedQuery = query.trim().lowercase()
         return students.filter { student ->
             val matchesQuery = trimmedQuery.isEmpty() ||
                 student.name.lowercase().contains(trimmedQuery) ||
                 student.phone.lowercase().contains(trimmedQuery)
-            val matchesBatch = batchId == null || student.batchIds.contains(batchId)
-            matchesQuery && matchesBatch
+            val status = student.status.trim().uppercase()
+            val matchesStatus = when (statusFilter) {
+                StudentStatusFilter.ACTIVE -> status.isEmpty() || status == "ACTIVE"
+                StudentStatusFilter.INACTIVE -> status == "INACTIVE"
+                StudentStatusFilter.DROPOUT -> status == "DROPOUT" || status == "DROPPED"
+                StudentStatusFilter.ALL -> true
+            }
+            matchesQuery && matchesStatus
         }
     }
 

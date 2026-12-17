@@ -1,6 +1,8 @@
 package com.academymanager.shared.presentation.notifications
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -8,28 +10,31 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -51,16 +56,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import org.koin.compose.viewmodel.koinViewModel
-import com.academymanager.core.ui.components.AcademyTopBar
 import com.academymanager.core.ui.components.EmptyState
-import com.academymanager.core.ui.components.GlassPullToRefreshBox
 import com.academymanager.core.ui.components.ErrorScreen
+import com.academymanager.core.ui.components.GlassCard
+import com.academymanager.core.ui.components.GlassPalette
+import com.academymanager.core.ui.components.GlassPullToRefreshBox
+import com.academymanager.core.ui.components.LightGlassBackdrop
 import com.academymanager.core.ui.components.LoadingScreen
 import com.academymanager.core.ui.components.StatusBadge
+import com.academymanager.core.ui.components.glassTextFieldColors
 import com.academymanager.core.ui.theme.AcademyBlue
 import com.academymanager.core.ui.theme.AcademyGreen
 import com.academymanager.core.ui.theme.AcademyOrange
@@ -101,93 +110,121 @@ fun NotificationCenterScreen(
         }
     }
 
-    Scaffold(
-        topBar = {
-            AcademyTopBar(
-                title = "Notifications",
-                onBack = onBack,
-                actions = {
-                    IconButton(onClick = { viewModel.refresh() }) {
+    LightGlassBackdrop {
+        Scaffold(
+            containerColor = Color.Transparent,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+            floatingActionButton = {
+                if (uiState.userRole == UserRole.OWNER) {
+                    FloatingActionButton(
+                        onClick = { showSendDialog = true },
+                        containerColor = GlassPalette.ElectricBlue,
+                        contentColor = Color.White,
+                        shape = CircleShape
+                    ) {
                         Icon(
-                            imageVector = Icons.Default.Refresh,
-                            contentDescription = "Refresh notifications"
+                            imageVector = Icons.Default.Add,
+                            contentDescription = "Send Notification"
                         )
                     }
                 }
-            )
-        },
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-        floatingActionButton = {
-            if (uiState.userRole == UserRole.OWNER) {
-                FloatingActionButton(
-                    onClick = { showSendDialog = true },
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
+            }
+        ) { innerPadding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .navigationBarsPadding()
+                    .padding(innerPadding)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp))
+                        .background(Brush.horizontalGradient(listOf(GlassPalette.DeepNavy, GlassPalette.ElectricBlue)))
+                        .statusBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 14.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Add,
-                        contentDescription = "Send Notification"
-                    )
-                }
-            }
-        }
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-        ) {
-            if (uiState.userRole == UserRole.OWNER) {
-                RoleFilterRow(
-                    selectedFilter = uiState.selectedRoleFilter,
-                    onFilterSelected = viewModel::setRoleFilter
-                )
-            }
-
-            when {
-                uiState.isLoading -> {
-                    LoadingScreen()
-                }
-
-                uiState.error != null && uiState.notifications.isEmpty() -> {
-                    ErrorScreen(
-                        message = uiState.error ?: "Unable to load notifications",
-                        onRetry = { viewModel.refresh() }
-                    )
-                }
-
-                uiState.filteredNotifications.isEmpty() -> {
-                    EmptyState(
-                        icon = "🔔",
-                        title = "No Notifications",
-                        subtitle = if (uiState.userRole == UserRole.OWNER) {
-                            "Tap + to send an announcement to coaches or parents."
-                        } else {
-                            "You're all caught up! Academy announcements will appear here."
-                        }
-                    )
-                }
-
-                else -> {
-                    GlassPullToRefreshBox(
-                        isRefreshing = uiState.isLoading,
-                        onRefresh = { viewModel.refresh() },
-                        modifier = Modifier.fillMaxSize()
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        IconButton(
+                            onClick = onBack,
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.16f))
                         ) {
-                            items(
-                                items = uiState.filteredNotifications,
-                                key = { it.id.ifBlank { "${it.title}_${it.timestamp}" } }
-                            ) { notification ->
-                                NotificationCard(
-                                    notification = notification,
-                                    canDelete = uiState.userRole == UserRole.OWNER,
-                                    onDeleteClick = { pendingDeleteNotification = notification }
-                                )
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White)
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(
+                            text = "Notifications",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color.White,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(
+                            onClick = { viewModel.refresh() },
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.16f))
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = "Refresh notifications",
+                                tint = Color.White
+                            )
+                        }
+                    }
+                }
+
+                if (uiState.userRole == UserRole.OWNER) {
+                    RoleFilterRow(
+                        selectedFilter = uiState.selectedRoleFilter,
+                        onFilterSelected = viewModel::setRoleFilter
+                    )
+                }
+
+                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    when {
+                        uiState.isLoading -> LoadingScreen()
+                        uiState.error != null && uiState.notifications.isEmpty() -> ErrorScreen(
+                            message = uiState.error ?: "Unable to load notifications",
+                            onRetry = { viewModel.refresh() }
+                        )
+                        uiState.filteredNotifications.isEmpty() -> EmptyState(
+                            icon = "🔔",
+                            title = "No Notifications",
+                            subtitle = if (uiState.userRole == UserRole.OWNER) {
+                                "Tap + to send an announcement to coaches or parents."
+                            } else {
+                                "You're all caught up! Academy announcements will appear here."
+                            }
+                        )
+                        else -> GlassPullToRefreshBox(
+                            isRefreshing = uiState.isLoading,
+                            onRefresh = { viewModel.refresh() },
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            LazyColumn(
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                items(
+                                    items = uiState.filteredNotifications,
+                                    key = { it.id.ifBlank { "${it.title}_${it.timestamp}" } }
+                                ) { notification ->
+                                    NotificationCard(
+                                        notification = notification,
+                                        canDelete = uiState.userRole == UserRole.OWNER,
+                                        onDeleteClick = { pendingDeleteNotification = notification }
+                                    )
+                                }
                             }
                         }
                     }
@@ -214,8 +251,9 @@ fun NotificationCenterScreen(
     pendingDeleteNotification?.let { notif ->
         AlertDialog(
             onDismissRequest = { pendingDeleteNotification = null },
-            title = { Text("Delete Notification") },
-            text = { Text("Are you sure you want to delete \"${notif.title}\"?") },
+            containerColor = GlassPalette.PureWhite,
+            title = { Text("Delete Notification", fontWeight = FontWeight.Bold, color = GlassPalette.ObsidianBlack) },
+            text = { Text("Are you sure you want to delete \"${notif.title}\"?", color = GlassPalette.DarkMuted) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -223,12 +261,12 @@ fun NotificationCenterScreen(
                         pendingDeleteNotification = null
                     }
                 ) {
-                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                    Text("Delete", color = Color(0xFFDC2626), fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { pendingDeleteNotification = null }) {
-                    Text("Cancel")
+                    Text("Cancel", color = GlassPalette.DarkMuted)
                 }
             }
         )
@@ -244,15 +282,26 @@ private fun RoleFilterRow(
         modifier = Modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         roleFilters.forEach { (key, label) ->
-            FilterChip(
-                selected = selectedFilter == key,
-                onClick = { onFilterSelected(key) },
-                label = { Text(label) }
-            )
+            val selected = selectedFilter == key
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(if (selected) GlassPalette.ElectricBlue else GlassPalette.PureWhite.copy(alpha = 0.85f))
+                    .border(1.dp, if (selected) GlassPalette.ElectricBlue else GlassPalette.Hairline, RoundedCornerShape(50))
+                    .clickable { onFilterSelected(key) }
+                    .padding(horizontal = 14.dp, vertical = 8.dp)
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    color = if (selected) Color.White else GlassPalette.ObsidianBlack
+                )
+            }
         }
     }
 }
@@ -266,10 +315,10 @@ private fun NotificationCard(
     val badgeColor = roleBadgeColor(notification.targetRole)
     val badgeLabel = roleBadgeLabel(notification.targetRole)
 
-    Card(
+    GlassCard(
         modifier = Modifier.fillMaxWidth(),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        cornerRadius = 18.dp,
+        alpha = 0.88f
     ) {
         Row(
             modifier = Modifier
@@ -303,7 +352,8 @@ private fun NotificationCard(
                     Text(
                         text = notification.title.ifBlank { "Announcement" },
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Bold,
+                        color = GlassPalette.ObsidianBlack,
                         modifier = Modifier.weight(1f)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
@@ -315,7 +365,7 @@ private fun NotificationCard(
                 Text(
                     text = notification.body,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
+                    color = GlassPalette.ObsidianBlack.copy(alpha = 0.82f)
                 )
 
                 Spacer(modifier = Modifier.height(8.dp))
@@ -328,7 +378,7 @@ private fun NotificationCard(
                     Text(
                         text = notification.timestamp.toFormattedDate("dd MMM yyyy, hh:mm a"),
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+                        color = GlassPalette.DarkMuted
                     )
 
                     if (canDelete && notification.id.isNotBlank()) {
@@ -339,7 +389,7 @@ private fun NotificationCard(
                             Icon(
                                 imageVector = Icons.Default.Delete,
                                 contentDescription = "Delete notification",
-                                tint = MaterialTheme.colorScheme.error.copy(alpha = 0.8f),
+                                tint = Color(0xFFDC2626).copy(alpha = 0.85f),
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -363,7 +413,8 @@ private fun SendNotificationDialog(
 
     AlertDialog(
         onDismissRequest = { if (!isSending) onDismiss() },
-        title = { Text("Send Announcement") },
+        containerColor = GlassPalette.PureWhite,
+        title = { Text("Send Announcement", fontWeight = FontWeight.Bold, color = GlassPalette.ObsidianBlack) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(
@@ -375,6 +426,8 @@ private fun SendNotificationDialog(
                     label = { Text("Title") },
                     singleLine = true,
                     enabled = !isSending,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = glassTextFieldColors(),
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -388,13 +441,15 @@ private fun SendNotificationDialog(
                     minLines = 3,
                     maxLines = 5,
                     enabled = !isSending,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = glassTextFieldColors(),
                     modifier = Modifier.fillMaxWidth()
                 )
 
                 Text(
                     text = "Target Audience",
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                    color = GlassPalette.DarkMuted
                 )
 
                 Row(
@@ -404,11 +459,22 @@ private fun SendNotificationDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     roleFilters.forEach { (key, label) ->
-                        FilterChip(
-                            selected = targetRole == key,
-                            onClick = { if (!isSending) targetRole = key },
-                            label = { Text(label) }
-                        )
+                        val selected = targetRole == key
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(if (selected) GlassPalette.ElectricBlue else GlassPalette.SubtleFill)
+                                .border(1.dp, if (selected) GlassPalette.ElectricBlue else GlassPalette.Hairline, RoundedCornerShape(50))
+                                .clickable(enabled = !isSending) { targetRole = key }
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (selected) Color.White else GlassPalette.ObsidianBlack
+                            )
+                        }
                     }
                 }
 
@@ -416,7 +482,7 @@ private fun SendNotificationDialog(
                     Text(
                         text = error,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error
+                        color = Color(0xFFDC2626)
                     )
                 }
             }
@@ -430,17 +496,21 @@ private fun SendNotificationDialog(
                         else -> onSend(title, body, targetRole)
                     }
                 },
-                enabled = !isSending
+                enabled = !isSending,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = GlassPalette.ElectricBlue,
+                    contentColor = Color.White
+                )
             ) {
                 if (isSending) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(16.dp),
                         strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onPrimary
+                        color = Color.White
                     )
                 } else {
                     Icon(
-                        imageVector = Icons.Default.Send,
+                        imageVector = Icons.AutoMirrored.Filled.Send,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp)
                     )
@@ -454,7 +524,7 @@ private fun SendNotificationDialog(
                 onClick = onDismiss,
                 enabled = !isSending
             ) {
-                Text("Cancel")
+                Text("Cancel", color = GlassPalette.DarkMuted)
             }
         }
     )

@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
@@ -37,6 +38,7 @@ import com.academymanager.core.common.hourOfMillis
 import kotlinx.coroutines.flow.Flow
 import com.academymanager.core.common.isoToLocalLabel
 import com.academymanager.shared.util.child
+import com.academymanager.shared.util.rows
 import com.academymanager.shared.util.text
 
 enum class ActivityType {
@@ -171,67 +173,6 @@ class DashboardViewModel constructor(
                     DashboardUiState.DEFAULT_ACADEMY_ID
                 }
 
-                val batchesFlow = when (resolvedProfile.role) {
-                    UserRole.COACH -> {
-                        if (resolvedProfile.uid.isNotBlank()) {
-                            batchRepository.getBatchesByCoach(academyId, resolvedProfile.uid)
-                        } else {
-                            batchRepository.getBatches(academyId)
-                        }
-                    }
-                    else -> batchRepository.getBatches(academyId)
-                }
-
-                // One list failing (for example, a manager without fee access) must not take down the rest.
-                val failures = linkedMapOf<String, String>()
-                fun <T> Flow<List<T>>.orEmptyOnFailure(label: String): Flow<List<T>> = catch { e ->
-                    failures[label] = e.message ?: "Failed to load $label."
-                    emit(emptyList())
-                }
-
-                val locationsFlow = flow {
-                    val items = operationsRepository.getCollectionItems(academyId, "locations").getOrDefault(emptyList())
-                    emit(items.mapNotNull { (it["name"] as? String)?.trim()?.takeIf(String::isNotBlank) }.distinct())
-                }
-
-                val coreFlow = combine(
-                    getDashboardStatsUseCase(academyId),
-                    batchesFlow.orEmptyOnFailure("batches"),
-                    feeRepository.getFeeInvoices(academyId).orEmptyOnFailure("fees"),
-                    notificationRepository.getNotifications(academyId).orEmptyOnFailure("notifications"),
-                    coachRepository.getCoaches(academyId).orEmptyOnFailure("coaches")
-                ) { stats, batches, invoices, notifications, coaches ->
-                    // Everything failed: that's a connection or sign-in problem, not a permission gap.
-                    if (failures.size == 4) error(failures.values.first())
-                    buildUiState(
-                        profile = resolvedProfile.copy(academyId = academyId),
-                        stats = stats,
-                        batches = batches,
-                        invoices = invoices,
-                        notifications = notifications,
-                        coaches = coaches
-                    )
-                }
-
-                val updatesFlow = flow {
-                    val items = operationsRepository.getCollectionItems(academyId, "updates").getOrDefault(emptyList())
-                    emit(
-                        items.sortedByDescending { it.text("createdAt") }.take(3).map {
-                            AcademyUpdatePreview(it.text("title"), isoToLocalLabel(it.text("createdAt"), "dd/MM/yyyy"))
-                        }
-                    )
-                }
-
-                val checkInFlow = flow {
-                    val checkInAt = if (resolvedProfile.role == UserRole.COACH) {
-                        operationsRepository.getPath("/api/v1/coach-attendance/context").getOrNull()
-                            .child("todayRecord").text("checkInAt")
-                    } else {
-                        ""
-                    }
-                    emit(isoToLocalLabel(checkInAt, "hh:mm a").ifBlank { null })
-                }
-
                 val permissionsFlow = flow {
                     val items = operationsRepository.getCollectionItems(academyId, "auth/me/permissions")
                         .getOrNull()
@@ -253,19 +194,144 @@ class DashboardViewModel constructor(
                     }
                 }
 
-                combine(coreFlow, locationsFlow, updatesFlow, checkInFlow, permissionsFlow) { state, branchNames, updates, checkedInAt, (permsLoaded, permsMap) ->
-                    val resolvedLocations = branchNames.ifEmpty {
-                        state.locations.filter { it != "All" }
+                permissionsFlow.flatMapLatest { (permsLoaded, permsMap) ->
+                    fun canView(resource: String): Boolean =
+                        !permsLoaded || (permsMap[resource.uppercase()]?.contains("VIEW") == true)
+
+                    val batchesFlow = when {
+                        !canView("BATCHES") -> flowOf(emptyList())
+                        resolvedProfile.role == UserRole.COACH -> {
+                            if (resolvedProfile.uid.isNotBlank()) {
+                                batchRepository.getBatchesByCoach(academyId, resolvedProfile.uid)
+                            } else {
+                                batchRepository.getBatches(academyId)
+                            }
+                        }
+                        else -> batchRepository.getBatches(academyId)
                     }
-                    state.copy(
-                        locations = listOf("All") + resolvedLocations,
-                        latestUpdates = updates,
-                        isCheckedIn = checkedInAt != null,
-                        checkInTime = checkedInAt,
-                        unavailable = failures.keys.toList(),
-                        permissions = permsMap,
-                        permissionsLoaded = permsLoaded
-                    )
+
+                    val feesFlow = if (canView("FEES")) {
+                        feeRepository.getFeeInvoices(academyId)
+                    } else {
+                        flowOf(emptyList())
+                    }
+
+                    val notificationsFlow = if (canView("NOTIFICATIONS")) {
+                        notificationRepository.getNotifications(academyId)
+                    } else {
+                        flowOf(emptyList())
+                    }
+
+                    val coachesFlow = if (canView("COACHES")) {
+                        coachRepository.getCoaches(academyId)
+                    } else {
+                        flowOf(emptyList())
+                    }
+
+                    // One list failing (for example, a manager without fee access) must not take down the rest.
+                    val failures = linkedMapOf<String, String>()
+                    var attemptedCount = 0
+                    fun <T> Flow<List<T>>.orEmptyOnFailure(label: String, enabled: Boolean): Flow<List<T>> {
+                        if (!enabled) return this
+                        attemptedCount++
+                        return catch { e ->
+                            val msg = e.message ?: "Failed to load $label."
+                            val isPermissionGap = msg.contains("Missing permission", ignoreCase = true) ||
+                                msg.contains("FORBIDDEN", ignoreCase = true) ||
+                                msg.contains("403")
+                            if (!isPermissionGap) {
+                                failures[label] = msg
+                            }
+                            emit(emptyList())
+                        }
+                    }
+
+                    val summaryFlow = flow {
+                        emit(operationsRepository.getPath("/api/v1/dashboard/summary").getOrNull())
+                    }
+
+                    val locationsFlow = flow {
+                        val items = if (canView("LOCATIONS") || canView("SUB_ACADEMIES")) {
+                            operationsRepository.getCollectionItems(academyId, "locations").getOrDefault(emptyList())
+                        } else {
+                            emptyList()
+                        }
+                        emit(items.mapNotNull { (it["name"] as? String)?.trim()?.takeIf(String::isNotBlank) }.distinct())
+                    }
+
+                    val coreFlow = combine(
+                        getDashboardStatsUseCase(academyId),
+                        batchesFlow.orEmptyOnFailure("batches", canView("BATCHES")),
+                        feesFlow.orEmptyOnFailure("fees", canView("FEES")),
+                        notificationsFlow.orEmptyOnFailure("notifications", canView("NOTIFICATIONS")),
+                        coachesFlow.orEmptyOnFailure("coaches", canView("COACHES"))
+                    ) { stats, batches, invoices, notifications, coaches ->
+                        // Everything attempted failed: that's a connection or sign-in problem, not a permission gap.
+                        if (attemptedCount > 0 && failures.size == attemptedCount) {
+                            error(failures.values.first())
+                        }
+                        buildUiState(
+                            profile = resolvedProfile.copy(academyId = academyId),
+                            stats = stats,
+                            batches = batches,
+                            invoices = invoices,
+                            notifications = notifications,
+                            coaches = coaches
+                        )
+                    }
+
+                    val updatesFlow = flow {
+                        val items = operationsRepository.getCollectionItems(academyId, "updates").getOrDefault(emptyList())
+                        emit(
+                            items.sortedByDescending { it.text("createdAt") }.take(3).map {
+                                AcademyUpdatePreview(it.text("title"), isoToLocalLabel(it.text("createdAt"), "dd/MM/yyyy"))
+                            }
+                        )
+                    }
+
+                    val checkInFlow = flow {
+                        val checkInAt = if (resolvedProfile.role == UserRole.COACH) {
+                            operationsRepository.getPath("/api/v1/coach-attendance/context").getOrNull()
+                                .child("todayRecord").text("checkInAt")
+                        } else {
+                            ""
+                        }
+                        emit(isoToLocalLabel(checkInAt, "hh:mm a").ifBlank { null })
+                    }
+
+                    combine(coreFlow, locationsFlow, updatesFlow, checkInFlow, summaryFlow) { state, branchNames, updates, checkedInAt, summaryMap ->
+                        val summaryBranches = (summaryMap?.get("branchNames") as? List<*>)
+                            ?.mapNotNull { (it as? String)?.trim()?.takeIf(String::isNotBlank) }
+                            .orEmpty()
+                        val resolvedLocations = branchNames.ifEmpty {
+                            summaryBranches.ifEmpty { state.locations.filter { it != "All" } }
+                        }
+                        val summaryActivities = if (state.recentActivities.isEmpty() && summaryMap != null) {
+                            summaryMap.rows("recentActivities").take(5).mapIndexed { idx, act ->
+                                DashboardActivity(
+                                    id = act.text("id").ifBlank { "act_$idx" },
+                                    title = act.text("eventType").replace('_', ' ').lowercase()
+                                        .replaceFirstChar { it.uppercase() }.ifBlank { "Activity" },
+                                    subtitle = act.text("description"),
+                                    timestampMillis = 0L,
+                                    formattedTime = isoToLocalLabel(act.text("createdAt"), "dd MMM, hh:mm a"),
+                                    type = ActivityType.NOTIFICATION
+                                )
+                            }
+                        } else {
+                            state.recentActivities
+                        }
+                        state.copy(
+                            locations = listOf("All") + resolvedLocations,
+                            latestUpdates = updates,
+                            recentActivities = summaryActivities,
+                            isCheckedIn = checkedInAt != null,
+                            checkInTime = checkedInAt,
+                            unavailable = failures.keys.toList(),
+                            permissions = permsMap,
+                            permissionsLoaded = permsLoaded
+                        )
+                    }
                 }
             }
             .onEach { newState ->

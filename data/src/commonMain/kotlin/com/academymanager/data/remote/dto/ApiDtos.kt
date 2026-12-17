@@ -277,6 +277,7 @@ data class RecordPaymentDto(
 @Serializable
 data class CoachDto(
     val id: String = "",
+    val userId: String? = null,
     val academyId: String? = null,
     val subAcademyId: String? = null,
     val fullName: String = "",

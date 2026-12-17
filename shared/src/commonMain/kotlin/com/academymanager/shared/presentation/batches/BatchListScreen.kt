@@ -59,12 +59,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.koin.compose.viewmodel.koinViewModel
 import com.academymanager.core.ui.components.AcademySportIcon
-import com.academymanager.core.ui.components.AcademyTopBar
 import com.academymanager.core.ui.components.EmptyState
 import com.academymanager.core.ui.components.ErrorScreen
 import com.academymanager.core.ui.components.GlassCard
+import com.academymanager.core.ui.components.GlassGradientHeader
 import com.academymanager.core.ui.components.GlassPullToRefreshBox
 import com.academymanager.core.ui.components.GlassPalette
+import com.academymanager.core.ui.components.LightGlassBackdrop
 import com.academymanager.core.ui.components.LoadingScreen
 import com.academymanager.domain.model.Batch
 import com.academymanager.domain.model.Sport
@@ -138,37 +139,36 @@ fun BatchListScreen(
         }
     }
 
-    Scaffold(
-        containerColor = if (showTopBar) GlassPalette.CoolWhite else Color.Transparent,
-        topBar = {
-            if (showTopBar) {
-                AcademyTopBar(
-                    title = "Batches & Schedules",
-                    onBack = onBack
-                )
-            }
-        },
-        floatingActionButton = {
-            if (showTopBar && state.userRole == UserRole.OWNER) {
-                FloatingActionButton(
-                    onClick = onAddBatchClick,
-                    containerColor = GlassPalette.ElectricBlue,
-                    contentColor = Color.White,
-                    shape = CircleShape
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Add,
-                        contentDescription = "Create Batch"
-                    )
+    val scaffoldContent: @Composable () -> Unit = {
+        Scaffold(
+            containerColor = Color.Transparent,
+            floatingActionButton = {
+                if (showTopBar && state.userRole == UserRole.OWNER) {
+                    FloatingActionButton(
+                        onClick = onAddBatchClick,
+                        containerColor = GlassPalette.ElectricBlue,
+                        contentColor = Color.White,
+                        shape = CircleShape
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = "Create Batch"
+                        )
+                    }
                 }
             }
-        }
-    ) { paddingValues ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues)
-        ) {
+        ) { paddingValues ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(paddingValues)
+            ) {
+                if (showTopBar) {
+                    GlassGradientHeader(
+                        title = "Batches & Schedules",
+                        onBack = onBack
+                    )
+                }
             // Modern Header Row
             Row(
                 modifier = Modifier
@@ -358,6 +358,12 @@ fun BatchListScreen(
                 }
             }
         }
+    }
+    }
+    if (showTopBar) {
+        LightGlassBackdrop { scaffoldContent() }
+    } else {
+        scaffoldContent()
     }
 }
 

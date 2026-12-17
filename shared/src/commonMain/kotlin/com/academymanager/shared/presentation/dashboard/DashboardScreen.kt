@@ -935,31 +935,33 @@ private fun ModernHomeContent(
         }
 
         // 6. Today's Batches Carousel
-        item {
-            SectionHeader(title = "Today's Batches", actionText = "View All →", onAction = onNavigateToBatches)
-            Spacer(modifier = Modifier.height(10.dp))
-            if (uiState.todayBatches.isEmpty()) {
-                GlassCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp),
-                    cornerRadius = 20.dp,
-                    alpha = 0.80f
-                ) {
-                    Text(
-                        text = "No batches scheduled for today.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = GlassPalette.DarkMuted,
-                        modifier = Modifier.padding(16.dp)
-                    )
-                }
-            } else {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 20.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    items(uiState.todayBatches) { batch ->
-                        BatchGlassCard(batch = batch, onClick = { onBatchClick(batch.id) })
+        if (uiState.hasPermission("BATCHES")) {
+            item {
+                SectionHeader(title = "Today's Batches", actionText = "View All →", onAction = onNavigateToBatches)
+                Spacer(modifier = Modifier.height(10.dp))
+                if (uiState.todayBatches.isEmpty()) {
+                    GlassCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp),
+                        cornerRadius = 20.dp,
+                        alpha = 0.80f
+                    ) {
+                        Text(
+                            text = "No batches scheduled for today.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = GlassPalette.DarkMuted,
+                            modifier = Modifier.padding(16.dp)
+                        )
+                    }
+                } else {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        items(uiState.todayBatches) { batch ->
+                            BatchGlassCard(batch = batch, onClick = { onBatchClick(batch.id) })
+                        }
                     }
                 }
             }
@@ -1004,7 +1006,7 @@ private fun ModernHomeContent(
         }
 
         // 8. Owner Panel Banner
-        if (uiState.userRole == UserRole.OWNER) {
+        if (uiState.userRole == UserRole.OWNER && (uiState.hasPermission("SETTINGS") || uiState.hasPermission("USERS"))) {
             item {
                 Row(
                     modifier = Modifier
@@ -1822,7 +1824,14 @@ private fun AcademyDrawerContent(
             ThemeModePillToggle()
 
             // Section 1: Management (Owner)
-            if (uiState.userRole == UserRole.OWNER) {
+            val canSeeAdminPanel = uiState.hasPermission("SETTINGS") || uiState.hasPermission("USERS")
+            val canSeeBilling = uiState.hasPermission("BILLING") || uiState.hasPermission("SETTINGS")
+            val canSeeCoaches = uiState.hasPermission("COACHES")
+            val canSeeLocations = uiState.hasPermission("SUB_ACADEMIES") || uiState.hasPermission("LOCATIONS")
+            val canSeeFees = uiState.hasPermission("FEES")
+            val hasAnyManagement = uiState.userRole == UserRole.OWNER &&
+                (canSeeAdminPanel || canSeeBilling || canSeeCoaches || canSeeLocations || canSeeFees)
+            if (hasAnyManagement) {
                 DrawerSectionLabel("MANAGEMENT")
                 GlassCard(
                     modifier = Modifier.fillMaxWidth(),
@@ -1830,42 +1839,57 @@ private fun AcademyDrawerContent(
                     alpha = 0.90f
                 ) {
                     Column(modifier = Modifier.padding(vertical = 4.dp)) {
-                        DrawerMenuItem(
-                            icon = Icons.Default.CheckCircle,
-                            title = "Owner Panel",
-                            subtitle = "Permissions & academy control",
-                            isHighlighted = true
-                        ) { onMenuAction("Owner Panel") }
-                        DrawerDivider()
-                        DrawerMenuItem(
-                            icon = WalletPaymentIcon,
-                            title = "Billing",
-                            subtitle = "Plans & monthly invoices"
-                        ) { onMenuAction("Billing") }
-                        DrawerDivider()
-                        DrawerMenuItem(
-                            icon = Icons.Default.Star,
-                            title = "Subscription",
-                            subtitle = "Add-ons & plan usage"
-                        ) { onMenuAction("Subscription") }
-                        DrawerDivider()
-                        DrawerMenuItem(
-                            icon = Icons.Default.Person,
-                            title = "Manage Coaches",
-                            subtitle = "${uiState.coaches.size} coaches in academy"
-                        ) { onMenuAction("Manage Coaches") }
-                        DrawerDivider()
-                        DrawerMenuItem(
-                            icon = Icons.Default.LocationOn,
-                            title = "Locations",
-                            subtitle = "Venues & geofence setup"
-                        ) { onMenuAction("Locations") }
-                        DrawerDivider()
-                        DrawerMenuItem(
-                            icon = WalletPaymentIcon,
-                            title = "Fee Payments",
-                            subtitle = "Collect & track student fees"
-                        ) { onMenuAction("Fees") }
+                        var hasMgmtItem = false
+                        if (canSeeAdminPanel) {
+                            DrawerMenuItem(
+                                icon = Icons.Default.CheckCircle,
+                                title = "Owner Panel",
+                                subtitle = "Permissions & academy control",
+                                isHighlighted = true
+                            ) { onMenuAction("Owner Panel") }
+                            hasMgmtItem = true
+                        }
+                        if (canSeeBilling) {
+                            if (hasMgmtItem) DrawerDivider()
+                            DrawerMenuItem(
+                                icon = WalletPaymentIcon,
+                                title = "Billing",
+                                subtitle = "Plans & monthly invoices"
+                            ) { onMenuAction("Billing") }
+                            DrawerDivider()
+                            DrawerMenuItem(
+                                icon = Icons.Default.Star,
+                                title = "Subscription",
+                                subtitle = "Add-ons & plan usage"
+                            ) { onMenuAction("Subscription") }
+                            hasMgmtItem = true
+                        }
+                        if (canSeeCoaches) {
+                            if (hasMgmtItem) DrawerDivider()
+                            DrawerMenuItem(
+                                icon = Icons.Default.Person,
+                                title = "Manage Coaches",
+                                subtitle = "${uiState.coaches.size} coaches in academy"
+                            ) { onMenuAction("Manage Coaches") }
+                            hasMgmtItem = true
+                        }
+                        if (canSeeLocations) {
+                            if (hasMgmtItem) DrawerDivider()
+                            DrawerMenuItem(
+                                icon = Icons.Default.LocationOn,
+                                title = "Locations",
+                                subtitle = "Venues & geofence setup"
+                            ) { onMenuAction("Locations") }
+                            hasMgmtItem = true
+                        }
+                        if (canSeeFees) {
+                            if (hasMgmtItem) DrawerDivider()
+                            DrawerMenuItem(
+                                icon = WalletPaymentIcon,
+                                title = "Fee Payments",
+                                subtitle = "Collect & track student fees"
+                            ) { onMenuAction("Fees") }
+                        }
                     }
                 }
             }
