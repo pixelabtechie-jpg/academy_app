@@ -87,6 +87,34 @@ import kotlinx.coroutines.launch
 
 private val EmeraldSuccess = Color(0xFF10B981)
 
+/** Shared helper for parsing and holding multi-month fee payment discounts (1M is always 0%). */
+object DurationDiscountStore {
+    private val _discounts = MutableStateFlow(mapOf(3 to 0, 6 to 0, 12 to 0))
+    val discounts: StateFlow<Map<Int, Int>> = _discounts.asStateFlow()
+
+    fun parseJson(raw: String?): Map<Int, Int> {
+        if (raw.isNullOrBlank()) return mapOf(3 to 0, 6 to 0, 12 to 0)
+        fun extract(month: Int): Int {
+            val regex = Regex("\"$month\"\\s*:\\s*(\\d+)")
+            return regex.find(raw)?.groupValues?.getOrNull(1)?.toIntOrNull()?.coerceIn(0, 90) ?: 0
+        }
+        return mapOf(3 to extract(3), 6 to extract(6), 12 to extract(12))
+    }
+
+    fun toJson(d3: Int, d6: Int, d12: Int): String =
+        """{"3":${d3.coerceIn(0, 90)},"6":${d6.coerceIn(0, 90)},"12":${d12.coerceIn(0, 90)}}"""
+
+    fun update(d3: Int, d6: Int, d12: Int) {
+        _discounts.value = mapOf(3 to d3.coerceIn(0, 90), 6 to d6.coerceIn(0, 90), 12 to d12.coerceIn(0, 90))
+    }
+
+    fun updateFromJson(raw: String?) {
+        if (!raw.isNullOrBlank()) {
+            _discounts.value = parseJson(raw)
+        }
+    }
+}
+
 class AcademySettingsViewModel constructor(
     private val getCurrentUserProfileUseCase: GetCurrentUserProfileUseCase,
     private val operationsRepository: OperationsRepository
@@ -112,11 +140,25 @@ class AcademySettingsViewModel constructor(
         return profile?.academyId?.takeIf { it.isNotBlank() } ?: "default_academy"
     }
 
+    fun refresh() {
+        viewModelScope.launch {
+            operationsRepository.getAcademySettings(academyId())
+                .onSuccess { _settings.value = it }
+                .onFailure { e -> _loadError.value = e.message ?: "Failed to load academy settings" }
+        }
+    }
+
     /** [onResult] gets null on success, or the error message. */
     fun saveSettings(payload: Map<String, Any>, onResult: (String?) -> Unit) {
         viewModelScope.launch {
-            operationsRepository.saveAcademySettings(academyId(), payload)
-                .onSuccess { onResult(null) }
+            val id = academyId()
+            operationsRepository.saveAcademySettings(id, payload)
+                .onSuccess {
+                    operationsRepository.getAcademySettings(id).onSuccess { fresh ->
+                        _settings.value = fresh
+                    }
+                    onResult(null)
+                }
                 .onFailure { e -> onResult(e.message ?: "Failed to save academy settings") }
         }
     }
@@ -137,10 +179,19 @@ fun AcademySettingsScreen(
     var address by remember { mutableStateOf("") }
     var billingName by remember { mutableStateOf("") }
     var billingAddress by remember { mutableStateOf("") }
-    var showRazorpayDialog by remember { mutableStateOf(false) }
+    var showPaymentGateway by remember { mutableStateOf(false) }
+    var showWhatsAppIntegration by remember { mutableStateOf(false) }
     var rzpEnabled by remember { mutableStateOf(false) }
     var rzpKeyId by remember { mutableStateOf("") }
-    var rzpKeySecret by remember { mutableStateOf("") }
+
+    if (showPaymentGateway) {
+        PaymentGatewayScreen(onBack = { showPaymentGateway = false })
+        return
+    }
+    if (showWhatsAppIntegration) {
+        WhatsAppIntegrationScreen(onBack = { showWhatsAppIntegration = false })
+        return
+    }
 
     // Fill the form from the backend so saving never overwrites real settings with blanks.
     val loadedSettings by viewModel.settings.collectAsState()
@@ -165,7 +216,12 @@ fun AcademySettingsScreen(
     var customSportInput by remember { mutableStateOf("") }
 
     var dueDay by remember { mutableIntStateOf(1) }
+    var lateFee by remember { mutableStateOf("0") }
+    var discount3M by remember { mutableStateOf("0") }
+    var discount6M by remember { mutableStateOf("0") }
+    var discount12M by remember { mutableStateOf("0") }
 
+    LaunchedEffect(Unit) { viewModel.refresh() }
     LaunchedEffect(loadedSettings) {
         loadedSettings?.let { s ->
             fun str(key: String) = (s[key] as? String).orEmpty()
@@ -178,6 +234,14 @@ fun AcademySettingsScreen(
             rzpEnabled = s["paymentGatewayEnabled"] as? Boolean ?: false
             rzpKeyId = str("razorpayKeyId")
             (s["dueDay"] as? Number)?.toInt()?.takeIf { it in 1..28 }?.let { dueDay = it }
+            val discountsRaw = str("durationDiscountsJson")
+            if (discountsRaw.isNotBlank()) {
+                val parsedDiscounts = DurationDiscountStore.parseJson(discountsRaw)
+                DurationDiscountStore.updateFromJson(discountsRaw)
+                discount3M = (parsedDiscounts[3] ?: 0).toString()
+                discount6M = (parsedDiscounts[6] ?: 0).toString()
+                discount12M = (parsedDiscounts[12] ?: 0).toString()
+            }
             val serverSports = (s["sports"] as? List<*>)?.mapNotNull { it as? String }?.filter { it.isNotBlank() }
             if (serverSports != null) {
                 enabledSports.clear()
@@ -189,86 +253,7 @@ fun AcademySettingsScreen(
             }
         }
     }
-    var lateFee by remember { mutableStateOf("0") }
-    var discount3M by remember { mutableStateOf("0") }
-    var discount6M by remember { mutableStateOf("0") }
-    var discount12M by remember { mutableStateOf("0") }
-
-    val customIncomeCategories = remember { mutableStateListOf<String>() }
-    val customExpenseCategories = remember { mutableStateListOf<String>() }
-    var incomeCatInput by remember { mutableStateOf("") }
-    var expenseCatInput by remember { mutableStateOf("") }
-
     var infoDialog by remember { mutableStateOf<Pair<String, String>?>(null) }
-
-    if (showRazorpayDialog) {
-        AlertDialog(
-            onDismissRequest = { showRazorpayDialog = false },
-            containerColor = GlassPalette.PureWhite,
-            title = { Text("Razorpay Settings", fontWeight = FontWeight.Bold, color = GlassPalette.ObsidianBlack) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("Enable Online Payments", fontWeight = FontWeight.SemiBold, color = GlassPalette.ObsidianBlack)
-                        Switch(
-                            checked = rzpEnabled,
-                            onCheckedChange = { rzpEnabled = it },
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = Color.White,
-                                checkedTrackColor = GlassPalette.ElectricBlue
-                            )
-                        )
-                    }
-                    OutlinedTextField(
-                        value = rzpKeyId,
-                        onValueChange = { rzpKeyId = it },
-                        label = { Text("Razorpay Key ID") },
-                        placeholder = { Text("rzp_test_...") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
-                        colors = glassTextFieldColors(),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = rzpKeySecret,
-                        onValueChange = { rzpKeySecret = it },
-                        label = { Text("Razorpay Key Secret") },
-                        placeholder = { Text("Leave blank to keep existing secret") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
-                        colors = glassTextFieldColors(),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    val payload = buildMap<String, Any> {
-                        put("paymentGatewayEnabled", rzpEnabled)
-                        if (rzpKeyId.isNotBlank()) put("razorpayKeyId", rzpKeyId.trim())
-                        if (rzpKeySecret.isNotBlank()) put("razorpayKeySecret", rzpKeySecret.trim())
-                    }
-                    showRazorpayDialog = false
-                    viewModel.saveSettings(payload) { err ->
-                        scope.launch {
-                            snackbarHostState.showSnackbar(err ?: "Razorpay settings saved")
-                        }
-                    }
-                }) {
-                    Text("Save", color = GlassPalette.ElectricBlue, fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showRazorpayDialog = false }) {
-                    Text("Cancel", color = GlassPalette.DarkMuted)
-                }
-            }
-        )
-    }
 
     infoDialog?.let { (title, body) ->
         AlertDialog(
@@ -339,6 +324,11 @@ fun AcademySettingsScreen(
                                 .background(Color.White.copy(alpha = 0.22f))
                                 .border(1.dp, Color.White.copy(alpha = 0.45f), RoundedCornerShape(50))
                                 .clickable(enabled = loadedSettings != null) {
+                                    val d3 = (discount3M.toIntOrNull() ?: 0).coerceIn(0, 90)
+                                    val d6 = (discount6M.toIntOrNull() ?: 0).coerceIn(0, 90)
+                                    val d12 = (discount12M.toIntOrNull() ?: 0).coerceIn(0, 90)
+                                    val discountsJson = DurationDiscountStore.toJson(d3, d6, d12)
+                                    DurationDiscountStore.update(d3, d6, d12)
                                     viewModel.saveSettings(
                                         mapOf(
                                             "name" to academyName,
@@ -348,6 +338,7 @@ fun AcademySettingsScreen(
                                             "billingName" to billingName,
                                             "billingAddress" to billingAddress,
                                             "dueDay" to dueDay,
+                                            "durationDiscountsJson" to discountsJson,
                                             "sports" to enabledSports.filterValues { it }.keys.toList()
                                         )
                                     ) { error ->
@@ -510,17 +501,17 @@ fun AcademySettingsScreen(
                     )
                     SettingsNavTile(
                         icon = WalletPaymentIcon,
-                        title = "Razorpay Settings",
-                        subtitle = if (rzpEnabled && rzpKeyId.isNotBlank()) "Enabled · $rzpKeyId" else "Configure online payment gateway",
+                        title = "Payment Gateway",
+                        subtitle = if (rzpEnabled && rzpKeyId.isNotBlank()) "Razorpay enabled · $rzpKeyId" else "Configure Razorpay online payments",
                         tint = GlassPalette.ElectricBlue,
-                        onClick = { showRazorpayDialog = true }
+                        onClick = { showPaymentGateway = true }
                     )
                     SettingsNavTile(
                         icon = Icons.Default.Phone,
-                        title = "WhatsApp Automation",
-                        subtitle = "Automated fee reminders & welcome messages",
+                        title = "WhatsApp Integration",
+                        subtitle = "Settings, message summary & delivery history",
                         tint = EmeraldSuccess,
-                        onClick = { infoDialog = "WhatsApp Automation" to "Automated fee reminders are ready." }
+                        onClick = { showWhatsAppIntegration = true }
                     )
 
                     // SPORTS
@@ -641,6 +632,11 @@ fun AcademySettingsScreen(
                     SettingsSectionHeader("PAYMENT DURATION DISCOUNTS")
                     GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp, alpha = 0.88f) {
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                text = "1 Month has no discount (0%). Set optional discounts below for parents paying ahead.",
+                                fontSize = 12.sp,
+                                color = GlassPalette.DarkMuted
+                            )
                             OutlinedTextField(
                                 value = discount3M,
                                 onValueChange = { discount3M = it.filter { c -> c.isDigit() } },
@@ -673,35 +669,6 @@ fun AcademySettingsScreen(
                             )
                         }
                     }
-
-                    // CUSTOM INCOME & EXPENSE CATEGORIES
-                    SettingsSectionHeader("CUSTOM INCOME CATEGORIES")
-                    CategoryAdderCard(
-                        input = incomeCatInput,
-                        onInputChange = { incomeCatInput = it },
-                        placeholder = "e.g. Gear Rental",
-                        items = customIncomeCategories,
-                        onAdd = {
-                            if (incomeCatInput.isNotBlank()) {
-                                customIncomeCategories.add(incomeCatInput.trim())
-                                incomeCatInput = ""
-                            }
-                        }
-                    )
-
-                    SettingsSectionHeader("CUSTOM EXPENSE CATEGORIES")
-                    CategoryAdderCard(
-                        input = expenseCatInput,
-                        onInputChange = { expenseCatInput = it },
-                        placeholder = "e.g. Ground Rent",
-                        items = customExpenseCategories,
-                        onAdd = {
-                            if (expenseCatInput.isNotBlank()) {
-                                customExpenseCategories.add(expenseCatInput.trim())
-                                expenseCatInput = ""
-                            }
-                        }
-                    )
                 }
             }
         }
@@ -755,51 +722,6 @@ private fun SettingsNavTile(
                 Text(subtitle, fontSize = 11.sp, color = GlassPalette.DarkMuted)
             }
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = GlassPalette.MutedSlate)
-        }
-    }
-}
-
-@Composable
-private fun CategoryAdderCard(
-    input: String,
-    onInputChange: (String) -> Unit,
-    placeholder: String,
-    items: List<String>,
-    onAdd: () -> Unit
-) {
-    GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp, alpha = 0.88f) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                OutlinedTextField(
-                    value = input,
-                    onValueChange = onInputChange,
-                    placeholder = { Text(placeholder, fontSize = 12.sp) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    colors = glassTextFieldColors(),
-                    modifier = Modifier.weight(1f)
-                )
-                IconButton(
-                    onClick = onAdd,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(GlassPalette.ElectricBlue)
-                ) {
-                    Icon(Icons.Default.Add, "Add", tint = Color.White)
-                }
-            }
-            if (items.isEmpty()) {
-                Text("No custom categories yet", fontSize = 11.sp, color = GlassPalette.DarkMuted)
-            } else {
-                items.forEach { cat ->
-                    Text("• $cat", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = GlassPalette.ObsidianBlack)
-                }
-            }
         }
     }
 }

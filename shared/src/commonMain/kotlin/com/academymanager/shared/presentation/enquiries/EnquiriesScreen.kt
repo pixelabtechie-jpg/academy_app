@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -35,6 +36,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Phone
@@ -42,15 +45,21 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.window.Dialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -116,6 +125,12 @@ class EnquiriesListViewModel constructor(
     private val _enquiries = MutableStateFlow<List<EnquiryItem>>(emptyList())
     val enquiries: StateFlow<List<EnquiryItem>> = _enquiries.asStateFlow()
 
+    private val _batches = MutableStateFlow<List<Map<String, Any?>>>(emptyList())
+    val batches: StateFlow<List<Map<String, Any?>>> = _batches.asStateFlow()
+
+    private val _isBusy = MutableStateFlow(false)
+    val isBusy: StateFlow<Boolean> = _isBusy.asStateFlow()
+
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
 
@@ -151,6 +166,35 @@ class EnquiriesListViewModel constructor(
                 }
             }
             .onFailure { e -> _message.value = e.message ?: "Failed to load enquiries" }
+
+        val locNames = operationsRepository.getCollectionItems(academyId, "locations").getOrNull()
+            ?.associate { (it["id"] as? String).orEmpty() to (it["name"] as? String).orEmpty() }
+            .orEmpty()
+        val coachNames = operationsRepository.getCollectionItems(academyId, "coaches").getOrNull()
+            ?.associate {
+                val id = (it["id"] as? String).orEmpty()
+                val name = (it["name"] as? String)?.ifBlank { null }
+                    ?: (it["fullName"] as? String)?.ifBlank { null }
+                    ?: (it["email"] as? String).orEmpty()
+                id to name
+            }
+            .orEmpty()
+
+        operationsRepository.getCollectionItems(academyId, "batches")
+            .onSuccess { docs ->
+                _batches.value = docs.map { doc ->
+                    val subId = (doc["subAcademyId"] as? String).orEmpty()
+                    val coachId = (doc["coachId"] as? String).orEmpty()
+                    val centerName = (doc["subAcademyName"] as? String)?.ifBlank { null }
+                        ?: locNames[subId].orEmpty()
+                    val coachName = (doc["coachName"] as? String)?.ifBlank { null }
+                        ?: coachNames[coachId].orEmpty()
+                    doc + mapOf(
+                        "resolvedCenterName" to centerName,
+                        "resolvedCoachName" to coachName
+                    )
+                }
+            }
     }
 
     private fun Map<String, Any?>.toEnquiryItem(id: String): EnquiryItem {
@@ -214,10 +258,90 @@ class EnquiriesListViewModel constructor(
 
     fun updateStatus(enquiryId: String, status: EnquiryStatus) {
         val before = _enquiries.value
+        if (before.firstOrNull { it.id == enquiryId }?.status == EnquiryStatus.ENROLLED) return
         _enquiries.update { list ->
             list.map { if (it.id == enquiryId) it.copy(status = status) else it }
         }
         save(enquiryId, mapOf("status" to status.name), before, "Failed to update status")
+    }
+
+    fun enrollEnquiryInBatch(
+        enquiry: EnquiryItem,
+        batchId: String,
+        batchName: String,
+        onSuccess: () -> Unit
+    ) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            val convertRes = if ((records[enquiry.id]?.get("convertedStudentId") as? String).isNullOrBlank()) {
+                operationsRepository.postPath("/api/v1/enquiries/${enquiry.id}/convert", emptyMap())
+            } else {
+                Result.success(records[enquiry.id].orEmpty())
+            }
+            convertRes.onSuccess { resp ->
+                val studentId = (resp["convertedStudentId"] as? String)
+                    ?: (records[enquiry.id]?.get("convertedStudentId") as? String)
+                if (!studentId.isNullOrBlank()) {
+                    operationsRepository.postPath(
+                        "/api/v1/batches/$batchId/students",
+                        mapOf("studentIds" to listOf(studentId))
+                    ).onFailure { e ->
+                        _isBusy.value = false
+                        _message.value = e.message ?: "Converted student but failed to assign batch"
+                        return@launch
+                    }
+                }
+                val existingLines = (records[enquiry.id]?.get("notes") as? String).orEmpty()
+                    .lines()
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() && !it.startsWith("Batch: ") }
+                val updatedNotes = (listOf("Batch: $batchName") + existingLines).joinToString("\n")
+                val changes = mapOf("status" to EnquiryStatus.ENROLLED.name, "notes" to updatedNotes)
+                val payload = fullPayload(enquiry.id, changes)
+                if (payload != null) {
+                    operationsRepository.updateCollectionItem(academyId, "enquiries", enquiry.id, payload)
+                }
+                records[enquiry.id] = records[enquiry.id].orEmpty() + changes +
+                    listOfNotNull(studentId?.let { "convertedStudentId" to it }).toMap()
+                _enquiries.update { list ->
+                    list.map {
+                        if (it.id == enquiry.id) it.copy(status = EnquiryStatus.ENROLLED, batchName = batchName)
+                        else it
+                    }
+                }
+                _isBusy.value = false
+                onSuccess()
+            }.onFailure { e ->
+                _isBusy.value = false
+                _message.value = e.message ?: "Failed to enroll enquiry"
+            }
+        }
+    }
+
+    fun sendWhatsAppAll(
+        targets: List<EnquiryItem>,
+        messageText: String,
+        onFinished: (sentCount: Int, fallbackPhone: String?) -> Unit
+    ) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            val convertedStudentIds = targets.mapNotNull { item ->
+                (records[item.id]?.get("convertedStudentId") as? String)?.takeIf { it.isNotBlank() }
+            }.distinct()
+            if (convertedStudentIds.isNotEmpty()) {
+                operationsRepository.postPath(
+                    "/api/v1/whatsapp/messages/bulk",
+                    mapOf(
+                        "studentIds" to convertedStudentIds,
+                        "messageType" to "CUSTOM",
+                        "customMessage" to messageText.trim()
+                    )
+                )
+            }
+            _isBusy.value = false
+            val uniquePhones = targets.mapNotNull { it.phone.trim().takeIf { p -> p.isNotBlank() } }.distinct()
+            onFinished(convertedStudentIds.size, uniquePhones.firstOrNull())
+        }
     }
 
     fun deleteEnquiry(enquiryId: String) {
@@ -242,10 +366,16 @@ fun EnquiriesScreen(
     viewModel: EnquiriesListViewModel = koinViewModel()
 ) {
     val enquiries by viewModel.enquiries.collectAsState()
+    val batches by viewModel.batches.collectAsState()
+    val isBusy by viewModel.isBusy.collectAsState()
     val message by viewModel.message.collectAsState()
     var searchQuery by remember { mutableStateOf("") }
     var expandedId by remember { mutableStateOf<String?>(null) }
     var enquiryToDelete by remember { mutableStateOf<EnquiryItem?>(null) }
+    var showWaAllDialog by remember { mutableStateOf(false) }
+    var waAllMessage by remember { mutableStateOf("") }
+    var enquiryToEnroll by remember { mutableStateOf<EnquiryItem?>(null) }
+    var enrolledSuccess by remember { mutableStateOf<Pair<String, String>?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val platformNavigator = rememberPlatformNavigator()
@@ -296,6 +426,380 @@ fun EnquiriesScreen(
         )
     }
 
+    if (showWaAllDialog) {
+        val uniquePhones = remember(filtered) {
+            filtered.mapNotNull { it.phone.trim().takeIf { p -> p.isNotBlank() } }.distinct()
+        }
+        Dialog(onDismissRequest = { if (!isBusy) showWaAllDialog = false }) {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = GlassPalette.PureWhite,
+                tonalElevation = 0.dp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(EmeraldSuccess.copy(alpha = 0.14f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Default.Phone, null, tint = EmeraldSuccess, modifier = Modifier.size(16.dp))
+                            }
+                            Column {
+                                Text(
+                                    text = "WhatsApp All Enquiries",
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 17.sp,
+                                    color = GlassPalette.ObsidianBlack
+                                )
+                                Text(
+                                    text = "Sends the approved template to every eligible enquiry.",
+                                    fontSize = 12.sp,
+                                    color = GlassPalette.DarkMuted
+                                )
+                            }
+                        }
+                        IconButton(
+                            onClick = { if (!isBusy) showWaAllDialog = false },
+                            modifier = Modifier.size(28.dp)
+                        ) {
+                            Icon(Icons.Default.Close, "Close", tint = GlassPalette.DarkMuted, modifier = Modifier.size(18.dp))
+                        }
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(GlassPalette.SubtleFill)
+                            .border(1.dp, GlassPalette.Hairline, RoundedCornerShape(14.dp))
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Total enquiries", fontSize = 13.sp, color = GlassPalette.DarkMuted)
+                            Text("${filtered.size}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = GlassPalette.ObsidianBlack)
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Unique phones", fontSize = 13.sp, color = GlassPalette.DarkMuted)
+                            Text("${uniquePhones.size}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = GlassPalette.ObsidianBlack)
+                        }
+                        HorizontalDivider(color = GlassPalette.Hairline)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Will receive", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = GlassPalette.ObsidianBlack)
+                            Text("${uniquePhones.size}", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = EmeraldSuccess)
+                        }
+                    }
+
+                    Text(
+                        text = "YOUR MESSAGE",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = GlassPalette.DarkMuted,
+                        letterSpacing = 0.6.sp
+                    )
+                    OutlinedTextField(
+                        value = waAllMessage,
+                        onValueChange = { if (it.length <= 900) waAllMessage = it },
+                        placeholder = {
+                            Text("e.g. Please bring a pen or pencil to class tomorrow at 4 PM.", fontSize = 13.sp)
+                        },
+                        minLines = 3,
+                        maxLines = 5,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = glassTextFieldColors(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Text(
+                        text = "Wrapped inside: \"Hello {name}, this is an important update from your academy. From {your academy}: {your message}.\"",
+                        fontSize = 11.sp,
+                        color = GlassPalette.DarkMuted
+                    )
+                    Text(
+                        text = "${waAllMessage.length} / 900",
+                        fontSize = 11.sp,
+                        color = GlassPalette.DarkMuted,
+                        modifier = Modifier.align(Alignment.End)
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { showWaAllDialog = false },
+                            enabled = !isBusy,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(0.9f)
+                        ) {
+                            Text("Cancel", color = GlassPalette.DarkMuted, fontWeight = FontWeight.Bold)
+                        }
+                        Button(
+                            onClick = {
+                                val textToSend = waAllMessage.trim()
+                                viewModel.sendWhatsAppAll(filtered, textToSend) { sentCount, fallbackPhone ->
+                                    showWaAllDialog = false
+                                    waAllMessage = ""
+                                    if (sentCount > 0) {
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar("Queued WhatsApp update for $sentCount enrolled enquiries.")
+                                        }
+                                    } else if (fallbackPhone != null && uniquePhones.size == 1) {
+                                        val firstName = filtered.firstOrNull { it.phone.trim() == fallbackPhone }?.name ?: "there"
+                                        val clean = fallbackPhone.filter { it.isDigit() }
+                                        val body = "Hello $firstName, this is an important update from your academy: $textToSend"
+                                            .replace("%", "%25")
+                                            .replace(" ", "%20")
+                                            .replace("\n", "%0A")
+                                        platformNavigator.openUrl("https://wa.me/$clean?text=$body")
+                                    } else {
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar("WhatsApp broadcast prepared for ${uniquePhones.size} enquiries.")
+                                        }
+                                    }
+                                }
+                            },
+                            enabled = !isBusy && waAllMessage.isNotBlank() && uniquePhones.isNotEmpty(),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = EmeraldSuccess,
+                                disabledContainerColor = EmeraldSuccess.copy(alpha = 0.45f)
+                            ),
+                            modifier = Modifier.weight(1.3f)
+                        ) {
+                            if (isBusy) {
+                                CircularProgressIndicator(
+                                    color = Color.White,
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            } else {
+                                Icon(Icons.AutoMirrored.Filled.Send, null, tint = Color.White, modifier = Modifier.size(15.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Send to ${uniquePhones.size}", color = Color.White, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    enquiryToEnroll?.let { target ->
+        Dialog(onDismissRequest = { if (!isBusy) enquiryToEnroll = null }) {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = GlassPalette.PureWhite,
+                tonalElevation = 0.dp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Pick a batch to enroll",
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 18.sp,
+                                color = GlassPalette.ObsidianBlack
+                            )
+                            Text(
+                                text = "${target.name} · ${target.batchName.ifBlank { "no batch assigned yet" }}",
+                                fontSize = 12.sp,
+                                color = GlassPalette.DarkMuted
+                            )
+                        }
+                        IconButton(
+                            onClick = { if (!isBusy) enquiryToEnroll = null },
+                            modifier = Modifier.size(28.dp)
+                        ) {
+                            Icon(Icons.Default.Close, "Close", tint = GlassPalette.DarkMuted, modifier = Modifier.size(18.dp))
+                        }
+                    }
+
+                    if (batches.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(GlassPalette.SubtleFill)
+                                .padding(16.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("No batches available in this academy yet.", fontSize = 13.sp, color = GlassPalette.DarkMuted)
+                        }
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 320.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(batches, key = { (it["id"] as? String).orEmpty() }) { batch ->
+                                val batchId = (batch["id"] as? String).orEmpty()
+                                val batchName = (batch["name"] as? String).orEmpty().ifBlank { "Batch" }
+                                val sport = (batch["sport"] as? String).orEmpty().ifBlank { target.sport }
+                                val centerName = (batch["resolvedCenterName"] as? String).orEmpty()
+                                val coachName = (batch["resolvedCoachName"] as? String).orEmpty()
+                                val fee = (batch["monthlyFee"] as? Number)?.toLong() ?: 0L
+                                val subtitleParts = listOf(coachName, sport, centerName).filter { it.isNotBlank() }
+
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(GlassPalette.SubtleFill)
+                                        .border(1.dp, GlassPalette.Hairline, RoundedCornerShape(14.dp))
+                                        .clickable(enabled = !isBusy && batchId.isNotBlank()) {
+                                            viewModel.enrollEnquiryInBatch(target, batchId, batchName) {
+                                                enquiryToEnroll = null
+                                                enrolledSuccess = target.name to batchName
+                                            }
+                                        }
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = batchName,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 14.sp,
+                                            color = GlassPalette.ObsidianBlack,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        if (subtitleParts.isNotEmpty()) {
+                                            Text(
+                                                text = subtitleParts.joinToString(" · "),
+                                                fontSize = 12.sp,
+                                                color = GlassPalette.DarkMuted,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                    if (fee > 0L) {
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(GlassPalette.IceBlue)
+                                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                                        ) {
+                                            Text(
+                                                text = "₹$fee/mo",
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = GlassPalette.ElectricBlue
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (isBusy) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            CircularProgressIndicator(
+                                color = GlassPalette.ElectricBlue,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Enrolling student...", fontSize = 12.sp, color = GlassPalette.DarkMuted)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    enrolledSuccess?.let { (studentName, batchName) ->
+        Dialog(onDismissRequest = { enrolledSuccess = null }) {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = GlassPalette.PureWhite,
+                tonalElevation = 0.dp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(52.dp)
+                            .clip(CircleShape)
+                            .background(EmeraldSuccess.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .background(EmeraldSuccess),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(17.dp))
+                        }
+                    }
+                    Text(
+                        text = "Success",
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 20.sp,
+                        color = GlassPalette.ObsidianBlack
+                    )
+                    Text(
+                        text = "$studentName has been enrolled in $batchName.",
+                        fontSize = 14.sp,
+                        color = GlassPalette.DarkMuted,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Button(
+                        onClick = { enrolledSuccess = null },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = EmeraldSuccess),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp)
+                    ) {
+                        Text("OK", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    }
+                }
+            }
+        }
+    }
+
     LightGlassBackdrop {
         Scaffold(
             containerColor = Color.Transparent,
@@ -326,7 +830,10 @@ fun EnquiriesScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             IconButton(
                                 onClick = onBack,
                                 modifier = Modifier
@@ -341,7 +848,10 @@ fun EnquiriesScreen(
                                 text = "Enquiries",
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = Color.White
+                                color = Color.White,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Box(
@@ -354,16 +864,13 @@ fun EnquiriesScreen(
                             }
                         }
 
+                        Spacer(modifier = Modifier.width(8.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Row(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(50))
                                     .background(EmeraldSuccess)
-                                    .clickable {
-                                        scope.launch {
-                                            snackbarHostState.showSnackbar("WhatsApp broadcasts aren't available in the app yet. Nothing was sent.")
-                                        }
-                                    }
+                                    .clickable { showWaAllDialog = true }
                                     .padding(horizontal = 10.dp, vertical = 7.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -459,7 +966,15 @@ fun EnquiriesScreen(
                                         }
                                     },
                                     onAddNote = { note -> viewModel.addFollowUpNote(item.id, note) },
-                                    onUpdateStatus = { st -> viewModel.updateStatus(item.id, st) },
+                                    onUpdateStatus = { st ->
+                                        if (item.status != EnquiryStatus.ENROLLED) {
+                                            if (st == EnquiryStatus.ENROLLED) {
+                                                enquiryToEnroll = item
+                                            } else {
+                                                viewModel.updateStatus(item.id, st)
+                                            }
+                                        }
+                                    },
                                     onDelete = { enquiryToDelete = item }
                                 )
                             }
@@ -538,7 +1053,10 @@ private fun EnquiryGlassCard(
                             overflow = TextOverflow.Ellipsis
                         )
                         Spacer(modifier = Modifier.height(3.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(8.dp))
@@ -551,6 +1069,23 @@ private fun EnquiryGlassCard(
                                     fontWeight = FontWeight.SemiBold,
                                     color = CrimsonError
                                 )
+                            }
+                            if (item.batchName.isNotBlank()) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(Color(0xFFEDE9FE))
+                                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = "# ${item.batchName}",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color(0xFF6D28D9),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                             Text(
                                 text = item.dateLabel,
@@ -666,7 +1201,13 @@ private fun EnquiryGlassCard(
                             }
                         }
 
-                        Text("Update status:", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = GlassPalette.DarkMuted)
+                        val isEnrolledLocked = item.status == EnquiryStatus.ENROLLED
+                        Text(
+                            text = if (isEnrolledLocked) "Status: Enrolled (locked)" else "Update status:",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = GlassPalette.DarkMuted
+                        )
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -676,20 +1217,30 @@ private fun EnquiryGlassCard(
                                 Box(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(10.dp))
-                                        .background(if (selected) GlassPalette.IceBlue else GlassPalette.SubtleFill)
+                                        .background(
+                                            when {
+                                                selected -> GlassPalette.IceBlue
+                                                isEnrolledLocked -> GlassPalette.SubtleFill.copy(alpha = 0.5f)
+                                                else -> GlassPalette.SubtleFill
+                                            }
+                                        )
                                         .border(
                                             1.dp,
                                             if (selected) GlassPalette.ElectricBlue else GlassPalette.Hairline,
                                             RoundedCornerShape(10.dp)
                                         )
-                                        .clickable { onUpdateStatus(st) }
+                                        .clickable(enabled = !isEnrolledLocked) { onUpdateStatus(st) }
                                         .padding(horizontal = 12.dp, vertical = 6.dp)
                                 ) {
                                     Text(
                                         text = st.label,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (selected) GlassPalette.ElectricBlue else GlassPalette.DarkMuted
+                                        color = when {
+                                            selected -> GlassPalette.ElectricBlue
+                                            isEnrolledLocked -> GlassPalette.DarkMuted.copy(alpha = 0.45f)
+                                            else -> GlassPalette.DarkMuted
+                                        }
                                     )
                                 }
                             }

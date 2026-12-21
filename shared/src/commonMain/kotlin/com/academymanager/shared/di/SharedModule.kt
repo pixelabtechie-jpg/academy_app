@@ -20,6 +20,7 @@ import com.academymanager.shared.presentation.managers.OperationsManagersViewMod
 import com.academymanager.shared.presentation.notifications.NotificationViewModel
 import com.academymanager.shared.presentation.settings.AcademySettingsViewModel
 import com.academymanager.shared.presentation.students.StudentViewModel
+import com.academymanager.shared.presentation.uniforms.UniformsViewModel
 import com.academymanager.shared.presentation.updates.AcademyUpdatesViewModel
 import org.koin.core.context.startKoin
 import org.koin.core.module.dsl.factoryOf
@@ -48,6 +49,7 @@ val sharedModule = module {
     viewModelOf(::OperationsManagersViewModel)
     viewModelOf(::AcademySettingsViewModel)
     viewModelOf(::AcademyUpdatesViewModel)
+    viewModelOf(::UniformsViewModel)
 }
 
 fun initKoin(appDeclaration: KoinAppDeclaration = {}) = startKoin {

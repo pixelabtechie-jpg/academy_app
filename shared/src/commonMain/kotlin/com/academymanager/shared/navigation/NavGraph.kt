@@ -17,6 +17,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import androidx.navigation.navigation
 import com.academymanager.domain.model.UserRole
+import com.academymanager.shared.presentation.accounts.AccountsManagerScreen
 import com.academymanager.shared.presentation.attendance.AttendanceHistoryScreen
 import com.academymanager.shared.presentation.attendance.AttendanceMarkingScreen
 import com.academymanager.shared.presentation.attendance.MyAttendanceScreen
@@ -51,6 +52,19 @@ import com.academymanager.shared.presentation.owner.OwnerPanelScreen
 import com.academymanager.shared.presentation.owner.SubscriptionScreen
 import com.academymanager.shared.presentation.owner.TournamentFeesScreen
 import com.academymanager.shared.presentation.owner.TournamentsScreen
+import com.academymanager.shared.presentation.uniforms.UniformsScreen
+import com.academymanager.shared.presentation.webmodules.AppearanceSettingsScreen
+import com.academymanager.shared.presentation.webmodules.BatchSignupsScreen
+import com.academymanager.shared.presentation.webmodules.BrowseScreen
+import com.academymanager.shared.presentation.webmodules.CoursesScreen
+import com.academymanager.shared.presentation.webmodules.ExamsScreen
+import com.academymanager.shared.presentation.webmodules.FeeLedgerScreen
+import com.academymanager.shared.presentation.webmodules.RegistrationLinksScreen
+import com.academymanager.shared.presentation.webmodules.StudentAccountsScreen
+import com.academymanager.shared.presentation.webmodules.StudentBulkImportScreen
+import com.academymanager.shared.presentation.webmodules.TournamentShareScreen
+import com.academymanager.shared.presentation.webmodules.TrainingSchedulesScreen
+import com.academymanager.shared.presentation.webmodules.WhatsAppImportScreen
 import com.academymanager.shared.presentation.settings.AcademySettingsScreen
 import com.academymanager.shared.presentation.settings.EditProfileScreen
 import com.academymanager.shared.presentation.settings.FeedbackScreen
@@ -115,6 +129,7 @@ sealed class Screen(val route: String) {
     object OperationsManagers : Screen("operations_managers")
     object Enquiries : Screen("enquiries")
     object StaffAttendance : Screen("staff_attendance")
+    object AccountsManager : Screen("accounts_manager")
     object MyAttendance : Screen("my_attendance")
     object AcademySettings : Screen("academy_settings")
     object AcademyUpdates : Screen("academy_updates")
@@ -129,6 +144,18 @@ sealed class Screen(val route: String) {
     object Subscription : Screen("subscription")
     object TournamentFees : Screen("tournament_fees")
     object Tournaments : Screen("tournaments")
+    object Uniforms : Screen("uniforms")
+    object FeeLedger : Screen("fee_ledger")
+    object StudentAccounts : Screen("student_accounts")
+    object RegistrationLinks : Screen("registration_links")
+    object Courses : Screen("courses")
+    object Browse : Screen("browse")
+    object TrainingSchedules : Screen("training_schedules")
+    object Exams : Screen("exams")
+    object AppearanceSettings : Screen("appearance_settings")
+    object StudentBulkImport : Screen("student_bulk_import")
+    object WhatsAppImport : Screen("whatsapp_import")
+    object TournamentShare : Screen("tournament_share")
     object SkillManagement : Screen("skill_management")
     object DropoutPool : Screen("dropout_pool")
     object Feedback : Screen("feedback")
@@ -156,6 +183,12 @@ sealed class Screen(val route: String) {
     }
     object ParentChangePassword : Screen("parent_change_password")
     object ParentFeeList : Screen("parent_fee_list")
+}
+
+private fun NavHostController.safePopBackStack() {
+    if (previousBackStackEntry != null) {
+        popBackStack()
+    }
 }
 
 private fun UserRole.toGraphRoute(): String = when (this) {
@@ -250,7 +283,7 @@ fun AcademyNavHost(
                 }
                 val authViewModel: AuthViewModel = koinViewModel(viewModelStoreOwner = parentEntry)
                 GetStartedScreen(
-                    onBack = { navController.popBackStack() },
+                    onBack = { navController.safePopBackStack() },
                     viewModel = authViewModel
                 )
             }
@@ -260,7 +293,7 @@ fun AcademyNavHost(
                 }
                 val authViewModel: AuthViewModel = koinViewModel(viewModelStoreOwner = parentEntry)
                 OtpVerificationScreen(
-                    onBack = { navController.popBackStack() },
+                    onBack = { navController.safePopBackStack() },
                     onAuthSuccess = { role ->
                         navController.navigate(role.toGraphRoute()) {
                             popUpTo("auth_graph") { inclusive = true }
@@ -286,6 +319,7 @@ fun AcademyNavHost(
                     onNavigateToOpsManagers = { navController.navigate(Screen.OperationsManagers.route) },
                     onNavigateToEnquiries = { navController.navigate(Screen.Enquiries.route) },
                     onNavigateToStaffAttendance = { navController.navigate(Screen.StaffAttendance.route) },
+                    onNavigateToAccountsManager = { navController.navigate(Screen.AccountsManager.route) },
                     onNavigateToMyAttendance = { navController.navigate(Screen.MyAttendance.route) },
                     onNavigateToAcademySettings = { navController.navigate(Screen.AcademySettings.route) },
                     onNavigateToAcademyUpdates = { navController.navigate(Screen.AcademyUpdates.route) },
@@ -296,6 +330,19 @@ fun AcademyNavHost(
                     onNavigateToCommunicator = { navController.navigate(Screen.Communicator.route) },
                     onNavigateToTournamentFees = { navController.navigate(Screen.TournamentFees.route) },
                     onNavigateToTournaments = { navController.navigate(Screen.Tournaments.route) },
+                    onNavigateToUniforms = { navController.navigate(Screen.Uniforms.route) },
+                    onNavigateToFeeLedger = { navController.navigate(Screen.FeeLedger.route) },
+                    onNavigateToStudentAccounts = { navController.navigate(Screen.StudentAccounts.route) },
+                    onNavigateToRegistrationLinks = { navController.navigate(Screen.RegistrationLinks.route) },
+                    onNavigateToCourses = { navController.navigate(Screen.Courses.route) },
+                    onNavigateToBrowse = { navController.navigate(Screen.Browse.route) },
+                    onNavigateToTrainingSchedules = { navController.navigate(Screen.TrainingSchedules.route) },
+                    onNavigateToExams = { navController.navigate(Screen.Exams.route) },
+                    onNavigateToBatchSignups = { navController.navigate(Screen.BatchSignups.route) },
+                    onNavigateToAppearanceSettings = { navController.navigate(Screen.AppearanceSettings.route) },
+                    onNavigateToStudentBulkImport = { navController.navigate(Screen.StudentBulkImport.route) },
+                    onNavigateToWhatsAppImport = { navController.navigate(Screen.WhatsAppImport.route) },
+                    onNavigateToTournamentShare = { navController.navigate(Screen.TournamentShare.route) },
                     onNavigateToDropoutPool = { navController.navigate(Screen.DropoutPool.route) },
                     onNavigateToFeedback = { navController.navigate(Screen.Feedback.route) },
                     onNavigateToHelpFaq = { navController.navigate(Screen.HelpFaq.route) },
@@ -330,11 +377,13 @@ fun AcademyNavHost(
             }
             composable(Screen.StudentList.route) {
                 StudentListScreen(
-                    onNavigateBack = { navController.popBackStack() },
+                    onNavigateBack = { navController.safePopBackStack() },
                     onStudentClick = { studentId ->
                         navController.navigate(Screen.StudentDetail.createRoute(studentId))
                     },
-                    onAddStudentClick = { navController.navigate(Screen.AddStudent.createRoute()) }
+                    onAddStudentClick = { navController.navigate(Screen.AddStudent.createRoute()) },
+                    onImportClick = { navController.navigate(Screen.StudentBulkImport.route) },
+                    onInviteLinkClick = { navController.navigate(Screen.RegistrationLinks.route) }
                 )
             }
             composable(
@@ -344,7 +393,7 @@ fun AcademyNavHost(
                 val studentId = backStackEntry.arguments?.getString("studentId") ?: return@composable
                 StudentDetailScreen(
                     studentId = studentId,
-                    onNavigateBack = { navController.popBackStack() },
+                    onNavigateBack = { navController.safePopBackStack() },
                     onEditStudentClick = { id ->
                         navController.navigate(Screen.EditStudent.createRoute(id))
                     },
@@ -364,7 +413,7 @@ fun AcademyNavHost(
                 AddEditStudentScreen(
                     studentId = null,
                     preselectedBatchId = preselectedBatchId,
-                    onNavigateBack = { navController.popBackStack() }
+                    onNavigateBack = { navController.safePopBackStack() }
                 )
             }
             composable(
@@ -377,7 +426,7 @@ fun AcademyNavHost(
                 val batchId = backStackEntry.arguments?.getString("batchId")?.takeIf { it.isNotBlank() }
                 AddEnquiryScreen(
                     batchId = batchId,
-                    onBack = { navController.popBackStack() }
+                    onBack = { navController.safePopBackStack() }
                 )
             }
             composable(
@@ -387,7 +436,7 @@ fun AcademyNavHost(
                 val studentId = backStackEntry.arguments?.getString("studentId") ?: return@composable
                 AddEditStudentScreen(
                     studentId = studentId,
-                    onNavigateBack = { navController.popBackStack() }
+                    onNavigateBack = { navController.safePopBackStack() }
                 )
             }
             composable(Screen.BatchList.route) {
@@ -408,7 +457,7 @@ fun AcademyNavHost(
                     onAddStudentForBatch = { batchId ->
                         navController.navigate(Screen.AddStudent.createRoute(batchId))
                     },
-                    onBack = { navController.popBackStack() }
+                    onBack = { navController.safePopBackStack() }
                 )
             }
             composable(
@@ -418,7 +467,7 @@ fun AcademyNavHost(
                 val batchId = backStackEntry.arguments?.getString("batchId") ?: return@composable
                 BatchDetailScreen(
                     batchId = batchId,
-                    onBack = { navController.popBackStack() },
+                    onBack = { navController.safePopBackStack() },
                     onEditBatch = { id ->
                         navController.navigate(Screen.EditBatch.createRoute(id))
                     },
@@ -439,7 +488,7 @@ fun AcademyNavHost(
             composable(Screen.AddBatch.route) {
                 AddEditBatchScreen(
                     batchId = null,
-                    onBack = { navController.popBackStack() }
+                    onBack = { navController.safePopBackStack() }
                 )
             }
             composable(
@@ -449,7 +498,7 @@ fun AcademyNavHost(
                 val batchId = backStackEntry.arguments?.getString("batchId") ?: return@composable
                 AddEditBatchScreen(
                     batchId = batchId,
-                    onBack = { navController.popBackStack() }
+                    onBack = { navController.safePopBackStack() }
                 )
             }
             composable(
@@ -459,7 +508,7 @@ fun AcademyNavHost(
                 val batchId = backStackEntry.arguments?.getString("batchId") ?: return@composable
                 AttendanceMarkingScreen(
                     batchId = batchId,
-                    onBack = { navController.popBackStack() },
+                    onBack = { navController.safePopBackStack() },
                     onNavigateToHistory = { id ->
                         navController.navigate(Screen.AttendanceHistory.createRoute(id))
                     }
@@ -472,7 +521,7 @@ fun AcademyNavHost(
                 val batchId = backStackEntry.arguments?.getString("batchId") ?: return@composable
                 AttendanceHistoryScreen(
                     batchId = batchId,
-                    onBack = { navController.popBackStack() },
+                    onBack = { navController.safePopBackStack() },
                     onNavigateToMarking = { id ->
                         navController.navigate(Screen.AttendanceMarking.createRoute(id))
                     }
@@ -483,7 +532,7 @@ fun AcademyNavHost(
                     onInvoiceClick = { feeId ->
                         navController.navigate(Screen.FeeDetail.createRoute(feeId))
                     },
-                    onBack = { navController.popBackStack() }
+                    onBack = { navController.safePopBackStack() }
                 )
             }
             composable(
@@ -493,78 +542,83 @@ fun AcademyNavHost(
                 val feeId = backStackEntry.arguments?.getString("feeId") ?: return@composable
                 FeeDetailScreen(
                     feeId = feeId,
-                    onBack = { navController.popBackStack() }
+                    onBack = { navController.safePopBackStack() }
                 )
             }
             composable(Screen.NotificationCenter.route) {
                 NotificationCenterScreen(
-                    onBack = { navController.popBackStack() }
+                    onBack = { navController.safePopBackStack() }
                 )
             }
             composable(Screen.ManageCoaches.route) {
                 ManageCoachesScreen(
-                    onBack = { navController.popBackStack() }
+                    onBack = { navController.safePopBackStack() }
                 )
             }
             composable(Screen.Locations.route) {
                 LocationsScreen(
-                    onBack = { navController.popBackStack() }
+                    onBack = { navController.safePopBackStack() }
                 )
             }
             composable(Screen.OperationsManagers.route) {
                 OperationsManagersScreen(
-                    onBack = { navController.popBackStack() }
+                    onBack = { navController.safePopBackStack() }
                 )
             }
             composable(Screen.Enquiries.route) {
                 EnquiriesScreen(
-                    onBack = { navController.popBackStack() },
+                    onBack = { navController.safePopBackStack() },
                     onAddEnquiry = { navController.navigate(Screen.AddEnquiry.createRoute("")) }
                 )
             }
             composable(Screen.StaffAttendance.route) {
                 StaffAttendanceScreen(
-                    onBack = { navController.popBackStack() }
+                    onBack = { navController.safePopBackStack() }
+                )
+            }
+            composable(Screen.AccountsManager.route) {
+                AccountsManagerScreen(
+                    onBack = { navController.safePopBackStack() }
                 )
             }
             composable(Screen.MyAttendance.route) {
                 MyAttendanceScreen(
-                    onBack = { navController.popBackStack() }
+                    onBack = { navController.safePopBackStack() }
                 )
             }
             composable(Screen.AcademySettings.route) {
                 AcademySettingsScreen(
-                    onBack = { navController.popBackStack() },
+                    onBack = { navController.safePopBackStack() },
                     onNavigateToSkillManagement = { navController.navigate(Screen.SkillManagement.route) }
                 )
             }
             composable(Screen.SkillManagement.route) {
                 SkillManagementScreen(
-                    onBack = { navController.popBackStack() }
+                    onBack = { navController.safePopBackStack() }
                 )
             }
             composable(Screen.DropoutPool.route) {
-                DropoutPoolScreen(onBack = { navController.popBackStack() })
+                DropoutPoolScreen(onBack = { navController.safePopBackStack() })
             }
             composable(Screen.Feedback.route) {
-                FeedbackScreen(onBack = { navController.popBackStack() })
+                FeedbackScreen(onBack = { navController.safePopBackStack() })
             }
             composable(Screen.HelpFaq.route) {
-                HelpFaqScreen(onBack = { navController.popBackStack() })
+                HelpFaqScreen(onBack = { navController.safePopBackStack() })
             }
             composable(Screen.EditProfile.route) {
-                EditProfileScreen(onBack = { navController.popBackStack() })
+                EditProfileScreen(onBack = { navController.safePopBackStack() })
             }
             composable(Screen.AcademyUpdates.route) {
                 AcademyUpdatesScreen(
-                    onBack = { navController.popBackStack() },
+                    onBack = { navController.safePopBackStack() },
                     onPublishUpdate = { navController.navigate(Screen.CreateUpdate.createRoute()) },
                     onEditUpdate = { id -> navController.navigate(Screen.CreateUpdate.createRoute(id)) }
                 )
             }
             composable(Screen.OwnerPanel.route) {
                 OwnerPanelScreen(
-                    onBack = { navController.popBackStack() },
+                    onBack = { navController.safePopBackStack() },
                     onNavigateToCoaches = { navController.navigate(Screen.ManageCoaches.route) },
                     onNavigateToManagers = { navController.navigate(Screen.OperationsManagers.route) },
                     onNavigateToLocations = { navController.navigate(Screen.Locations.route) },
@@ -581,41 +635,87 @@ fun AcademyNavHost(
                 )
             }
             composable(Screen.Billing.route) {
-                BillingScreen(onBack = { navController.popBackStack() })
+                BillingScreen(onBack = { navController.safePopBackStack() })
             }
             composable(Screen.Holidays.route) {
-                HolidayCalendarScreen(onBack = { navController.popBackStack() })
+                HolidayCalendarScreen(onBack = { navController.safePopBackStack() })
             }
             composable(Screen.Subscription.route) {
-                SubscriptionScreen(onBack = { navController.popBackStack() })
+                SubscriptionScreen(onBack = { navController.safePopBackStack() })
             }
             composable(Screen.TournamentFees.route) {
-                TournamentFeesScreen(onBack = { navController.popBackStack() })
+                TournamentFeesScreen(onBack = { navController.safePopBackStack() })
             }
             composable(Screen.Tournaments.route) {
-                TournamentsScreen(onBack = { navController.popBackStack() })
+                TournamentsScreen(onBack = { navController.safePopBackStack() })
             }
-            composable(Screen.Communicator.route) {
-                CommunicatorScreen(onBack = { navController.popBackStack() })
+            composable(Screen.Uniforms.route) {
+                UniformsScreen(onBack = { navController.safePopBackStack() })
             }
-            composable(Screen.AttendanceSettings.route) {
-                AttendanceSettingsScreen(onBack = { navController.popBackStack() })
+            composable(Screen.FeeLedger.route) {
+                FeeLedgerScreen(onBack = { navController.safePopBackStack() })
+            }
+            composable(Screen.StudentAccounts.route) {
+                StudentAccountsScreen(onBack = { navController.safePopBackStack() })
+            }
+            composable(Screen.RegistrationLinks.route) {
+                RegistrationLinksScreen(onBack = { navController.safePopBackStack() })
+            }
+            composable(Screen.Courses.route) {
+                CoursesScreen(onBack = { navController.safePopBackStack() })
+            }
+            composable(Screen.Browse.route) {
+                BrowseScreen(
+                    onBack = { navController.safePopBackStack() },
+                    onOpenStudent = { id -> navController.navigate(Screen.StudentDetail.createRoute(id)) },
+                    onOpenBatch = { id -> navController.navigate(Screen.BatchDetail.createRoute(id)) }
+                )
+            }
+            composable(Screen.TrainingSchedules.route) {
+                TrainingSchedulesScreen(onBack = { navController.safePopBackStack() })
+            }
+            composable(Screen.Exams.route) {
+                ExamsScreen(onBack = { navController.safePopBackStack() })
             }
             composable(Screen.BatchSignups.route) {
-                BatchSignupsScreen(onBack = { navController.popBackStack() })
+                BatchSignupsScreen(onBack = { navController.safePopBackStack() })
+            }
+            composable(Screen.AppearanceSettings.route) {
+                AppearanceSettingsScreen(onBack = { navController.safePopBackStack() })
+            }
+            composable(Screen.StudentBulkImport.route) {
+                StudentBulkImportScreen(onBack = { navController.safePopBackStack() })
+            }
+            composable(Screen.WhatsAppImport.route) {
+                WhatsAppImportScreen(onBack = { navController.safePopBackStack() })
+            }
+            composable(Screen.TournamentShare.route) {
+                TournamentShareScreen(onBack = { navController.safePopBackStack() })
+            }
+            composable(Screen.Communicator.route) {
+                CommunicatorScreen(
+                    onBack = { navController.safePopBackStack() },
+                    onOpenWhatsAppImport = { navController.navigate(Screen.WhatsAppImport.route) }
+                )
+            }
+            composable(Screen.AttendanceSettings.route) {
+                AttendanceSettingsScreen(onBack = { navController.safePopBackStack() })
+            }
+            composable(Screen.BatchSignups.route) {
+                BatchSignupsScreen(onBack = { navController.safePopBackStack() })
             }
             composable(Screen.FeePayments.route) {
-                FeePaymentsScreen(onBack = { navController.popBackStack() })
+                FeePaymentsScreen(onBack = { navController.safePopBackStack() })
             }
             composable(Screen.OwnerAllBatches.route) {
                 OwnerAllBatchesScreen(
-                    onBack = { navController.popBackStack() },
+                    onBack = { navController.safePopBackStack() },
                     onBatchClick = { batchId -> navController.navigate(Screen.BatchDetail.createRoute(batchId)) }
                 )
             }
             composable(Screen.OwnerAllStudents.route) {
                 OwnerAllStudentsScreen(
-                    onBack = { navController.popBackStack() },
+                    onBack = { navController.safePopBackStack() },
                     onStudentClick = { studentId -> navController.navigate(Screen.StudentDetail.createRoute(studentId)) }
                 )
             }
@@ -629,7 +729,7 @@ fun AcademyNavHost(
                 val updateId = backStackEntry.arguments?.getString("updateId")?.takeIf { it.isNotBlank() }
                 CreateUpdateScreen(
                     updateId = updateId,
-                    onBack = { navController.popBackStack() }
+                    onBack = { navController.safePopBackStack() }
                 )
             }
         }
@@ -649,6 +749,7 @@ fun AcademyNavHost(
                     onNavigateToOpsManagers = { navController.navigate(Screen.OperationsManagers.route) },
                     onNavigateToEnquiries = { navController.navigate(Screen.Enquiries.route) },
                     onNavigateToStaffAttendance = { navController.navigate(Screen.StaffAttendance.route) },
+                    onNavigateToAccountsManager = { navController.navigate(Screen.AccountsManager.route) },
                     onNavigateToMyAttendance = { navController.navigate(Screen.MyAttendance.route) },
                     onNavigateToAcademySettings = { navController.navigate(Screen.AcademySettings.route) },
                     onNavigateToAcademyUpdates = { navController.navigate(Screen.AcademyUpdates.route) },
@@ -659,6 +760,19 @@ fun AcademyNavHost(
                     onNavigateToCommunicator = { navController.navigate(Screen.Communicator.route) },
                     onNavigateToTournamentFees = { navController.navigate(Screen.TournamentFees.route) },
                     onNavigateToTournaments = { navController.navigate(Screen.Tournaments.route) },
+                    onNavigateToUniforms = { navController.navigate(Screen.Uniforms.route) },
+                    onNavigateToFeeLedger = { navController.navigate(Screen.FeeLedger.route) },
+                    onNavigateToStudentAccounts = { navController.navigate(Screen.StudentAccounts.route) },
+                    onNavigateToRegistrationLinks = { navController.navigate(Screen.RegistrationLinks.route) },
+                    onNavigateToCourses = { navController.navigate(Screen.Courses.route) },
+                    onNavigateToBrowse = { navController.navigate(Screen.Browse.route) },
+                    onNavigateToTrainingSchedules = { navController.navigate(Screen.TrainingSchedules.route) },
+                    onNavigateToExams = { navController.navigate(Screen.Exams.route) },
+                    onNavigateToBatchSignups = { navController.navigate(Screen.BatchSignups.route) },
+                    onNavigateToAppearanceSettings = { navController.navigate(Screen.AppearanceSettings.route) },
+                    onNavigateToStudentBulkImport = { navController.navigate(Screen.StudentBulkImport.route) },
+                    onNavigateToWhatsAppImport = { navController.navigate(Screen.WhatsAppImport.route) },
+                    onNavigateToTournamentShare = { navController.navigate(Screen.TournamentShare.route) },
                     onNavigateToDropoutPool = { navController.navigate(Screen.DropoutPool.route) },
                     onNavigateToFeedback = { navController.navigate(Screen.Feedback.route) },
                     onNavigateToHelpFaq = { navController.navigate(Screen.HelpFaq.route) },
@@ -697,7 +811,7 @@ fun AcademyNavHost(
                         navController.navigate(Screen.AttendanceMarking.createRoute(batchId))
                     },
                     onAddBatchClick = {},
-                    onBack = { navController.popBackStack() }
+                    onBack = { navController.safePopBackStack() }
                 )
             }
             composable(
@@ -707,7 +821,7 @@ fun AcademyNavHost(
                 val batchId = backStackEntry.arguments?.getString("batchId") ?: return@composable
                 AttendanceMarkingScreen(
                     batchId = batchId,
-                    onBack = { navController.popBackStack() },
+                    onBack = { navController.safePopBackStack() },
                     onNavigateToHistory = { id ->
                         navController.navigate(Screen.AttendanceHistory.createRoute(id))
                     }
@@ -720,7 +834,7 @@ fun AcademyNavHost(
                 val batchId = backStackEntry.arguments?.getString("batchId") ?: return@composable
                 AttendanceHistoryScreen(
                     batchId = batchId,
-                    onBack = { navController.popBackStack() },
+                    onBack = { navController.safePopBackStack() },
                     onNavigateToMarking = { id ->
                         navController.navigate(Screen.AttendanceMarking.createRoute(id))
                     }
@@ -728,73 +842,78 @@ fun AcademyNavHost(
             }
             composable(Screen.NotificationCenter.route) {
                 NotificationCenterScreen(
-                    onBack = { navController.popBackStack() }
+                    onBack = { navController.safePopBackStack() }
                 )
             }
             composable(Screen.ManageCoaches.route) {
                 ManageCoachesScreen(
-                    onBack = { navController.popBackStack() }
+                    onBack = { navController.safePopBackStack() }
                 )
             }
             composable(Screen.Locations.route) {
                 LocationsScreen(
-                    onBack = { navController.popBackStack() }
+                    onBack = { navController.safePopBackStack() }
                 )
             }
             composable(Screen.OperationsManagers.route) {
                 OperationsManagersScreen(
-                    onBack = { navController.popBackStack() }
+                    onBack = { navController.safePopBackStack() }
                 )
             }
             composable(Screen.Enquiries.route) {
                 EnquiriesScreen(
-                    onBack = { navController.popBackStack() },
+                    onBack = { navController.safePopBackStack() },
                     onAddEnquiry = { navController.navigate(Screen.AddEnquiry.createRoute("")) }
                 )
             }
             composable(Screen.StaffAttendance.route) {
                 StaffAttendanceScreen(
-                    onBack = { navController.popBackStack() }
+                    onBack = { navController.safePopBackStack() }
+                )
+            }
+            composable(Screen.AccountsManager.route) {
+                AccountsManagerScreen(
+                    onBack = { navController.safePopBackStack() }
                 )
             }
             composable(Screen.MyAttendance.route) {
                 MyAttendanceScreen(
-                    onBack = { navController.popBackStack() }
+                    onBack = { navController.safePopBackStack() }
                 )
             }
             composable(Screen.AcademySettings.route) {
                 AcademySettingsScreen(
-                    onBack = { navController.popBackStack() },
+                    onBack = { navController.safePopBackStack() },
                     onNavigateToSkillManagement = { navController.navigate(Screen.SkillManagement.route) }
                 )
             }
             composable(Screen.SkillManagement.route) {
                 SkillManagementScreen(
-                    onBack = { navController.popBackStack() }
+                    onBack = { navController.safePopBackStack() }
                 )
             }
             composable(Screen.DropoutPool.route) {
-                DropoutPoolScreen(onBack = { navController.popBackStack() })
+                DropoutPoolScreen(onBack = { navController.safePopBackStack() })
             }
             composable(Screen.Feedback.route) {
-                FeedbackScreen(onBack = { navController.popBackStack() })
+                FeedbackScreen(onBack = { navController.safePopBackStack() })
             }
             composable(Screen.HelpFaq.route) {
-                HelpFaqScreen(onBack = { navController.popBackStack() })
+                HelpFaqScreen(onBack = { navController.safePopBackStack() })
             }
             composable(Screen.EditProfile.route) {
-                EditProfileScreen(onBack = { navController.popBackStack() })
+                EditProfileScreen(onBack = { navController.safePopBackStack() })
             }
             composable(Screen.AcademyUpdates.route) {
                 AcademyUpdatesScreen(
-                    onBack = { navController.popBackStack() },
+                    onBack = { navController.safePopBackStack() },
                     onPublishUpdate = { navController.navigate(Screen.CreateUpdate.createRoute()) },
                     onEditUpdate = { id -> navController.navigate(Screen.CreateUpdate.createRoute(id)) }
                 )
             }
             composable(Screen.OwnerPanel.route) {
                 OwnerPanelScreen(
-                    onBack = { navController.popBackStack() },
+                    onBack = { navController.safePopBackStack() },
                     onNavigateToCoaches = { navController.navigate(Screen.ManageCoaches.route) },
                     onNavigateToManagers = { navController.navigate(Screen.OperationsManagers.route) },
                     onNavigateToLocations = { navController.navigate(Screen.Locations.route) },
@@ -811,41 +930,87 @@ fun AcademyNavHost(
                 )
             }
             composable(Screen.Billing.route) {
-                BillingScreen(onBack = { navController.popBackStack() })
+                BillingScreen(onBack = { navController.safePopBackStack() })
             }
             composable(Screen.Holidays.route) {
-                HolidayCalendarScreen(onBack = { navController.popBackStack() })
+                HolidayCalendarScreen(onBack = { navController.safePopBackStack() })
             }
             composable(Screen.Subscription.route) {
-                SubscriptionScreen(onBack = { navController.popBackStack() })
+                SubscriptionScreen(onBack = { navController.safePopBackStack() })
             }
             composable(Screen.TournamentFees.route) {
-                TournamentFeesScreen(onBack = { navController.popBackStack() })
+                TournamentFeesScreen(onBack = { navController.safePopBackStack() })
             }
             composable(Screen.Tournaments.route) {
-                TournamentsScreen(onBack = { navController.popBackStack() })
+                TournamentsScreen(onBack = { navController.safePopBackStack() })
             }
-            composable(Screen.Communicator.route) {
-                CommunicatorScreen(onBack = { navController.popBackStack() })
+            composable(Screen.Uniforms.route) {
+                UniformsScreen(onBack = { navController.safePopBackStack() })
             }
-            composable(Screen.AttendanceSettings.route) {
-                AttendanceSettingsScreen(onBack = { navController.popBackStack() })
+            composable(Screen.FeeLedger.route) {
+                FeeLedgerScreen(onBack = { navController.safePopBackStack() })
+            }
+            composable(Screen.StudentAccounts.route) {
+                StudentAccountsScreen(onBack = { navController.safePopBackStack() })
+            }
+            composable(Screen.RegistrationLinks.route) {
+                RegistrationLinksScreen(onBack = { navController.safePopBackStack() })
+            }
+            composable(Screen.Courses.route) {
+                CoursesScreen(onBack = { navController.safePopBackStack() })
+            }
+            composable(Screen.Browse.route) {
+                BrowseScreen(
+                    onBack = { navController.safePopBackStack() },
+                    onOpenStudent = { id -> navController.navigate(Screen.StudentDetail.createRoute(id)) },
+                    onOpenBatch = { id -> navController.navigate(Screen.BatchDetail.createRoute(id)) }
+                )
+            }
+            composable(Screen.TrainingSchedules.route) {
+                TrainingSchedulesScreen(onBack = { navController.safePopBackStack() })
+            }
+            composable(Screen.Exams.route) {
+                ExamsScreen(onBack = { navController.safePopBackStack() })
             }
             composable(Screen.BatchSignups.route) {
-                BatchSignupsScreen(onBack = { navController.popBackStack() })
+                BatchSignupsScreen(onBack = { navController.safePopBackStack() })
+            }
+            composable(Screen.AppearanceSettings.route) {
+                AppearanceSettingsScreen(onBack = { navController.safePopBackStack() })
+            }
+            composable(Screen.StudentBulkImport.route) {
+                StudentBulkImportScreen(onBack = { navController.safePopBackStack() })
+            }
+            composable(Screen.WhatsAppImport.route) {
+                WhatsAppImportScreen(onBack = { navController.safePopBackStack() })
+            }
+            composable(Screen.TournamentShare.route) {
+                TournamentShareScreen(onBack = { navController.safePopBackStack() })
+            }
+            composable(Screen.Communicator.route) {
+                CommunicatorScreen(
+                    onBack = { navController.safePopBackStack() },
+                    onOpenWhatsAppImport = { navController.navigate(Screen.WhatsAppImport.route) }
+                )
+            }
+            composable(Screen.AttendanceSettings.route) {
+                AttendanceSettingsScreen(onBack = { navController.safePopBackStack() })
+            }
+            composable(Screen.BatchSignups.route) {
+                BatchSignupsScreen(onBack = { navController.safePopBackStack() })
             }
             composable(Screen.FeePayments.route) {
-                FeePaymentsScreen(onBack = { navController.popBackStack() })
+                FeePaymentsScreen(onBack = { navController.safePopBackStack() })
             }
             composable(Screen.OwnerAllBatches.route) {
                 OwnerAllBatchesScreen(
-                    onBack = { navController.popBackStack() },
+                    onBack = { navController.safePopBackStack() },
                     onBatchClick = { batchId -> navController.navigate(Screen.BatchDetail.createRoute(batchId)) }
                 )
             }
             composable(Screen.OwnerAllStudents.route) {
                 OwnerAllStudentsScreen(
-                    onBack = { navController.popBackStack() },
+                    onBack = { navController.safePopBackStack() },
                     onStudentClick = { studentId -> navController.navigate(Screen.StudentDetail.createRoute(studentId)) }
                 )
             }
@@ -859,7 +1024,7 @@ fun AcademyNavHost(
                 val updateId = backStackEntry.arguments?.getString("updateId")?.takeIf { it.isNotBlank() }
                 CreateUpdateScreen(
                     updateId = updateId,
-                    onBack = { navController.popBackStack() }
+                    onBack = { navController.safePopBackStack() }
                 )
             }
         }
@@ -884,23 +1049,23 @@ fun AcademyNavHost(
                 )
             }
             composable(Screen.StudentProgress.route) {
-                StudentProgressScreen(onBack = { navController.popBackStack() })
+                StudentProgressScreen(onBack = { navController.safePopBackStack() })
             }
             composable(Screen.StudentCertificates.route) {
-                StudentCertificatesScreen(onBack = { navController.popBackStack() })
+                StudentCertificatesScreen(onBack = { navController.safePopBackStack() })
             }
             composable(Screen.EditProfile.route) {
-                EditProfileScreen(onBack = { navController.popBackStack() })
+                EditProfileScreen(onBack = { navController.safePopBackStack() })
             }
             composable(Screen.AcademyUpdates.route) {
                 AcademyUpdatesScreen(
-                    onBack = { navController.popBackStack() },
+                    onBack = { navController.safePopBackStack() },
                     onPublishUpdate = {},
                     onEditUpdate = {}
                 )
             }
             composable(Screen.Holidays.route) {
-                HolidayCalendarScreen(onBack = { navController.popBackStack() })
+                HolidayCalendarScreen(onBack = { navController.safePopBackStack() })
             }
         }
 
@@ -929,14 +1094,14 @@ fun AcademyNavHost(
                 val studentId = backStackEntry.arguments?.getString("studentId") ?: return@composable
                 ParentChildDetailScreen(
                     studentId = studentId,
-                    onBack = { navController.popBackStack() },
+                    onBack = { navController.safePopBackStack() },
                     onNavigateToCertificates = {
                         navController.navigate(Screen.ParentChildCertificates.createRoute(studentId))
                     }
                 )
             }
             composable(Screen.ParentChangePassword.route) {
-                ParentChangePasswordScreen(onBack = { navController.popBackStack() })
+                ParentChangePasswordScreen(onBack = { navController.safePopBackStack() })
             }
             composable(
                 route = Screen.ParentChildCertificates.route,
@@ -945,18 +1110,18 @@ fun AcademyNavHost(
                 val studentId = backStackEntry.arguments?.getString("studentId") ?: return@composable
                 StudentCertificatesScreen(
                     basePath = "/api/parent/students/$studentId",
-                    onBack = { navController.popBackStack() }
+                    onBack = { navController.safePopBackStack() }
                 )
             }
             composable(Screen.Holidays.route) {
-                HolidayCalendarScreen(onBack = { navController.popBackStack() })
+                HolidayCalendarScreen(onBack = { navController.safePopBackStack() })
             }
             composable(Screen.ParentFeeList.route) {
                 FeeListScreen(
                     onInvoiceClick = { feeId ->
                         navController.navigate(Screen.FeeDetail.createRoute(feeId))
                     },
-                    onBack = { navController.popBackStack() }
+                    onBack = { navController.safePopBackStack() }
                 )
             }
             composable(
@@ -966,78 +1131,83 @@ fun AcademyNavHost(
                 val feeId = backStackEntry.arguments?.getString("feeId") ?: return@composable
                 FeeDetailScreen(
                     feeId = feeId,
-                    onBack = { navController.popBackStack() }
+                    onBack = { navController.safePopBackStack() }
                 )
             }
             composable(Screen.NotificationCenter.route) {
                 NotificationCenterScreen(
-                    onBack = { navController.popBackStack() }
+                    onBack = { navController.safePopBackStack() }
                 )
             }
             composable(Screen.ManageCoaches.route) {
                 ManageCoachesScreen(
-                    onBack = { navController.popBackStack() }
+                    onBack = { navController.safePopBackStack() }
                 )
             }
             composable(Screen.Locations.route) {
                 LocationsScreen(
-                    onBack = { navController.popBackStack() }
+                    onBack = { navController.safePopBackStack() }
                 )
             }
             composable(Screen.OperationsManagers.route) {
                 OperationsManagersScreen(
-                    onBack = { navController.popBackStack() }
+                    onBack = { navController.safePopBackStack() }
                 )
             }
             composable(Screen.Enquiries.route) {
                 EnquiriesScreen(
-                    onBack = { navController.popBackStack() },
+                    onBack = { navController.safePopBackStack() },
                     onAddEnquiry = { navController.navigate(Screen.AddEnquiry.createRoute("")) }
                 )
             }
             composable(Screen.StaffAttendance.route) {
                 StaffAttendanceScreen(
-                    onBack = { navController.popBackStack() }
+                    onBack = { navController.safePopBackStack() }
+                )
+            }
+            composable(Screen.AccountsManager.route) {
+                AccountsManagerScreen(
+                    onBack = { navController.safePopBackStack() }
                 )
             }
             composable(Screen.MyAttendance.route) {
                 MyAttendanceScreen(
-                    onBack = { navController.popBackStack() }
+                    onBack = { navController.safePopBackStack() }
                 )
             }
             composable(Screen.AcademySettings.route) {
                 AcademySettingsScreen(
-                    onBack = { navController.popBackStack() },
+                    onBack = { navController.safePopBackStack() },
                     onNavigateToSkillManagement = { navController.navigate(Screen.SkillManagement.route) }
                 )
             }
             composable(Screen.SkillManagement.route) {
                 SkillManagementScreen(
-                    onBack = { navController.popBackStack() }
+                    onBack = { navController.safePopBackStack() }
                 )
             }
             composable(Screen.DropoutPool.route) {
-                DropoutPoolScreen(onBack = { navController.popBackStack() })
+                DropoutPoolScreen(onBack = { navController.safePopBackStack() })
             }
             composable(Screen.Feedback.route) {
-                FeedbackScreen(onBack = { navController.popBackStack() })
+                FeedbackScreen(onBack = { navController.safePopBackStack() })
             }
             composable(Screen.HelpFaq.route) {
-                HelpFaqScreen(onBack = { navController.popBackStack() })
+                HelpFaqScreen(onBack = { navController.safePopBackStack() })
             }
             composable(Screen.EditProfile.route) {
-                EditProfileScreen(onBack = { navController.popBackStack() })
+                EditProfileScreen(onBack = { navController.safePopBackStack() })
             }
             composable(Screen.AcademyUpdates.route) {
                 AcademyUpdatesScreen(
-                    onBack = { navController.popBackStack() },
+                    onBack = { navController.safePopBackStack() },
                     onPublishUpdate = { navController.navigate(Screen.CreateUpdate.createRoute()) },
                     onEditUpdate = { id -> navController.navigate(Screen.CreateUpdate.createRoute(id)) }
                 )
             }
             composable(Screen.OwnerPanel.route) {
                 OwnerPanelScreen(
-                    onBack = { navController.popBackStack() },
+                    onBack = { navController.safePopBackStack() },
                     onNavigateToCoaches = { navController.navigate(Screen.ManageCoaches.route) },
                     onNavigateToManagers = { navController.navigate(Screen.OperationsManagers.route) },
                     onNavigateToLocations = { navController.navigate(Screen.Locations.route) },
@@ -1054,41 +1224,87 @@ fun AcademyNavHost(
                 )
             }
             composable(Screen.Billing.route) {
-                BillingScreen(onBack = { navController.popBackStack() })
+                BillingScreen(onBack = { navController.safePopBackStack() })
             }
             composable(Screen.Holidays.route) {
-                HolidayCalendarScreen(onBack = { navController.popBackStack() })
+                HolidayCalendarScreen(onBack = { navController.safePopBackStack() })
             }
             composable(Screen.Subscription.route) {
-                SubscriptionScreen(onBack = { navController.popBackStack() })
+                SubscriptionScreen(onBack = { navController.safePopBackStack() })
             }
             composable(Screen.TournamentFees.route) {
-                TournamentFeesScreen(onBack = { navController.popBackStack() })
+                TournamentFeesScreen(onBack = { navController.safePopBackStack() })
             }
             composable(Screen.Tournaments.route) {
-                TournamentsScreen(onBack = { navController.popBackStack() })
+                TournamentsScreen(onBack = { navController.safePopBackStack() })
             }
-            composable(Screen.Communicator.route) {
-                CommunicatorScreen(onBack = { navController.popBackStack() })
+            composable(Screen.Uniforms.route) {
+                UniformsScreen(onBack = { navController.safePopBackStack() })
             }
-            composable(Screen.AttendanceSettings.route) {
-                AttendanceSettingsScreen(onBack = { navController.popBackStack() })
+            composable(Screen.FeeLedger.route) {
+                FeeLedgerScreen(onBack = { navController.safePopBackStack() })
+            }
+            composable(Screen.StudentAccounts.route) {
+                StudentAccountsScreen(onBack = { navController.safePopBackStack() })
+            }
+            composable(Screen.RegistrationLinks.route) {
+                RegistrationLinksScreen(onBack = { navController.safePopBackStack() })
+            }
+            composable(Screen.Courses.route) {
+                CoursesScreen(onBack = { navController.safePopBackStack() })
+            }
+            composable(Screen.Browse.route) {
+                BrowseScreen(
+                    onBack = { navController.safePopBackStack() },
+                    onOpenStudent = { id -> navController.navigate(Screen.StudentDetail.createRoute(id)) },
+                    onOpenBatch = { id -> navController.navigate(Screen.BatchDetail.createRoute(id)) }
+                )
+            }
+            composable(Screen.TrainingSchedules.route) {
+                TrainingSchedulesScreen(onBack = { navController.safePopBackStack() })
+            }
+            composable(Screen.Exams.route) {
+                ExamsScreen(onBack = { navController.safePopBackStack() })
             }
             composable(Screen.BatchSignups.route) {
-                BatchSignupsScreen(onBack = { navController.popBackStack() })
+                BatchSignupsScreen(onBack = { navController.safePopBackStack() })
+            }
+            composable(Screen.AppearanceSettings.route) {
+                AppearanceSettingsScreen(onBack = { navController.safePopBackStack() })
+            }
+            composable(Screen.StudentBulkImport.route) {
+                StudentBulkImportScreen(onBack = { navController.safePopBackStack() })
+            }
+            composable(Screen.WhatsAppImport.route) {
+                WhatsAppImportScreen(onBack = { navController.safePopBackStack() })
+            }
+            composable(Screen.TournamentShare.route) {
+                TournamentShareScreen(onBack = { navController.safePopBackStack() })
+            }
+            composable(Screen.Communicator.route) {
+                CommunicatorScreen(
+                    onBack = { navController.safePopBackStack() },
+                    onOpenWhatsAppImport = { navController.navigate(Screen.WhatsAppImport.route) }
+                )
+            }
+            composable(Screen.AttendanceSettings.route) {
+                AttendanceSettingsScreen(onBack = { navController.safePopBackStack() })
+            }
+            composable(Screen.BatchSignups.route) {
+                BatchSignupsScreen(onBack = { navController.safePopBackStack() })
             }
             composable(Screen.FeePayments.route) {
-                FeePaymentsScreen(onBack = { navController.popBackStack() })
+                FeePaymentsScreen(onBack = { navController.safePopBackStack() })
             }
             composable(Screen.OwnerAllBatches.route) {
                 OwnerAllBatchesScreen(
-                    onBack = { navController.popBackStack() },
+                    onBack = { navController.safePopBackStack() },
                     onBatchClick = { batchId -> navController.navigate(Screen.BatchDetail.createRoute(batchId)) }
                 )
             }
             composable(Screen.OwnerAllStudents.route) {
                 OwnerAllStudentsScreen(
-                    onBack = { navController.popBackStack() },
+                    onBack = { navController.safePopBackStack() },
                     onStudentClick = { studentId -> navController.navigate(Screen.StudentDetail.createRoute(studentId)) }
                 )
             }
@@ -1102,7 +1318,7 @@ fun AcademyNavHost(
                 val updateId = backStackEntry.arguments?.getString("updateId")?.takeIf { it.isNotBlank() }
                 CreateUpdateScreen(
                     updateId = updateId,
-                    onBack = { navController.popBackStack() }
+                    onBack = { navController.safePopBackStack() }
                 )
             }
         }

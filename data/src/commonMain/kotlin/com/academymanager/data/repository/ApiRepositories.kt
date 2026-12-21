@@ -55,11 +55,15 @@ import com.academymanager.domain.repository.OtpEvent
 import com.academymanager.domain.repository.StudentRepository
 import io.ktor.client.call.body
 import io.ktor.client.request.delete
+import io.ktor.client.request.forms.formData
+import io.ktor.client.request.forms.submitFormWithBinaryData
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
 import io.ktor.client.request.post
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
+import io.ktor.http.Headers
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
@@ -186,11 +190,8 @@ class ApiAuthRepository(
 
     // Note: the backend only accepts this with a logged-in user; there is no public enquiry endpoint yet.
     override suspend fun submitAcademyEnquiry(enquiry: Map<String, Any>): Result<Unit> = runCatching {
-        val response = api.http.post("/api/v1/enquiries") {
+        val response = api.http.post("/api/v1/public/enquiries") {
             setBody(enquiry.toJsonObject())
-        }
-        if (response.status == HttpStatusCode.Unauthorized || response.status == HttpStatusCode.Forbidden) {
-            error("Online enquiries aren't available yet. Please call or email us instead.")
         }
         api.requireSuccess(response)
         Unit
@@ -1196,5 +1197,64 @@ class ApiOperationsRepository(
     override suspend fun deletePath(path: String): Result<Unit> = runCatching {
         api.requireSuccess(api.http.delete(path))
         Unit
+    }
+
+    override suspend fun uploadFile(
+        path: String,
+        bytes: ByteArray,
+        fileName: String,
+        mimeType: String,
+        fieldName: String
+    ): Result<Map<String, Any?>> = runCatching {
+        val elem: JsonElement = api.requireSuccess(
+            api.http.submitFormWithBinaryData(
+                url = path,
+                formData = formData {
+                    append(
+                        key = fieldName,
+                        value = bytes,
+                        headers = Headers.build {
+                            append(HttpHeaders.ContentType, mimeType)
+                            append(HttpHeaders.ContentDisposition, "filename=\"$fileName\"")
+                        }
+                    )
+                }
+            )
+        ).body()
+        elem.unwrapDataMap()
+    }
+
+    override suspend fun submitMultipartJson(
+        path: String,
+        data: Map<String, Any>,
+        fileFieldName: String,
+        bytes: ByteArray,
+        fileName: String,
+        mimeType: String
+    ): Result<Map<String, Any?>> = runCatching {
+        val jsonBody = data.toJsonObject().toString()
+        val elem: JsonElement = api.requireSuccess(
+            api.http.submitFormWithBinaryData(
+                url = path,
+                formData = formData {
+                    append(
+                        key = "data",
+                        value = jsonBody,
+                        headers = Headers.build {
+                            append(HttpHeaders.ContentType, "application/json")
+                        }
+                    )
+                    append(
+                        key = fileFieldName,
+                        value = bytes,
+                        headers = Headers.build {
+                            append(HttpHeaders.ContentType, mimeType)
+                            append(HttpHeaders.ContentDisposition, "filename=\"$fileName\"")
+                        }
+                    )
+                }
+            )
+        ).body()
+        elem.unwrapDataMap()
     }
 }

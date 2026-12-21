@@ -108,7 +108,7 @@ data class OperationsManager(
     val assignedLocations: List<String> = emptyList(),
     val permissions: Set<String> = setOf(
         "Students", "Batches", "Fees", "Tournament Fees", "Enquiries",
-        "Team", "Communicator", "Holidays", "Staff Attendance"
+        "Team", "Communicator", "Holidays", "Staff Attendance", "Academy Updates"
     )
 )
 
@@ -127,7 +127,8 @@ private val ALL_PERMISSION_SECTIONS = listOf(
     "Tournaments" to "Create & manage tournaments",
     "Assessments" to "Skill assessments & progress reports",
     "Holidays" to "Manage academy holidays",
-    "Staff Attendance" to "View & mark staff attendance"
+    "Staff Attendance" to "View & mark staff attendance",
+    "Academy Updates" to "Post & manage academy updates"
 )
 
 /**

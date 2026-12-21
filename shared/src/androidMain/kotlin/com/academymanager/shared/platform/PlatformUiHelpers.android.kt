@@ -3,16 +3,25 @@ package com.academymanager.shared.platform
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color as AndroidColor
+import android.graphics.Paint
+import android.graphics.pdf.PdfDocument
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
 import android.os.Looper
+import android.provider.MediaStore
+import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -21,6 +30,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import coil.compose.AsyncImage
+import com.academymanager.data.remote.defaultApiBaseUrl
 import com.razorpay.Checkout
 import org.json.JSONObject
 
@@ -269,10 +279,224 @@ actual fun AcademyAvatarImage(
     contentDescription: String?,
     modifier: Modifier
 ) {
+    val resolvedUrl = remember(url) {
+        val trimmed = url.trim()
+        when {
+            trimmed.startsWith("/") -> defaultApiBaseUrl().trimEnd('/') + trimmed
+            trimmed.startsWith("http://localhost:") -> trimmed.replaceFirst("http://localhost:", "http://127.0.0.1:")
+            else -> trimmed
+        }
+    }
     AsyncImage(
-        model = url,
+        model = resolvedUrl,
         contentDescription = contentDescription,
         contentScale = ContentScale.Crop,
         modifier = modifier
     )
+}
+
+@Composable
+actual fun rememberPlatformMediaPicker(
+    onPicked: (List<PickedMediaFile>) -> Unit,
+    onError: (String) -> Unit
+): PlatformMediaPicker {
+    val context = LocalContext.current
+    val launcher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickMultipleVisualMedia(10)
+    ) { uris ->
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
+        val resolver = context.contentResolver
+        val results = mutableListOf<PickedMediaFile>()
+        val errors = mutableListOf<String>()
+        for (uri in uris) {
+            val mimeType = resolver.getType(uri) ?: "image/jpeg"
+            val isVideo = mimeType.startsWith("video/")
+            var durationSec: Int? = null
+            if (isVideo) {
+                val retriever = MediaMetadataRetriever()
+                val durationMs = try {
+                    retriever.setDataSource(context, uri)
+                    retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                } catch (_: Exception) {
+                    0L
+                } finally {
+                    runCatching { retriever.release() }
+                }
+                if (durationMs <= 0L) {
+                    errors += "Could not read video duration"
+                    continue
+                }
+                if (durationMs >= 60_000L) {
+                    errors += "Video must be less than 1 minute (${durationMs / 1000}s selected)"
+                    continue
+                }
+                durationSec = (durationMs / 1000L).toInt().coerceAtLeast(1)
+            }
+
+            val bytes = runCatching {
+                resolver.openInputStream(uri)?.use { it.readBytes() }
+            }.getOrNull()
+            if (bytes == null || bytes.isEmpty()) {
+                errors += "Could not read selected file"
+                continue
+            }
+            if (bytes.size > 8 * 1024 * 1024) {
+                errors += "File exceeds 8 MB limit"
+                continue
+            }
+
+            var displayName: String? = null
+            runCatching {
+                resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        if (idx >= 0) displayName = cursor.getString(idx)
+                    }
+                }
+            }
+            val fallbackExt = when {
+                mimeType.contains("png") -> "png"
+                mimeType.contains("webp") -> "webp"
+                mimeType.contains("mp4") -> "mp4"
+                isVideo -> "mp4"
+                else -> "jpg"
+            }
+            val fileName = displayName?.takeIf { it.isNotBlank() }
+                ?: "update_${System.currentTimeMillis()}.$fallbackExt"
+
+            results += PickedMediaFile(
+                bytes = bytes,
+                fileName = fileName,
+                mimeType = mimeType,
+                isVideo = isVideo,
+                durationSeconds = durationSec,
+                previewUri = uri.toString()
+            )
+        }
+        if (errors.isNotEmpty()) {
+            onError(errors.first())
+        }
+        if (results.isNotEmpty()) {
+            onPicked(results)
+        }
+    }
+
+    return remember(launcher) {
+        object : PlatformMediaPicker {
+            override fun pickImageOrVideo() {
+                launcher.launch(
+                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
+                )
+            }
+        }
+    }
+}
+
+private fun buildPdfBytes(title: String, textContent: String): ByteArray {
+    val pdf = PdfDocument()
+    val pageWidth = 595
+    val pageHeight = 842
+    val margin = 36f
+    val lineHeight = 16f
+    val lines = textContent.lines()
+
+    val titlePaint = Paint().apply {
+        color = AndroidColor.rgb(30, 64, 175)
+        textSize = 15f
+        isFakeBoldText = true
+    }
+    val bodyPaint = Paint().apply {
+        color = AndroidColor.rgb(15, 23, 42)
+        textSize = 10.5f
+    }
+
+    var pageNumber = 1
+    var pageInfo = PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNumber).create()
+    var page = pdf.startPage(pageInfo)
+    var canvas = page.canvas
+    var y = margin + 16f
+
+    canvas.drawText(title, margin, y, titlePaint)
+    y += 24f
+
+    lines.forEach { raw ->
+        if (y > pageHeight - margin) {
+            pdf.finishPage(page)
+            pageNumber++
+            pageInfo = PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNumber).create()
+            page = pdf.startPage(pageInfo)
+            canvas = page.canvas
+            y = margin + 16f
+        }
+        val clipped = if (raw.length > 92) raw.take(89) + "..." else raw
+        canvas.drawText(clipped, margin, y, bodyPaint)
+        y += lineHeight
+    }
+    pdf.finishPage(page)
+
+    val out = java.io.ByteArrayOutputStream()
+    pdf.writeTo(out)
+    pdf.close()
+    return out.toByteArray()
+}
+
+@Composable
+actual fun rememberPlatformFileExporter(): PlatformFileExporter {
+    val context = LocalContext.current
+    return remember(context) {
+        object : PlatformFileExporter {
+            override fun exportAndShare(
+                fileName: String,
+                mimeType: String,
+                content: String,
+                onResult: (ok: Boolean, message: String) -> Unit
+            ) {
+                runCatching {
+                    val bytes = if (mimeType == "application/pdf") {
+                        buildPdfBytes(fileName.substringBeforeLast("."), content)
+                    } else {
+                        content.toByteArray(Charsets.UTF_8)
+                    }
+
+                    val savedUri: Uri? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        val values = ContentValues().apply {
+                            put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+                            put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
+                            put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/AcademyManager")
+                        }
+                        val resolver = context.contentResolver
+                        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                        if (uri != null) {
+                            resolver.openOutputStream(uri)?.use { it.write(bytes) }
+                        }
+                        uri
+                    } else {
+                        val dir = java.io.File(
+                            context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS),
+                            "AcademyManager"
+                        ).apply { mkdirs() }
+                        val file = java.io.File(dir, fileName)
+                        file.writeBytes(bytes)
+                        Uri.fromFile(file)
+                    }
+
+                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = if (savedUri != null) mimeType else "text/plain"
+                        if (savedUri != null) {
+                            putExtra(Intent.EXTRA_STREAM, savedUri)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        } else {
+                            putExtra(Intent.EXTRA_TEXT, content)
+                        }
+                        putExtra(Intent.EXTRA_SUBJECT, fileName)
+                    }
+                    context.startActivity(Intent.createChooser(shareIntent, "Export $fileName"))
+                }.onSuccess {
+                    onResult(true, "Saved $fileName to Downloads/AcademyManager")
+                }.onFailure { err ->
+                    onResult(false, err.message ?: "Export failed")
+                }
+            }
+        }
+    }
 }

@@ -54,3 +54,34 @@ expect fun AcademyAvatarImage(
     contentDescription: String?,
     modifier: Modifier = Modifier
 )
+
+data class PickedMediaFile(
+    val bytes: ByteArray,
+    val fileName: String,
+    val mimeType: String,
+    val isVideo: Boolean,
+    val durationSeconds: Int? = null,
+    val previewUri: String = ""
+)
+
+interface PlatformMediaPicker {
+    fun pickImageOrVideo()
+}
+
+@Composable
+expect fun rememberPlatformMediaPicker(
+    onPicked: (List<PickedMediaFile>) -> Unit,
+    onError: (String) -> Unit
+): PlatformMediaPicker
+
+interface PlatformFileExporter {
+    fun exportAndShare(
+        fileName: String,
+        mimeType: String,
+        content: String,
+        onResult: (ok: Boolean, message: String) -> Unit
+    )
+}
+
+@Composable
+expect fun rememberPlatformFileExporter(): PlatformFileExporter

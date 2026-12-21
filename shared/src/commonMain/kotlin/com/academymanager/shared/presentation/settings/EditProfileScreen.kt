@@ -59,6 +59,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.academymanager.core.ui.components.GlassCard
+import com.academymanager.core.ui.components.GlassDatePickerDialog
 import com.academymanager.core.ui.components.GlassPalette
 import com.academymanager.core.ui.components.LightGlassBackdrop
 import com.academymanager.core.ui.components.glassTextFieldColors
@@ -76,6 +77,7 @@ fun EditProfileScreen(onBack: () -> Unit) {
     var email by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
     var dob by remember { mutableStateOf("") }
+    var showDobPicker by remember { mutableStateOf(false) }
 
     var passwordExpanded by remember { mutableStateOf(true) }
     var currentPassword by remember { mutableStateOf("") }
@@ -314,16 +316,33 @@ fun EditProfileScreen(onBack: () -> Unit) {
                                 colors = glassTextFieldColors(),
                                 modifier = Modifier.fillMaxWidth()
                             )
-                            OutlinedTextField(
-                                value = dob,
-                                onValueChange = { dob = it },
-                                label = { Text("Date of Birth") },
-                                leadingIcon = { Icon(Icons.Default.DateRange, null, tint = Color(0xFFDC2626)) },
-                                singleLine = true,
-                                shape = RoundedCornerShape(14.dp),
-                                colors = glassTextFieldColors(),
-                                modifier = Modifier.fillMaxWidth()
-                            )
+                            Box(modifier = Modifier.fillMaxWidth()) {
+                                OutlinedTextField(
+                                    value = dob,
+                                    onValueChange = { dob = it },
+                                    label = { Text("Date of Birth") },
+                                    placeholder = { Text("YYYY-MM-DD") },
+                                    readOnly = true,
+                                    leadingIcon = { Icon(Icons.Default.DateRange, null, tint = Color(0xFFDC2626)) },
+                                    trailingIcon = {
+                                        IconButton(onClick = { showDobPicker = true }) {
+                                            Icon(Icons.Default.DateRange, contentDescription = "Pick Date of Birth", tint = GlassPalette.ElectricBlue)
+                                        }
+                                    },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = glassTextFieldColors(),
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Box(modifier = Modifier.matchParentSize().clickable { showDobPicker = true })
+                            }
+                            if (showDobPicker) {
+                                GlassDatePickerDialog(
+                                    onDismiss = { showDobPicker = false },
+                                    pattern = "yyyy-MM-dd",
+                                    onDateSelected = { dob = it }
+                                )
+                            }
                         }
                     }
 

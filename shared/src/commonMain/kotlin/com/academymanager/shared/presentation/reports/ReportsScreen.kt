@@ -1038,7 +1038,7 @@ private fun CenterPerformanceScreen(
                     if (bId.isBlank()) continue
                     val studentIds = operationsRepository.getPath("/api/v1/batches/$bId/students")
                         .getOrNull()
-                        ?.rows("content")
+                        ?.let { res -> res.rows("items").ifEmpty { res.rows("content") } }
                         ?.map { s -> s.text("id") }
                         ?.toSet()
                         .orEmpty()
@@ -1181,8 +1181,8 @@ private fun CenterPerformanceScreen(
                     ?: if (expected > 0) (collected * 100 / expected).toInt() else 0
                 val attendanceRate = summary?.number("attendancePercent")?.toInt()
                     ?: data.number("attendanceRate")?.toInt()
-                val recentPayments = data.child("recentPayments").rows("content")
-                val pendingStudents = data.child("pendingStudents").rows("content")
+                val recentPayments = data.child("recentPayments").let { it.rows("items").ifEmpty { it.rows("content") } }
+                val pendingStudents = data.child("pendingStudents").let { it.rows("items").ifEmpty { it.rows("content") } }
 
                 when (selectedTab) {
                     CenterTab.OVERVIEW -> {
@@ -1407,7 +1407,7 @@ private fun BatchPerformanceScreen(
         val allBatches = operationsRepository.getCollectionItems("default_academy", "batches").getOrNull().orEmpty()
         batchDetail = allBatches.firstOrNull { it.text("id") == batch.batchId }
         val batchStudents = operationsRepository.getPath("/api/v1/batches/${batch.batchId}/students").getOrNull()
-        val loadedRoster = batchStudents?.rows("content")?.takeIf { it.isNotEmpty() }
+        val loadedRoster = batchStudents?.let { it.rows("items").ifEmpty { it.rows("content") } }?.takeIf { it.isNotEmpty() }
             ?: operationsRepository.getCollectionItems("default_academy", "students").getOrNull()
                 ?.filter { it.text("batchId") == batch.batchId || it.text("batchName") == batch.batchName }
                 .orEmpty()

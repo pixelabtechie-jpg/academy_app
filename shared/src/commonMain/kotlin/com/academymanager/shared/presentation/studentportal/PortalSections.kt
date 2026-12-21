@@ -33,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -341,15 +342,125 @@ internal fun PortalFeesSection(basePath: String) {
     val scope = rememberCoroutineScope()
     var isPaying by remember { mutableStateOf(false) }
     var paymentMessage by remember { mutableStateOf<String?>(null) }
+    var selectedMonths by remember { mutableStateOf(1) }
     val isParentPortal = basePath.startsWith("/api/parent/students/")
     val studentId = if (isParentPortal) {
         basePath.removePrefix("/api/parent/students/").substringBefore("/")
     } else ""
 
     PortalContent(source) { data ->
+        fun startCheckout(amount: Double, durationMonths: Int? = null) {
+            if (isPaying || studentId.isBlank()) return
+            isPaying = true
+            paymentMessage = null
+            scope.launch {
+                val itemPayload = buildMap<String, Any> {
+                    put("studentId", studentId)
+                    put("amount", amount)
+                    if (durationMonths != null) put("durationMonths", durationMonths)
+                }
+                operationsRepository.postPath(
+                    "/api/parent/payments/checkout",
+                    mapOf("items" to listOf(itemPayload))
+                ).onSuccess { checkout ->
+                    val orderId = checkout.text("orderId")
+                    val testMode = checkout.flag("testMode")
+                    val keyId = checkout.text("razorpayKeyId")
+                    if (testMode && orderId.isNotBlank()) {
+                        operationsRepository.postPath(
+                            "/api/parent/payments/$orderId/test-complete",
+                            emptyMap()
+                        ).onSuccess {
+                            paymentMessage = "Payment completed successfully."
+                            source.retry()
+                        }.onFailure { err ->
+                            paymentMessage = err.message ?: "Failed to complete payment."
+                        }
+                        isPaying = false
+                    } else if (keyId.isNotBlank() && orderId.isNotBlank()) {
+                        val amountPaise = kotlin.math.round(checkout.amount("amount") * 100.0).toLong()
+                            .coerceAtLeast(kotlin.math.round(amount * 100.0).toLong())
+                        razorpayLauncher.startCheckout(
+                            request = RazorpayCheckoutRequest(
+                                keyId = keyId,
+                                orderId = orderId,
+                                amountInPaise = amountPaise,
+                                currency = checkout.text("currency").ifBlank { "INR" },
+                                description = checkout.text("description").ifBlank {
+                                    if (durationMonths != null) "Advance Fee ($durationMonths months)"
+                                    else "Academy Fee Payment"
+                                },
+                                prefillName = checkout.text("payerName"),
+                                prefillEmail = checkout.text("payerEmail")
+                            ),
+                            onSuccess = { paymentId, verifiedOrderId, signature ->
+                                scope.launch {
+                                    operationsRepository.postPath(
+                                        "/api/parent/payments/verify",
+                                        mapOf(
+                                            "razorpayOrderId" to verifiedOrderId,
+                                            "razorpayPaymentId" to paymentId,
+                                            "razorpaySignature" to signature
+                                        )
+                                    ).onSuccess {
+                                        paymentMessage = "Payment completed successfully."
+                                        source.retry()
+                                    }.onFailure { err ->
+                                        paymentMessage = err.message ?: "Payment verification failed."
+                                    }
+                                    isPaying = false
+                                }
+                            },
+                            onFailure = { code, description, cancelled ->
+                                scope.launch {
+                                    operationsRepository.postPath(
+                                        "/api/v1/payments/orders/$orderId/failure",
+                                        mapOf(
+                                            "code" to code.toString(),
+                                            "description" to description,
+                                            "cancelled" to cancelled
+                                        )
+                                    )
+                                    paymentMessage = description
+                                    isPaying = false
+                                }
+                            }
+                        )
+                    } else {
+                        paymentMessage = "Payment gateway is not configured."
+                        isPaying = false
+                    }
+                }.onFailure { err ->
+                    paymentMessage = err.message ?: "Unable to start payment."
+                    isPaying = false
+                }
+            }
+        }
+
+        val fees = data.rows("allFees")
+        val balance = data.amount("remainingFees")
+        val monthlyFeeItem = fees.firstOrNull { fee ->
+            val type = fee.text("feeType").uppercase()
+            val title = fee.text("title").lowercase()
+            type == "MONTHLY" || type == "TUITION" ||
+                (type !in setOf("UNIFORM", "TOURNAMENT", "REGISTRATION", "ONE_TIME") &&
+                    (title.contains("monthly") || title.contains("tuition")))
+        }
+        val monthlyBase = data.amount("monthlyFee").takeIf { it > 0.0 }
+            ?: monthlyFeeItem?.amount("amount")?.takeIf { it > 0.0 }
+            ?: 0.0
+        val discountMap = (data["durationDiscounts"] as? Map<*, *>)?.let { m ->
+            mapOf(
+                3 to ((m["3"] ?: m[3]) as? Number)?.toInt()?.coerceIn(0, 90),
+                6 to ((m["6"] ?: m[6]) as? Number)?.toInt()?.coerceIn(0, 90),
+                12 to ((m["12"] ?: m[12]) as? Number)?.toInt()?.coerceIn(0, 90)
+            ).mapValues { it.value ?: 0 }
+        } ?: com.academymanager.shared.presentation.settings.DurationDiscountStore.parseJson(
+            data.text("durationDiscountsJson")
+        )
+
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             PortalCard(title = "Fees") {
-                val fees = data.rows("allFees")
                 if (fees.isEmpty()) {
                     Text("No fees charged yet.", fontSize = 13.sp, color = GlassPalette.DarkMuted)
                 }
@@ -370,7 +481,6 @@ internal fun PortalFeesSection(basePath: String) {
                     }
                 }
                 HorizontalDivider(color = GlassPalette.Hairline)
-                val balance = data.amount("remainingFees")
                 PortalRow("Total charged", formatCurrencyInr(data.amount("totalCourseFees")), bold = true)
                 PortalRow("Paid", formatCurrencyInr(data.amount("totalAmountPaid")), PortalEmerald)
                 PortalRow("Balance due", formatCurrencyInr(balance), if (balance > 0) PortalRed else PortalEmerald, bold = true)
@@ -378,85 +488,7 @@ internal fun PortalFeesSection(basePath: String) {
                 if (isParentPortal && balance > 0.0 && studentId.isNotBlank()) {
                     Spacer(modifier = Modifier.height(6.dp))
                     Button(
-                        onClick = {
-                            if (isPaying) return@Button
-                            isPaying = true
-                            paymentMessage = null
-                            scope.launch {
-                                operationsRepository.postPath(
-                                    "/api/parent/payments/checkout",
-                                    mapOf("items" to listOf(mapOf("studentId" to studentId, "amount" to balance)))
-                                ).onSuccess { checkout ->
-                                    val orderId = checkout.text("orderId")
-                                    val testMode = checkout.flag("testMode")
-                                    val keyId = checkout.text("razorpayKeyId")
-                                    if (testMode && orderId.isNotBlank()) {
-                                        operationsRepository.postPath(
-                                            "/api/parent/payments/$orderId/test-complete",
-                                            emptyMap()
-                                        ).onSuccess {
-                                            paymentMessage = "Payment completed successfully."
-                                            source.retry()
-                                        }.onFailure { err ->
-                                            paymentMessage = err.message ?: "Failed to complete payment."
-                                        }
-                                        isPaying = false
-                                    } else if (keyId.isNotBlank() && orderId.isNotBlank()) {
-                                        val amountPaise = kotlin.math.round(checkout.amount("amount") * 100.0).toLong()
-                                            .coerceAtLeast(kotlin.math.round(balance * 100.0).toLong())
-                                        razorpayLauncher.startCheckout(
-                                            request = RazorpayCheckoutRequest(
-                                                keyId = keyId,
-                                                orderId = orderId,
-                                                amountInPaise = amountPaise,
-                                                currency = checkout.text("currency").ifBlank { "INR" },
-                                                description = checkout.text("description").ifBlank { "Academy Fee Payment" },
-                                                prefillName = checkout.text("payerName"),
-                                                prefillEmail = checkout.text("payerEmail")
-                                            ),
-                                            onSuccess = { paymentId, verifiedOrderId, signature ->
-                                                scope.launch {
-                                                    operationsRepository.postPath(
-                                                        "/api/parent/payments/verify",
-                                                        mapOf(
-                                                            "razorpayOrderId" to verifiedOrderId,
-                                                            "razorpayPaymentId" to paymentId,
-                                                            "razorpaySignature" to signature
-                                                        )
-                                                    ).onSuccess {
-                                                        paymentMessage = "Payment completed successfully."
-                                                        source.retry()
-                                                    }.onFailure { err ->
-                                                        paymentMessage = err.message ?: "Payment verification failed."
-                                                    }
-                                                    isPaying = false
-                                                }
-                                            },
-                                            onFailure = { code, description, cancelled ->
-                                                scope.launch {
-                                                    operationsRepository.postPath(
-                                                        "/api/v1/payments/orders/$orderId/failure",
-                                                        mapOf(
-                                                            "code" to code.toString(),
-                                                            "description" to description,
-                                                            "cancelled" to cancelled
-                                                        )
-                                                    )
-                                                    paymentMessage = description
-                                                    isPaying = false
-                                                }
-                                            }
-                                        )
-                                    } else {
-                                        paymentMessage = "Payment gateway is not configured."
-                                        isPaying = false
-                                    }
-                                }.onFailure { err ->
-                                    paymentMessage = err.message ?: "Unable to start payment."
-                                    isPaying = false
-                                }
-                            }
-                        },
+                        onClick = { startCheckout(balance, null) },
                         enabled = !isPaying,
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(
@@ -466,7 +498,7 @@ internal fun PortalFeesSection(basePath: String) {
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = if (isPaying) "Processing..." else "Pay ${formatCurrencyInr(balance)}",
+                            text = if (isPaying) "Processing..." else "Pay Balance Due (${formatCurrencyInr(balance)})",
                             fontWeight = FontWeight.Bold,
                             color = Color.White
                         )
@@ -480,6 +512,81 @@ internal fun PortalFeesSection(basePath: String) {
                         fontWeight = FontWeight.SemiBold,
                         color = if (msg.contains("completed", ignoreCase = true)) PortalEmerald else PortalRed
                     )
+                }
+            }
+
+            if (isParentPortal && studentId.isNotBlank() && monthlyBase > 0.0) {
+                val grossAmount = monthlyBase * selectedMonths
+                val discountPct = if (selectedMonths == 1) 0 else (discountMap[selectedMonths] ?: 0)
+                val discountValue = grossAmount * discountPct / 100.0
+                val payableAmount = (grossAmount - discountValue).coerceAtLeast(1.0)
+
+                PortalCard(title = "Advance Monthly Plan") {
+                    Text(
+                        text = "Applies only to monthly fee (${formatCurrencyInr(monthlyBase)}/mo) and does not change your balance due.",
+                        fontSize = 11.sp,
+                        color = GlassPalette.DarkMuted
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(1, 3, 6, 12).forEach { months ->
+                            val selected = selectedMonths == months
+                            val pct = if (months == 1) 0 else (discountMap[months] ?: 0)
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (selected) GlassPalette.ElectricBlue else GlassPalette.SubtleFill)
+                                    .border(
+                                        1.dp,
+                                        if (selected) GlassPalette.ElectricBlue else GlassPalette.Hairline,
+                                        RoundedCornerShape(12.dp)
+                                    )
+                                    .clickable { selectedMonths = months }
+                                    .padding(vertical = 8.dp, horizontal = 4.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = "${months}M",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (selected) Color.White else GlassPalette.ObsidianBlack
+                                )
+                                Text(
+                                    text = if (pct > 0) "$pct% off" else "No disc.",
+                                    fontSize = 10.sp,
+                                    color = if (selected) Color.White.copy(alpha = 0.85f) else if (pct > 0) PortalEmerald else GlassPalette.MutedSlate
+                                )
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(color = GlassPalette.Hairline)
+                    PortalRow("Monthly fee ($selectedMonths mo)", formatCurrencyInr(grossAmount))
+                    if (discountPct > 0) {
+                        PortalRow("Discount ($discountPct%)", "-${formatCurrencyInr(discountValue)}", PortalEmerald)
+                    }
+                    PortalRow("Plan Payable", formatCurrencyInr(payableAmount), GlassPalette.ElectricBlue, bold = true)
+
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Button(
+                        onClick = { startCheckout(payableAmount, selectedMonths) },
+                        enabled = !isPaying,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = PortalEmerald,
+                            contentColor = Color.White
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = if (isPaying) "Processing..." else "Pay ${formatCurrencyInr(payableAmount)} ($selectedMonths mo)",
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                    }
                 }
             }
             PortalCard(title = "Payments") {

@@ -276,13 +276,15 @@ private fun ChildCard(child: Map<*, *>, onClick: () -> Unit) {
     val fees = summary.child("feeSummary")
     val performance = summary.child("performanceSummary")
     val selectedStudent = summary.child("selectedStudent")
-    val coach = child.child("coach")
-        ?: selectedStudent.child("coach")
-        ?: child.rows("batches").firstOrNull()?.child("coach")
-        ?: selectedStudent.rows("batches").firstOrNull()?.child("coach")
-    val coachName = coach.text("name")
-    val coachType = coach.text("title").ifBlank { "Coach" }
-    val coachPhone = coach.text("phone")
+    val academy = child.child("academy") ?: selectedStudent.child("academy")
+    val managementName = academy.text("name")
+        .ifBlank { child.text("academyName") }
+        .ifBlank { selectedStudent.text("academyName") }
+    val managementRole = listOf(
+        "Management",
+        child.text("branchName").ifBlank { selectedStudent.text("branchName") }
+    ).filter { it.isNotBlank() }.joinToString(" · ")
+    val managementPhone = academy.text("phone")
     val platformNavigator = rememberPlatformNavigator()
 
     PortalCard(modifier = Modifier.clickable(onClick = onClick)) {
@@ -329,7 +331,7 @@ private fun ChildCard(child: Map<*, *>, onClick: () -> Unit) {
                 )
             }
         }
-        if (coachName.isNotBlank() || coachPhone.isNotBlank()) {
+        if (managementName.isNotBlank() || managementPhone.isNotBlank()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -356,7 +358,7 @@ private fun ChildCard(child: Map<*, *>, onClick: () -> Unit) {
                 Spacer(modifier = Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = coachName.ifBlank { "Assigned Coach" },
+                        text = managementName.ifBlank { "Academy Management" },
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.sp,
                         color = GlassPalette.ObsidianBlack,
@@ -364,20 +366,20 @@ private fun ChildCard(child: Map<*, *>, onClick: () -> Unit) {
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = coachType,
+                        text = managementRole,
                         fontSize = 11.sp,
                         color = GlassPalette.DarkMuted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                if (coachPhone.isNotBlank()) {
+                if (managementPhone.isNotBlank()) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(GlassPalette.IceBlue)
-                                .clickable { platformNavigator.openDialer(coachPhone) }
+                                .clickable { platformNavigator.openDialer(managementPhone) }
                                 .padding(horizontal = 10.dp, vertical = 7.dp),
                             contentAlignment = Alignment.Center
                         ) {
@@ -387,7 +389,7 @@ private fun ChildCard(child: Map<*, *>, onClick: () -> Unit) {
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Phone,
-                                    contentDescription = "Call Coach",
+                                    contentDescription = "Call Management",
                                     tint = GlassPalette.ElectricBlue,
                                     modifier = Modifier.size(14.dp)
                                 )
@@ -404,7 +406,7 @@ private fun ChildCard(child: Map<*, *>, onClick: () -> Unit) {
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(Color(0xFF16A34A))
                                 .clickable {
-                                    val digits = coachPhone.filter { it.isDigit() }
+                                    val digits = managementPhone.filter { it.isDigit() }
                                     val normalized = if (digits.length == 10) "91$digits" else digits
                                     if (normalized.isNotBlank()) {
                                         platformNavigator.openUrl("https://wa.me/$normalized")
@@ -419,7 +421,7 @@ private fun ChildCard(child: Map<*, *>, onClick: () -> Unit) {
                             ) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.Send,
-                                    contentDescription = "WhatsApp Coach",
+                                    contentDescription = "WhatsApp Management",
                                     tint = Color.White,
                                     modifier = Modifier.size(13.dp)
                                 )

@@ -1,6 +1,8 @@
 package com.academymanager.shared.presentation.students
 
 import com.academymanager.core.common.currentTimeMillis
+import com.academymanager.core.common.toFormattedDate
+import com.academymanager.shared.presentation.uniforms.UniformConfigStore
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -65,6 +67,8 @@ data class AddEditStudentUiState(
     val photoUrl: String = "",
     val selectedBatchIds: Set<String> = emptySet(),
     val availableBatches: List<Batch> = emptyList(),
+    val availableBranches: List<Pair<String, String>> = emptyList(),
+    val selectedSubAcademyId: String = "",
     val existingJoinDate: Long? = null,
     val email: String = "",
     val gender: String = "",
@@ -77,7 +81,10 @@ data class AddEditStudentUiState(
     val additionalInfo: String = "",
     val alternatePhone: String = "",
     val rfidUid: String = "",
-    /** Server copy being edited; carries fields the form doesn't show (status, admission no...). */
+    val admissionNumber: String = "",
+    val nextFeeDueDate: String = "",
+    val status: String = "ACTIVE",
+    /** Server copy being edited; carries fields the form doesn't show. */
     val originalStudent: Student? = null,
     val nameError: String? = null,
     val phoneError: String? = null,
@@ -90,7 +97,12 @@ data class AddEditStudentUiState(
     val loginPassword: String = "",
     val loginPasswordError: String? = null,
     /** Sign-in details of the student just created; the backend returns the passwords only once. */
-    val createdLogin: CreatedStudent? = null
+    val createdLogin: CreatedStudent? = null,
+    val assignUniformFee: Boolean = true,
+    val uniformAmount: String = UniformConfigStore.defaultFeeAmount.toString(),
+    val uniformSize: String = "M",
+    val uniformPaidNow: Boolean = false,
+    val uniformPaymentMode: String = "UPI"
 )
 
 class StudentViewModel constructor(
@@ -330,10 +342,33 @@ class StudentViewModel constructor(
             if (_listState.value.batches.isEmpty()) {
                 observeBatches(academyId)
             }
+            operationsRepository.getAcademySettings(academyId).onSuccess { settings ->
+                val saved = (settings["defaultUniformFee"] as? Number)?.toLong()
+                if (saved != null && saved > 0L) {
+                    UniformConfigStore.defaultFeeAmount = saved
+                }
+            }
+            var branches = emptyList<Pair<String, String>>()
+            operationsRepository.getCollectionItems(academyId, "locations").onSuccess { items ->
+                branches = items.mapNotNull { item ->
+                    val id = (item["id"] as? String).orEmpty()
+                    val name = (item["name"] as? String).orEmpty()
+                    if (id.isNotBlank() && name.isNotBlank()) id to name else null
+                }
+            }
+            val preselectedBranch = if (!preselectedBatchId.isNullOrBlank()) {
+                _listState.value.batches.firstOrNull { it.id == preselectedBatchId }?.courtId.orEmpty()
+            } else {
+                ""
+            }
+            val defaultBranch = preselectedBranch.ifBlank { branches.firstOrNull()?.first.orEmpty() }
             _formState.value = AddEditStudentUiState(
                 isEditMode = false,
                 selectedBatchIds = if (!preselectedBatchId.isNullOrBlank()) setOf(preselectedBatchId) else emptySet(),
-                availableBatches = _listState.value.batches
+                availableBatches = _listState.value.batches,
+                availableBranches = branches,
+                selectedSubAcademyId = defaultBranch,
+                uniformAmount = UniformConfigStore.defaultFeeAmount.toString()
             )
         }
     }
@@ -354,6 +389,14 @@ class StudentViewModel constructor(
                 )
             }
 
+            var branches = emptyList<Pair<String, String>>()
+            operationsRepository.getCollectionItems(academyId, "locations").onSuccess { items ->
+                branches = items.mapNotNull { item ->
+                    val id = (item["id"] as? String).orEmpty()
+                    val name = (item["name"] as? String).orEmpty()
+                    if (id.isNotBlank() && name.isNotBlank()) id to name else null
+                }
+            }
             studentRepository.getStudent(academyId, studentId)
                 .onSuccess { student ->
                     _formState.update { state ->
@@ -369,6 +412,8 @@ class StudentViewModel constructor(
                             photoUrl = student.photoUrl,
                             selectedBatchIds = student.batchIds.toSet(),
                             availableBatches = _listState.value.batches,
+                            availableBranches = branches,
+                            selectedSubAcademyId = student.subAcademyId.ifBlank { branches.firstOrNull()?.first.orEmpty() },
                             existingJoinDate = student.joinDate,
                             email = student.email,
                             gender = student.gender,
@@ -383,6 +428,9 @@ class StudentViewModel constructor(
                             additionalInfo = student.additionalInfo,
                             alternatePhone = student.alternatePhone,
                             rfidUid = student.rfidUid,
+                            admissionNumber = student.admissionNumber,
+                            nextFeeDueDate = student.nextFeeDueDate,
+                            status = student.status.ifBlank { "ACTIVE" },
                             originalStudent = student,
                             error = null
                         )
@@ -574,6 +622,7 @@ class StudentViewModel constructor(
                 emergencyContact = parentPhone,
                 residentialAddress = address,
                 joinDate = current.existingJoinDate ?: currentTimeMillis(),
+                subAcademyId = current.selectedSubAcademyId.ifBlank { current.originalStudent?.subAcademyId.orEmpty() },
                 email = current.email.trim(),
                 gender = current.gender.trim(),
                 bloodGroup = current.bloodGroup.trim(),
@@ -584,7 +633,10 @@ class StudentViewModel constructor(
                 medicalInfo = current.medicalInfo.trim(),
                 additionalInfo = current.additionalInfo.trim(),
                 alternatePhone = current.alternatePhone.trim(),
-                rfidUid = current.rfidUid.trim()
+                rfidUid = current.rfidUid.trim(),
+                admissionNumber = current.admissionNumber.trim().ifBlank { current.originalStudent?.admissionNumber.orEmpty() },
+                nextFeeDueDate = current.nextFeeDueDate.trim(),
+                status = current.status.ifBlank { "ACTIVE" }
             )
 
             val result = if (current.isEditMode && !current.studentId.isNullOrBlank()) {
@@ -606,6 +658,38 @@ class StudentViewModel constructor(
                             .onFailure { e ->
                                 passwordProblem = "The student was saved, but the password wasn't set: ${e.message.orEmpty()}"
                             }
+                    }
+                    if (!current.isEditMode && current.assignUniformFee) {
+                        val uniformAmt = current.uniformAmount.toDoubleOrNull() ?: 0.0
+                        if (uniformAmt > 0.0 && saved.id.isNotBlank()) {
+                            val branchFromBatch = current.availableBatches
+                                .firstOrNull { batch -> batch.id in current.selectedBatchIds }
+                                ?.courtId
+                                ?.takeIf { id -> id.isNotBlank() }
+                            val subId = current.selectedSubAcademyId.takeIf { id -> id.isNotBlank() }
+                                ?: branchFromBatch
+                                ?: operationsRepository.getCollectionItems(academyId, "locations")
+                                    .getOrNull()
+                                    ?.firstOrNull()
+                                    ?.get("id") as? String
+                            if (!subId.isNullOrBlank()) {
+                                val todayIso = currentTimeMillis().toFormattedDate("yyyy-MM-dd")
+                                val issueTag = if (current.uniformPaidNow) "Issued" else "Pending issue"
+                                val feeBody = buildMap<String, Any> {
+                                    put("subAcademyId", subId)
+                                    put("studentId", saved.id)
+                                    put("title", "Academy Uniform")
+                                    put("amount", uniformAmt)
+                                    put("dueDate", todayIso)
+                                    put("feeType", "UNIFORM")
+                                    put("billingFrequency", "ONE_TIME")
+                                    put("notes", "Size: ${current.uniformSize} | Qty: 1 | $issueTag")
+                                    put("markPaidNow", current.uniformPaidNow)
+                                    if (current.uniformPaidNow) put("paymentMode", current.uniformPaymentMode)
+                                }
+                                operationsRepository.postPath("/api/v1/fees", feeBody)
+                            }
+                        }
                     }
                     val showLogin = !current.isEditMode &&
                         (login.studentPassword.isNotBlank() || login.parentPassword.isNotBlank())
@@ -630,6 +714,43 @@ class StudentViewModel constructor(
                         )
                     }
                 }
+        }
+    }
+
+    fun onAdmissionNumberChange(value: String) { _formState.update { it.copy(admissionNumber = value.take(64)) } }
+    fun onBranchSelected(branchId: String) { _formState.update { it.copy(selectedSubAcademyId = branchId, error = null) } }
+    fun onNextFeeDueDateChange(value: String) { _formState.update { it.copy(nextFeeDueDate = value.take(10)) } }
+    fun onStatusChange(value: String) { _formState.update { it.copy(status = value) } }
+
+    fun onAssignUniformFeeChange(value: Boolean) { _formState.update { it.copy(assignUniformFee = value) } }
+    fun onUniformAmountChange(value: String) { _formState.update { it.copy(uniformAmount = value.filter { ch -> ch.isDigit() }) } }
+    fun onUniformSizeChange(value: String) { _formState.update { it.copy(uniformSize = value) } }
+    fun onUniformPaidNowChange(value: Boolean) { _formState.update { it.copy(uniformPaidNow = value) } }
+    fun onUniformPaymentModeChange(value: String) { _formState.update { it.copy(uniformPaymentMode = value) } }
+
+    fun sendFilterAnnouncement(
+        students: List<Student>,
+        customMessage: String,
+        onResult: (ok: Boolean, message: String) -> Unit
+    ) {
+        val distinctIds = students.map { it.id }.filter { it.isNotBlank() }.distinct()
+        if (distinctIds.isEmpty()) {
+            onResult(false, "No students in this filter")
+            return
+        }
+        viewModelScope.launch {
+            operationsRepository.postPath(
+                "/api/v1/whatsapp/messages/bulk",
+                mapOf(
+                    "studentIds" to distinctIds,
+                    "messageType" to "CUSTOM",
+                    "customMessage" to customMessage.trim()
+                )
+            ).onSuccess {
+                onResult(true, "Announcement sent to ${distinctIds.size} student(s)")
+            }.onFailure { err ->
+                onResult(false, err.message ?: "Failed to send announcement")
+            }
         }
     }
 

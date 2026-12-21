@@ -3,22 +3,30 @@ package com.academymanager.shared.util
 import com.academymanager.domain.repository.OperationsRepository
 
 internal val APP_SECTION_TO_RESOURCES: Map<String, List<String>> = mapOf(
-    "Students" to listOf("STUDENTS"),
+    "Students" to listOf("STUDENTS", "PARENTS"),
     "Batches" to listOf("BATCHES", "ATTENDANCE", "TRAINING_SCHEDULES"),
-    "Fees" to listOf("FEES", "BILLING"),
+    "Fees" to listOf("FEES", "BILLING", "PAYMENTS"),
     "Tournament Fees" to listOf("FEES", "TOURNAMENTS"),
     "Enquiries" to listOf("ENQUIRIES"),
-    "Accounts" to listOf("ACCOUNTS"),
-    "Reports" to listOf("REPORTS"),
+    "Accounts" to listOf("ACCOUNTS", "EXPENSES", "INCOME", "INVOICES"),
+    "Reports" to listOf("REPORTS", "ANALYTICS"),
     "Team" to listOf("COACHES", "MANAGERS", "USERS"),
-    "Settings" to listOf("SETTINGS"),
+    "Settings" to listOf("SETTINGS", "PROFILE"),
     "Dropout Pool" to listOf("STUDENTS"),
     "Communicator" to listOf("OUTREACH", "NOTIFICATIONS"),
     "Tournaments" to listOf("TOURNAMENTS", "COURSES"),
     "Assessments" to listOf("EXAMS"),
     "Holidays" to listOf("HOLIDAYS"),
-    "Staff Attendance" to listOf("STAFF_ATTENDANCE")
+    "Staff Attendance" to listOf("STAFF_ATTENDANCE"),
+    "Academy Updates" to listOf("ACADEMY_UPDATES")
 )
+
+internal suspend fun loadPermissionTemplates(
+    operationsRepository: OperationsRepository
+): Result<List<Map<*, *>>> =
+    operationsRepository.getPath("/api/v1/permission-templates").map { res ->
+        res.rows("items").ifEmpty { res.rows("content") }.ifEmpty { res.rows("data") }
+    }
 
 internal suspend fun loadPublishedSectionsForUser(
     operationsRepository: OperationsRepository,

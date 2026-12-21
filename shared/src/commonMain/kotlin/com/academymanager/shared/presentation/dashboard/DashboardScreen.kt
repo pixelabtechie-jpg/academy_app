@@ -59,6 +59,7 @@ import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Star
@@ -147,6 +148,7 @@ fun DashboardScreen(
     onNavigateToOpsManagers: () -> Unit = {},
     onNavigateToEnquiries: () -> Unit = {},
     onNavigateToStaffAttendance: () -> Unit = {},
+    onNavigateToAccountsManager: () -> Unit = {},
     onNavigateToMyAttendance: () -> Unit = {},
     onNavigateToAcademySettings: () -> Unit = {},
     onNavigateToAcademyUpdates: () -> Unit = {},
@@ -157,6 +159,19 @@ fun DashboardScreen(
     onNavigateToCommunicator: () -> Unit = {},
     onNavigateToTournamentFees: () -> Unit = {},
     onNavigateToTournaments: () -> Unit = {},
+    onNavigateToUniforms: () -> Unit = {},
+    onNavigateToFeeLedger: () -> Unit = {},
+    onNavigateToStudentAccounts: () -> Unit = {},
+    onNavigateToRegistrationLinks: () -> Unit = {},
+    onNavigateToCourses: () -> Unit = {},
+    onNavigateToBrowse: () -> Unit = {},
+    onNavigateToTrainingSchedules: () -> Unit = {},
+    onNavigateToExams: () -> Unit = {},
+    onNavigateToBatchSignups: () -> Unit = {},
+    onNavigateToAppearanceSettings: () -> Unit = {},
+    onNavigateToStudentBulkImport: () -> Unit = {},
+    onNavigateToWhatsAppImport: () -> Unit = {},
+    onNavigateToTournamentShare: () -> Unit = {},
     onNavigateToDropoutPool: () -> Unit = {},
     onNavigateToFeedback: () -> Unit = {},
     onNavigateToHelpFaq: () -> Unit = {},
@@ -172,6 +187,7 @@ fun DashboardScreen(
     viewModel: DashboardViewModel = koinViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val fileExporter = com.academymanager.shared.platform.rememberPlatformFileExporter()
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     var selectedTab by rememberSaveable { mutableStateOf(HomeNavTab.HOME) }
@@ -197,7 +213,8 @@ fun DashboardScreen(
                         "Students" -> selectedTab = HomeNavTab.STUDENTS
                         "Dropout Pool" -> onNavigateToDropoutPool()
                         "Batches" -> selectedTab = HomeNavTab.BATCHES
-                        "Fees", "Accounts" -> selectedTab = HomeNavTab.FEES
+                        "Fees" -> selectedTab = HomeNavTab.FEES
+                        "Accounts" -> onNavigateToAccountsManager()
                         "Reports" -> selectedTab = HomeNavTab.REPORTS
                         "Team" -> onNavigateToCoaches()
                         "Enquiries" -> onNavigateToEnquiries()
@@ -273,12 +290,25 @@ fun DashboardScreen(
                         "Communicator" -> onNavigateToCommunicator()
                         "Enquiries" -> onNavigateToEnquiries()
                         "Staff Attendance" -> onNavigateToStaffAttendance()
+                        "Accounts Manager" -> onNavigateToAccountsManager()
                         "Academy Settings" -> onNavigateToAcademySettings()
                         "Owner Panel" -> onNavigateToOwnerPanel()
                         "Billing" -> onNavigateToBilling()
                         "Subscription" -> onNavigateToSubscription()
                         "Tournaments" -> onNavigateToTournaments()
                         "Tournament Fee" -> onNavigateToTournamentFees()
+                        "Fee Ledger" -> onNavigateToFeeLedger()
+                        "Student Accounts" -> onNavigateToStudentAccounts()
+                        "Invite Link" -> onNavigateToRegistrationLinks()
+                        "Courses" -> onNavigateToCourses()
+                        "Browse" -> onNavigateToBrowse()
+                        "Training Schedules" -> onNavigateToTrainingSchedules()
+                        "Exams" -> onNavigateToExams()
+                        "Batch Signups" -> onNavigateToBatchSignups()
+                        "Appearance & Theme" -> onNavigateToAppearanceSettings()
+                        "Student Bulk Import" -> onNavigateToStudentBulkImport()
+                        "WhatsApp Import" -> onNavigateToWhatsAppImport()
+                        "Tournament Share" -> onNavigateToTournamentShare()
                         "Holidays" -> onNavigateToHolidays()
                         "Dropout Pool" -> onNavigateToDropoutPool()
                         "Edit Profile" -> onNavigateToEditProfile()
@@ -367,6 +397,8 @@ fun DashboardScreen(
                                     onNavigateToAcademyUpdates = onNavigateToAcademyUpdates,
                                     onNavigateToOwnerPanel = onNavigateToOwnerPanel,
                                     onNavigateToFees = { selectedTab = HomeNavTab.FEES },
+                                    onNavigateToTournaments = onNavigateToTournaments,
+                                    onNavigateToUniforms = onNavigateToUniforms,
                                     onBatchClick = onBatchClick,
                                     onShowDialog = { title, msg ->
                                         activeDialogTitle = title
@@ -390,6 +422,8 @@ fun DashboardScreen(
                             StudentListScreen(
                                 onStudentClick = onStudentClick,
                                 onAddStudentClick = onNavigateToAddStudent,
+                                onImportClick = onNavigateToStudentBulkImport,
+                                onInviteLinkClick = onNavigateToRegistrationLinks,
                                 showTopBar = false
                             )
                         }
@@ -403,8 +437,47 @@ fun DashboardScreen(
                             ReportsTabContent(
                                 uiState = uiState,
                                 onExportClick = { format ->
-                                    activeDialogTitle = "Export $format"
-                                    activeDialogMessage = "Exporting reports isn't available in the app yet."
+                                    val isPdf = format.contains("PDF", ignoreCase = true)
+                                    val safeName = format.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_').ifBlank { "report" }
+                                    val content = if (isPdf) {
+                                        buildString {
+                                            appendLine("Academy Performance Report (${uiState.currentDateFormatted})")
+                                            appendLine("Location Filter: ${uiState.selectedLocation}")
+                                            appendLine("----------------------------------------")
+                                            appendLine("Total Students: ${uiState.stats.totalStudents}")
+                                            appendLine("Today's Batches: ${uiState.todayBatches.size}")
+                                            appendLine("Coaches: ${uiState.coaches.size}")
+                                            appendLine("Total Revenue: INR ${uiState.totalRevenue.toLong()}")
+                                            appendLine("Pending Dues: INR ${uiState.pendingDuesAmount.toLong()} (${uiState.pendingDuesCount} invoices)")
+                                            if (uiState.todayBatches.isNotEmpty()) {
+                                                appendLine()
+                                                appendLine("Today's Batches:")
+                                                uiState.todayBatches.forEach { b ->
+                                                    appendLine("- ${b.name} (${b.schedule.startTime} - ${b.schedule.endTime})")
+                                                }
+                                            }
+                                        }
+                                    } else {
+                                        buildString {
+                                            appendLine("Metric,Value")
+                                            appendLine("Date,\"${uiState.currentDateFormatted}\"")
+                                            appendLine("Location,\"${uiState.selectedLocation}\"")
+                                            appendLine("Total Students,${uiState.stats.totalStudents}")
+                                            appendLine("Today's Batches,${uiState.todayBatches.size}")
+                                            appendLine("Coaches,${uiState.coaches.size}")
+                                            appendLine("Total Revenue,${uiState.totalRevenue}")
+                                            appendLine("Pending Dues Amount,${uiState.pendingDuesAmount}")
+                                            appendLine("Pending Dues Count,${uiState.pendingDuesCount}")
+                                        }
+                                    }
+                                    fileExporter.exportAndShare(
+                                        fileName = "academy_$safeName.${if (isPdf) "pdf" else "csv"}",
+                                        mimeType = if (isPdf) "application/pdf" else "text/csv",
+                                        content = content
+                                    ) { _, msg ->
+                                        activeDialogTitle = "Export $format"
+                                        activeDialogMessage = msg
+                                    }
                                 }
                             )
                         }
@@ -550,6 +623,8 @@ private fun ModernHomeContent(
     onNavigateToAcademyUpdates: () -> Unit,
     onNavigateToOwnerPanel: () -> Unit,
     onNavigateToFees: () -> Unit,
+    onNavigateToTournaments: () -> Unit,
+    onNavigateToUniforms: () -> Unit,
     onBatchClick: (String) -> Unit,
     onShowDialog: (String, String) -> Unit
 ) {
@@ -888,6 +963,12 @@ private fun ModernHomeContent(
                 }
                 if (uiState.hasPermission("MANAGERS")) {
                     add(Triple("Ops Managers", "Delegate operations", Icons.Default.AccountBox) to onNavigateToOpsManagers)
+                }
+                if (uiState.hasPermission("TOURNAMENTS")) {
+                    add(Triple("Tournaments", "Events & brackets", Icons.Default.Star) to onNavigateToTournaments)
+                }
+                if (uiState.hasPermission("FEES") || uiState.hasPermission("STUDENTS")) {
+                    add(Triple("Uniforms", "Uniform fees & kits", Icons.Default.ShoppingCart) to onNavigateToUniforms)
                 }
             }
             if (quickActions.isNotEmpty()) {
@@ -1920,6 +2001,15 @@ private fun AcademyDrawerContent(
                         ) { onMenuAction("Staff Attendance") }
                         hasOpsItem = true
                     }
+                    if (uiState.hasPermission("ACCOUNTS")) {
+                        if (hasOpsItem) DrawerDivider()
+                        DrawerMenuItem(
+                            icon = WalletPaymentIcon,
+                            title = "Accounts Manager",
+                            subtitle = "Income, expenses & reports"
+                        ) { onMenuAction("Accounts Manager") }
+                        hasOpsItem = true
+                    }
                     if (uiState.hasPermission("BATCHES")) {
                         if (hasOpsItem) DrawerDivider()
                         DrawerMenuItem(
@@ -1945,6 +2035,71 @@ private fun AcademyDrawerContent(
                             title = "Communicator",
                             subtitle = "Notices & announcements"
                         ) { onMenuAction("Communicator") }
+                        hasOpsItem = true
+                    }
+                    if (uiState.hasPermission("FEES")) {
+                        if (hasOpsItem) DrawerDivider()
+                        DrawerMenuItem(
+                            icon = WalletPaymentIcon,
+                            title = "Fee Ledger",
+                            subtitle = "Adjustments & waivers"
+                        ) { onMenuAction("Fee Ledger") }
+                        hasOpsItem = true
+                    }
+                    if (uiState.hasPermission("STUDENTS")) {
+                        if (hasOpsItem) DrawerDivider()
+                        DrawerMenuItem(
+                            icon = Icons.Default.Person,
+                            title = "Student Accounts",
+                            subtitle = "Logins & password reset"
+                        ) { onMenuAction("Student Accounts") }
+                        hasOpsItem = true
+                    }
+                    if (uiState.userRole == UserRole.COACH || uiState.hasPermission("STUDENTS")) {
+                        if (hasOpsItem) DrawerDivider()
+                        DrawerMenuItem(
+                            icon = Icons.Default.Add,
+                            title = "Invite Link",
+                            subtitle = "Send link to student"
+                        ) { onMenuAction("Invite Link") }
+                        hasOpsItem = true
+                    }
+                    if (uiState.hasPermission("COURSES") || uiState.hasPermission("BATCHES")) {
+                        if (hasOpsItem) DrawerDivider()
+                        DrawerMenuItem(
+                            icon = Icons.Default.DateRange,
+                            title = "Courses",
+                            subtitle = "Training tracks"
+                        ) { onMenuAction("Courses") }
+                        hasOpsItem = true
+                    }
+                    if (hasOpsItem) DrawerDivider()
+                    DrawerMenuItem(
+                        icon = Icons.Default.Search,
+                        title = "Browse",
+                        subtitle = "Global search"
+                    ) { onMenuAction("Browse") }
+                    if (uiState.hasPermission("BATCHES")) {
+                        DrawerDivider()
+                        DrawerMenuItem(
+                            icon = Icons.Default.DateRange,
+                            title = "Training Schedules",
+                            subtitle = "Drill plans & sessions"
+                        ) { onMenuAction("Training Schedules") }
+                        DrawerDivider()
+                        DrawerMenuItem(
+                            icon = Icons.Default.CheckCircle,
+                            title = "Exams",
+                            subtitle = "Assessments & marks"
+                        ) { onMenuAction("Exams") }
+                    }
+                    if (uiState.hasPermission("TOURNAMENTS")) {
+                        DrawerDivider()
+                        DrawerMenuItem(
+                            icon = Icons.Default.Star,
+                            title = "Tournament Share",
+                            subtitle = "Public registration links"
+                        ) { onMenuAction("Tournament Share") }
                     }
                 }
             }

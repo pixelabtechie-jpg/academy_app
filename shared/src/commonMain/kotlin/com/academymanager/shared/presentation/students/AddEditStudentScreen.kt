@@ -40,13 +40,21 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import com.academymanager.shared.presentation.uniforms.UniformConfigStore
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
@@ -69,9 +77,11 @@ import androidx.compose.ui.unit.sp
 import org.koin.compose.viewmodel.koinViewModel
 import com.academymanager.core.ui.components.AcademySportIcon
 import com.academymanager.core.ui.components.GlassCard
+import com.academymanager.core.ui.components.GlassDatePickerDialog
 import com.academymanager.core.ui.components.GlassPalette
 import com.academymanager.core.ui.components.LightGlassBackdrop
 import com.academymanager.core.ui.components.LoadingScreen
+import com.academymanager.core.ui.components.glassTextFieldColors
 import com.academymanager.core.common.toFormattedDate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -86,6 +96,9 @@ fun AddEditStudentScreen(
 ) {
     val state by viewModel.formState.collectAsState()
     var showDatePicker by remember { mutableStateOf(false) }
+    var showJoiningDatePicker by remember { mutableStateOf(false) }
+    var showNextDueDatePicker by remember { mutableStateOf(false) }
+    var branchMenuExpanded by remember { mutableStateOf(false) }
     var passwordVisible by remember { mutableStateOf(false) }
 
     LaunchedEffect(studentId, preselectedBatchId) {
@@ -133,29 +146,25 @@ fun AddEditStudentScreen(
     }
 
     if (showDatePicker) {
-        val datePickerState = rememberDatePickerState()
-        DatePickerDialog(
-            onDismissRequest = { showDatePicker = false },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        datePickerState.selectedDateMillis?.let { millis ->
-                            viewModel.onDobChange(millis.toFormattedDate("dd/MM/yyyy"))
-                        }
-                        showDatePicker = false
-                    }
-                ) {
-                    Text("OK", color = GlassPalette.ElectricBlue, fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) {
-                    Text("Cancel", color = GlassPalette.DarkMuted)
-                }
-            }
-        ) {
-            DatePicker(state = datePickerState)
-        }
+        GlassDatePickerDialog(
+            onDismiss = { showDatePicker = false },
+            pattern = "dd/MM/yyyy",
+            onDateSelected = viewModel::onDobChange
+        )
+    }
+    if (showJoiningDatePicker) {
+        GlassDatePickerDialog(
+            onDismiss = { showJoiningDatePicker = false },
+            pattern = "dd/MM/yyyy",
+            onDateSelected = viewModel::onJoiningDateChange
+        )
+    }
+    if (showNextDueDatePicker) {
+        GlassDatePickerDialog(
+            onDismiss = { showNextDueDatePicker = false },
+            pattern = "yyyy-MM-dd",
+            onDateSelected = viewModel::onNextFeeDueDateChange
+        )
     }
 
     LightGlassBackdrop {
@@ -277,25 +286,82 @@ fun AddEditStudentScreen(
                                 modifier = Modifier.fillMaxWidth()
                             )
 
-                            OutlinedTextField(
-                                value = state.dob,
-                                onValueChange = viewModel::onDobChange,
-                                label = { Text("Date of Birth (DD/MM/YYYY)") },
-                                trailingIcon = {
-                                    IconButton(onClick = { showDatePicker = true }) {
-                                        Icon(
-                                            imageVector = Icons.Default.DateRange,
-                                            contentDescription = "Pick Date of Birth",
-                                            tint = GlassPalette.ElectricBlue
-                                        )
+                            Box(modifier = Modifier.fillMaxWidth()) {
+                                OutlinedTextField(
+                                    value = state.dob,
+                                    onValueChange = viewModel::onDobChange,
+                                    label = { Text("Date of Birth (DD/MM/YYYY)") },
+                                    readOnly = true,
+                                    trailingIcon = {
+                                        IconButton(onClick = { showDatePicker = true }) {
+                                            Icon(
+                                                imageVector = Icons.Default.DateRange,
+                                                contentDescription = "Pick Date of Birth",
+                                                tint = GlassPalette.ElectricBlue
+                                            )
+                                        }
+                                    },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = studentGlassFieldColors(),
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .matchParentSize()
+                                        .clickable { showDatePicker = true }
+                                )
+                            }
+
+                            if (state.availableBranches.isNotEmpty()) {
+                                val selectedBranchName = state.availableBranches
+                                    .firstOrNull { it.first == state.selectedSubAcademyId }
+                                    ?.second
+                                    .orEmpty()
+                                ExposedDropdownMenuBox(
+                                    expanded = branchMenuExpanded,
+                                    onExpandedChange = { branchMenuExpanded = it },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    OutlinedTextField(
+                                        value = selectedBranchName,
+                                        onValueChange = {},
+                                        readOnly = true,
+                                        label = { Text("Branch / Location") },
+                                        placeholder = { Text("Select branch") },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Default.LocationOn,
+                                                contentDescription = null,
+                                                tint = GlassPalette.ElectricBlue
+                                            )
+                                        },
+                                        trailingIcon = {
+                                            ExposedDropdownMenuDefaults.TrailingIcon(expanded = branchMenuExpanded)
+                                        },
+                                        singleLine = true,
+                                        shape = RoundedCornerShape(14.dp),
+                                        colors = studentGlassFieldColors(),
+                                        modifier = Modifier
+                                            .menuAnchor()
+                                            .fillMaxWidth()
+                                    )
+                                    ExposedDropdownMenu(
+                                        expanded = branchMenuExpanded,
+                                        onDismissRequest = { branchMenuExpanded = false }
+                                    ) {
+                                        state.availableBranches.forEach { (id, name) ->
+                                            DropdownMenuItem(
+                                                text = { Text(name, color = GlassPalette.ObsidianBlack) },
+                                                onClick = {
+                                                    viewModel.onBranchSelected(id)
+                                                    branchMenuExpanded = false
+                                                }
+                                            )
+                                        }
                                     }
-                                },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                                shape = RoundedCornerShape(14.dp),
-                                colors = studentGlassFieldColors(),
-                                modifier = Modifier.fillMaxWidth()
-                            )
+                                }
+                            }
 
                             OutlinedTextField(
                                 value = state.alternatePhone,
@@ -502,16 +568,33 @@ fun AddEditStudentScreen(
                                     colors = studentGlassFieldColors(),
                                     modifier = Modifier.weight(1f)
                                 )
-                                OutlinedTextField(
-                                    value = state.joiningDate,
-                                    onValueChange = viewModel::onJoiningDateChange,
-                                    label = { Text("Joining Date") },
-                                    placeholder = { Text("DD/MM/YYYY") },
-                                    singleLine = true,
-                                    shape = RoundedCornerShape(14.dp),
-                                    colors = studentGlassFieldColors(),
-                                    modifier = Modifier.weight(1f)
-                                )
+                                Box(modifier = Modifier.weight(1f)) {
+                                    OutlinedTextField(
+                                        value = state.joiningDate,
+                                        onValueChange = viewModel::onJoiningDateChange,
+                                        label = { Text("Joining Date") },
+                                        placeholder = { Text("DD/MM/YYYY") },
+                                        readOnly = true,
+                                        trailingIcon = {
+                                            IconButton(onClick = { showJoiningDatePicker = true }) {
+                                                Icon(
+                                                    imageVector = Icons.Default.DateRange,
+                                                    contentDescription = "Pick Joining Date",
+                                                    tint = GlassPalette.ElectricBlue
+                                                )
+                                            }
+                                        },
+                                        singleLine = true,
+                                        shape = RoundedCornerShape(14.dp),
+                                        colors = studentGlassFieldColors(),
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .matchParentSize()
+                                            .clickable { showJoiningDatePicker = true }
+                                    )
+                                }
                             }
                         }
                     }
@@ -574,6 +657,80 @@ fun AddEditStudentScreen(
                                 colors = studentGlassFieldColors(),
                                 modifier = Modifier.fillMaxWidth()
                             )
+
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedTextField(
+                                    value = state.admissionNumber,
+                                    onValueChange = viewModel::onAdmissionNumberChange,
+                                    label = { Text("Admission No.") },
+                                    placeholder = { Text("Auto or custom") },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = studentGlassFieldColors(),
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Box(modifier = Modifier.weight(1f)) {
+                                    OutlinedTextField(
+                                        value = state.nextFeeDueDate,
+                                        onValueChange = viewModel::onNextFeeDueDateChange,
+                                        label = { Text("Next Fee Due") },
+                                        placeholder = { Text("YYYY-MM-DD") },
+                                        readOnly = true,
+                                        trailingIcon = {
+                                            IconButton(onClick = { showNextDueDatePicker = true }) {
+                                                Icon(
+                                                    imageVector = Icons.Default.DateRange,
+                                                    contentDescription = "Pick Next Fee Due Date",
+                                                    tint = GlassPalette.ElectricBlue
+                                                )
+                                            }
+                                        },
+                                        singleLine = true,
+                                        shape = RoundedCornerShape(14.dp),
+                                        colors = studentGlassFieldColors(),
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .matchParentSize()
+                                            .clickable { showNextDueDatePicker = true }
+                                    )
+                                }
+                            }
+
+                            Text(
+                                text = "Status",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = GlassPalette.DarkMuted
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                listOf("ACTIVE" to "Active", "INACTIVE" to "Inactive", "DROPOUT" to "Dropout").forEach { (code, label) ->
+                                    val selected = state.status.equals(code, ignoreCase = true)
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(50))
+                                            .background(if (selected) GlassPalette.ElectricBlue else GlassPalette.SubtleFill)
+                                            .border(
+                                                1.dp,
+                                                if (selected) GlassPalette.ElectricBlue else GlassPalette.Hairline,
+                                                RoundedCornerShape(50)
+                                            )
+                                            .clickable { viewModel.onStatusChange(code) }
+                                            .padding(horizontal = 14.dp, vertical = 7.dp)
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (selected) Color.White else GlassPalette.ObsidianBlack
+                                        )
+                                    }
+                                }
+                            }
 
                             OutlinedTextField(
                                 value = state.photoUrl,
@@ -653,6 +810,134 @@ fun AddEditStudentScreen(
                                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                                 color = if (isSelected) Color.White else GlassPalette.ObsidianBlack
                                             )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (!state.isEditMode) {
+                        GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp, alpha = 0.88f) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "Assign Uniform Fee",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = GlassPalette.ObsidianBlack
+                                        )
+                                        Text(
+                                            text = "Automatically assign uniform fee on registration",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = GlassPalette.DarkMuted
+                                        )
+                                    }
+                                    Switch(
+                                        checked = state.assignUniformFee,
+                                        onCheckedChange = viewModel::onAssignUniformFeeChange,
+                                        colors = SwitchDefaults.colors(checkedTrackColor = GlassPalette.ElectricBlue)
+                                    )
+                                }
+
+                                if (state.assignUniformFee) {
+                                    OutlinedTextField(
+                                        value = state.uniformAmount,
+                                        onValueChange = viewModel::onUniformAmountChange,
+                                        label = { Text("Uniform Fee Amount (₹)") },
+                                        singleLine = true,
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                        colors = glassTextFieldColors(),
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+
+                                    Text(
+                                        text = "Uniform Size",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = GlassPalette.DarkMuted
+                                    )
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        UniformConfigStore.sizes.forEach { sz ->
+                                            val selected = state.uniformSize == sz
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .background(if (selected) GlassPalette.IceBlue else GlassPalette.SubtleFill)
+                                                    .border(
+                                                        1.dp,
+                                                        if (selected) GlassPalette.ElectricBlue else GlassPalette.Hairline,
+                                                        RoundedCornerShape(8.dp)
+                                                    )
+                                                    .clickable { viewModel.onUniformSizeChange(sz) }
+                                                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                                            ) {
+                                                Text(
+                                                    text = sz,
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = if (selected) GlassPalette.ElectricBlue else GlassPalette.DarkMuted
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "Paid at registration",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = GlassPalette.ObsidianBlack
+                                        )
+                                        Switch(
+                                            checked = state.uniformPaidNow,
+                                            onCheckedChange = viewModel::onUniformPaidNowChange,
+                                            colors = SwitchDefaults.colors(checkedTrackColor = Color(0xFF10B981))
+                                        )
+                                    }
+
+                                    if (state.uniformPaidNow) {
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            UniformConfigStore.paymentModes.forEach { mode ->
+                                                val selected = state.uniformPaymentMode == mode
+                                                Box(
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(8.dp))
+                                                        .background(if (selected) GlassPalette.IceBlue else GlassPalette.SubtleFill)
+                                                        .border(
+                                                            1.dp,
+                                                            if (selected) GlassPalette.ElectricBlue else GlassPalette.Hairline,
+                                                            RoundedCornerShape(8.dp)
+                                                        )
+                                                        .clickable { viewModel.onUniformPaymentModeChange(mode) }
+                                                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                                                ) {
+                                                    Text(
+                                                        text = mode.replace("_", " "),
+                                                        fontSize = 11.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = if (selected) GlassPalette.ElectricBlue else GlassPalette.DarkMuted
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }

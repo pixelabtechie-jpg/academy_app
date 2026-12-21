@@ -33,6 +33,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -71,6 +72,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.koin.compose.viewmodel.koinViewModel
 import com.academymanager.core.ui.components.GlassCard
+import com.academymanager.core.ui.components.GlassDatePickerDialog
 import com.academymanager.core.ui.components.GlassPalette
 import com.academymanager.core.ui.components.LightGlassBackdrop
 import com.academymanager.core.ui.components.glassTextFieldColors
@@ -105,6 +107,9 @@ fun TournamentFeesScreen(
     var totalCost by remember { mutableStateOf("") }
     var feeMonth by remember { mutableStateOf(currentTimeMillis().toFormattedDate("yyyy-MM")) }
     var notes by remember { mutableStateOf("") }
+    var showStartDatePicker by remember { mutableStateOf(false) }
+    var showEndDatePicker by remember { mutableStateOf(false) }
+    var showFeeMonthPicker by remember { mutableStateOf(false) }
 
     val selectedStudents = remember { mutableStateListOf<String>() }
     var showSelectStudentsSheet by remember { mutableStateOf(false) }
@@ -302,25 +307,43 @@ fun TournamentFeesScreen(
                                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text("START DATE *", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = GlassPalette.DarkMuted)
-                                        OutlinedTextField(
-                                            value = startDate,
-                                            onValueChange = { startDate = it },
-                                            singleLine = true,
-                                            shape = RoundedCornerShape(14.dp),
-                                            colors = glassTextFieldColors(),
-                                            modifier = Modifier.fillMaxWidth()
-                                        )
+                                        Box(modifier = Modifier.fillMaxWidth()) {
+                                            OutlinedTextField(
+                                                value = startDate,
+                                                onValueChange = { startDate = it },
+                                                readOnly = true,
+                                                trailingIcon = {
+                                                    IconButton(onClick = { showStartDatePicker = true }) {
+                                                        Icon(Icons.Default.DateRange, contentDescription = "Pick Start Date", tint = GlassPalette.ElectricBlue)
+                                                    }
+                                                },
+                                                singleLine = true,
+                                                shape = RoundedCornerShape(14.dp),
+                                                colors = glassTextFieldColors(),
+                                                modifier = Modifier.fillMaxWidth()
+                                            )
+                                            Box(modifier = Modifier.matchParentSize().clickable { showStartDatePicker = true })
+                                        }
                                     }
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text("END DATE *", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = GlassPalette.DarkMuted)
-                                        OutlinedTextField(
-                                            value = endDate,
-                                            onValueChange = { endDate = it },
-                                            singleLine = true,
-                                            shape = RoundedCornerShape(14.dp),
-                                            colors = glassTextFieldColors(),
-                                            modifier = Modifier.fillMaxWidth()
-                                        )
+                                        Box(modifier = Modifier.fillMaxWidth()) {
+                                            OutlinedTextField(
+                                                value = endDate,
+                                                onValueChange = { endDate = it },
+                                                readOnly = true,
+                                                trailingIcon = {
+                                                    IconButton(onClick = { showEndDatePicker = true }) {
+                                                        Icon(Icons.Default.DateRange, contentDescription = "Pick End Date", tint = GlassPalette.ElectricBlue)
+                                                    }
+                                                },
+                                                singleLine = true,
+                                                shape = RoundedCornerShape(14.dp),
+                                                colors = glassTextFieldColors(),
+                                                modifier = Modifier.fillMaxWidth()
+                                            )
+                                            Box(modifier = Modifier.matchParentSize().clickable { showEndDatePicker = true })
+                                        }
                                     }
                                 }
 
@@ -339,15 +362,45 @@ fun TournamentFeesScreen(
                                     }
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text("ADD TO FEE MONTH *", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = GlassPalette.DarkMuted)
-                                        OutlinedTextField(
-                                            value = feeMonth,
-                                            onValueChange = { feeMonth = it },
-                                            singleLine = true,
-                                            shape = RoundedCornerShape(14.dp),
-                                            colors = glassTextFieldColors(),
-                                            modifier = Modifier.fillMaxWidth()
-                                        )
+                                        Box(modifier = Modifier.fillMaxWidth()) {
+                                            OutlinedTextField(
+                                                value = feeMonth,
+                                                onValueChange = { feeMonth = it },
+                                                readOnly = true,
+                                                trailingIcon = {
+                                                    IconButton(onClick = { showFeeMonthPicker = true }) {
+                                                        Icon(Icons.Default.DateRange, contentDescription = "Pick Fee Month", tint = GlassPalette.ElectricBlue)
+                                                    }
+                                                },
+                                                singleLine = true,
+                                                shape = RoundedCornerShape(14.dp),
+                                                colors = glassTextFieldColors(),
+                                                modifier = Modifier.fillMaxWidth()
+                                            )
+                                            Box(modifier = Modifier.matchParentSize().clickable { showFeeMonthPicker = true })
+                                        }
                                     }
+                                }
+                                if (showStartDatePicker) {
+                                    GlassDatePickerDialog(
+                                        onDismiss = { showStartDatePicker = false },
+                                        pattern = "yyyy-MM-dd",
+                                        onDateSelected = { startDate = it }
+                                    )
+                                }
+                                if (showEndDatePicker) {
+                                    GlassDatePickerDialog(
+                                        onDismiss = { showEndDatePicker = false },
+                                        pattern = "yyyy-MM-dd",
+                                        onDateSelected = { endDate = it }
+                                    )
+                                }
+                                if (showFeeMonthPicker) {
+                                    GlassDatePickerDialog(
+                                        onDismiss = { showFeeMonthPicker = false },
+                                        pattern = "yyyy-MM",
+                                        onDateSelected = { feeMonth = it }
+                                    )
                                 }
 
                                 Text("NOTES (OPTIONAL)", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = GlassPalette.DarkMuted)

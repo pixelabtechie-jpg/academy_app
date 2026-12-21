@@ -1,38 +1,46 @@
-Academy Manager - Missing Backend API
-Updated: 2026-12-17
+MISSING BACKEND API — Parent Duration Discounts & Multi-Month Fee Checkout
+===========================================================================
 
-1. ACADEMY REGISTER / PUBLIC SIGNUP
-   - Currently, there is no enabled public endpoint for registering a new academy or
-     submitting a signup enquiry from the Get Started screen ("Launch Workspace"):
-     - POST /api/v1/auth/register is explicitly blocked (`@PreAuthorize("denyAll()")` in
-       AuthController and `.requestMatchers("/api/v1/auth/register").denyAll()` in
-       SecurityConfig).
-     - POST /api/v1/enquiries and POST /api/v1/billing/academy-requests both require an
-       authenticated JWT and return 401 Unauthorized when called during signup.
+1. Expose Duration Discounts & Monthly Fee to Parents / Students
+----------------------------------------------------------------
+Problem:
+- GET /api/v1/settings requires SETTINGS:VIEW permission, so Parent logins receive 403 Forbidden and cannot read `durationDiscountsJson`.
+- GET /api/parent/students/{studentId}/fees (StudentFeesResponse) does not include `monthlyFee` or `durationDiscountsJson`, so the app cannot reliably calculate multi-month fee discounts across separate parent devices.
 
-   - Needed in backend:
-     Enable POST /api/v1/auth/register (or expose a public endpoint under `/api/v1/public/**`,
-     such as POST /api/v1/public/academy-requests or POST /api/v1/public/enquiries).
+Recommended Update:
+Endpoint: GET /api/parent/students/{studentId}/fees
+(and optionally GET /api/student/fees for student view)
 
-   - Payloads:
-     a) Existing backend `RegisterAcademyRequest` DTO (`POST /api/v1/auth/register`):
-        {
-          "academyName": "String (required)",
-          "academyCode": "String (required)",
-          "adminName": "String (required)",
-          "adminEmail": "String (required, email)",
-          "password": "String (required, min 8 chars)",
-          "phone": "String (optional)",
-          "branchName": "String (optional)"
-        }
+Add these fields to `StudentFeesResponse`:
+{
+  "monthlyFee": 3000.00,
+  "durationDiscounts": {
+    "3": 5,
+    "6": 10,
+    "12": 15
+  }
+}
 
-     b) Current mobile app Get Started signup payload (`AuthViewModel.submitAcademyEnquiry`):
-        {
-          "fullName": "String (required)",
-          "phone": "String (required, 10+ digits)",
-          "email": "String (optional)",
-          "sport": "String (optional, first selected sport)",
-          "source": "Get Started",
-          "status": "NEW",
-          "notes": "Academy: <academyName>\nCity: <city>\nSports: <sports>\nStudents: <studentCountTier>\nHeard via: <referralSource>\n<message>"
-        }
+(Alternatively, return `durationDiscountsJson`: "{\"3\":5,\"6\":10,\"12\":15}".
+1-month payments always have 0% discount. Discounts apply strictly to `monthlyFee`, NOT to total `remainingFees` / balance due.)
+
+
+2. Accept Multi-Month Duration in Parent Payment Checkout
+---------------------------------------------------------
+Endpoint: POST /api/parent/payments/checkout
+
+Expected Request Payload:
+{
+  "items": [
+    {
+      "studentId": "UUID",
+      "amount": 8550.00,
+      "durationMonths": 3
+    }
+  ]
+}
+
+Notes:
+- `durationMonths` is one of: 1, 3, 6, 12.
+- Backend should validate the discount percentage from `academy_settings.duration_discounts_json` and compute/verify the payable amount from `student.monthly_fee * durationMonths * (1 - discount / 100)`.
+- For `durationMonths = 1`, no discount applies (0%).

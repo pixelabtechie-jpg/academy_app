@@ -220,6 +220,45 @@ class FeeViewModel constructor(
         }
     }
 
+    fun generateMonthlyFees(
+        month: String,
+        onResult: (ok: Boolean, message: String) -> Unit
+    ) {
+        val trimmed = month.trim()
+        if (!Regex("^\\d{4}-\\d{2}$").matches(trimmed)) {
+            onResult(false, "Enter month in YYYY-MM format")
+            return
+        }
+        viewModelScope.launch {
+            operationsRepository.postPath(
+                "/api/v1/fees/generate-monthly",
+                mapOf("month" to trimmed)
+            ).onSuccess { res ->
+                val generated = (res["generated"] as? Number)?.toInt() ?: 0
+                val skipped = (res["skipped"] as? Number)?.toInt() ?: 0
+                val failed = (res["failed"] as? Number)?.toInt() ?: 0
+                loadFees()
+                onResult(true, "$trimmed: $generated generated, $skipped skipped, $failed failed")
+            }.onFailure { err ->
+                onResult(false, err.message ?: "Failed to generate monthly fees")
+            }
+        }
+    }
+
+    fun loadGenerationRuns(onLoaded: (List<Map<String, Any?>>) -> Unit) {
+        viewModelScope.launch {
+            operationsRepository.getPath("/api/v1/fees/generation-runs?limit=5")
+                .onSuccess { res ->
+                    @Suppress("UNCHECKED_CAST")
+                    val list = (res["items"] as? List<Map<String, Any?>>)
+                        ?: (res["data"] as? List<Map<String, Any?>>)
+                        ?: emptyList()
+                    onLoaded(list)
+                }
+                .onFailure { onLoaded(emptyList()) }
+        }
+    }
+
     fun createFeeInvoice(studentId: String, amount: Double, dueInDays: Int) {
         viewModelScope.launch {
             val academyId = cachedAcademyId

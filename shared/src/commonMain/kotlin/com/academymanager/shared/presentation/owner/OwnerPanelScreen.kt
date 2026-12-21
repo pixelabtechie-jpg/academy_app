@@ -79,6 +79,7 @@ import com.academymanager.core.ui.components.GlassPalette
 import com.academymanager.core.ui.components.LightGlassBackdrop
 import com.academymanager.core.ui.components.WalletPaymentIcon
 import com.academymanager.core.ui.components.glassTextFieldColors
+import com.academymanager.shared.platform.rememberPlatformFileExporter
 import com.academymanager.shared.presentation.batches.BatchViewModel
 import com.academymanager.shared.presentation.dashboard.DashboardViewModel
 import com.academymanager.shared.presentation.locations.LocationViewModel
@@ -634,6 +635,7 @@ fun OwnerAllStudentsScreen(
     val state by viewModel.listState.collectAsState()
     var search by remember { mutableStateOf("") }
     val snackbarHostState = remember { SnackbarHostState() }
+    val fileExporter = rememberPlatformFileExporter()
     val scope = rememberCoroutineScope()
 
     val filtered = remember(state.students, search) {
@@ -660,7 +662,31 @@ fun OwnerAllStudentsScreen(
                     badgeCount = "${filtered.size}",
                     trailingActionLabel = "XLS",
                     onTrailingAction = {
-                        scope.launch { snackbarHostState.showSnackbar("Exporting to XLS isn't available in the app yet.") }
+                        val csv = buildString {
+                            appendLine("Name,Phone,Parent Name,Parent Phone,Status,Monthly Fee,Joining Date,Admission No")
+                            filtered.forEach { s ->
+                                fun esc(v: String) = "\"${v.replace("\"", "\"\"")}\""
+                                appendLine(
+                                    listOf(
+                                        esc(s.name),
+                                        esc(s.phone),
+                                        esc(s.parentName),
+                                        esc(s.emergencyContact),
+                                        esc(s.status.ifBlank { "ACTIVE" }),
+                                        s.monthlyFee?.toString().orEmpty(),
+                                        esc(s.joiningDate),
+                                        esc(s.admissionNumber)
+                                    ).joinToString(",")
+                                )
+                            }
+                        }
+                        fileExporter.exportAndShare(
+                            fileName = "owner_students_export.csv",
+                            mimeType = "text/csv",
+                            content = csv
+                        ) { _, msg ->
+                            scope.launch { snackbarHostState.showSnackbar(msg) }
+                        }
                     },
                     onBack = onBack
                 )

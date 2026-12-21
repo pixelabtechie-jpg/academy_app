@@ -13,4 +13,19 @@ interface OperationsRepository {
     suspend fun postPath(path: String, body: Map<String, Any> = emptyMap()): Result<Map<String, Any?>>
     suspend fun putPath(path: String, body: Map<String, Any> = emptyMap()): Result<Map<String, Any?>>
     suspend fun deletePath(path: String): Result<Unit>
+    suspend fun uploadFile(
+        path: String,
+        bytes: ByteArray,
+        fileName: String,
+        mimeType: String,
+        fieldName: String = "file"
+    ): Result<Map<String, Any?>>
+    suspend fun submitMultipartJson(
+        path: String,
+        data: Map<String, Any>,
+        fileFieldName: String,
+        bytes: ByteArray,
+        fileName: String,
+        mimeType: String
+    ): Result<Map<String, Any?>>
 }

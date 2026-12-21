@@ -100,6 +100,7 @@ import androidx.lifecycle.viewModelScope
 import com.academymanager.core.ui.components.AcademySportIcon
 import com.academymanager.core.ui.components.EmptyState
 import com.academymanager.core.ui.components.GlassCard
+import com.academymanager.core.ui.components.GlassDatePickerDialog
 import com.academymanager.core.ui.components.GlassPullToRefreshBox
 import com.academymanager.core.ui.components.GlassPalette
 import com.academymanager.core.ui.components.LightGlassBackdrop
@@ -239,7 +240,12 @@ class CoachManagementViewModel constructor(
         password: String = "",
         title: String = "",
         gender: String = "",
-        sports: String = ""
+        sports: String = "",
+        specialization: String = "",
+        salary: Double = 0.0,
+        dateOfBirth: String = "",
+        joiningDate: String = "",
+        rfidUid: String = ""
     ) {
         if (name.isBlank() || phone.isBlank()) return
         viewModelScope.launch {
@@ -250,12 +256,16 @@ class CoachManagementViewModel constructor(
                 name = name.trim(),
                 phone = phone.trim(),
                 batchIds = emptyList(),
-                salary = 0.0,
+                salary = salary,
                 email = email.trim(),
                 password = password.trim(),
                 title = title.trim(),
                 gender = gender.trim(),
-                sports = sports.trim()
+                sports = sports.trim(),
+                specialization = specialization.trim(),
+                dateOfBirth = dateOfBirth.trim(),
+                joiningDate = joiningDate.trim(),
+                rfidUid = rfidUid.trim()
             )
             coachRepository.addCoach(newCoach).fold(
                 onSuccess = {
@@ -464,8 +474,8 @@ fun ManageCoachesScreen(
         ) {
             AddCoachSheetContent(
                 onDismiss = { showAddSheet = false },
-                onAddCoach = { name, phone, email, password, title, gender, sports ->
-                    viewModel.addCoach(name, phone, email, password, title, gender, sports)
+                onAddCoach = { name, phone, email, password, title, gender, sports, specialization, salary, dob, joiningDate, rfidUid ->
+                    viewModel.addCoach(name, phone, email, password, title, gender, sports, specialization, salary, dob, joiningDate, rfidUid)
                     showAddSheet = false
                 }
             )
@@ -1167,7 +1177,8 @@ private fun CoachPermissionsContent(
             Triple("Tournaments", "Create & manage tournaments", Icons.Default.Star),
             Triple("Assessments", "Skill assessments & progress", Icons.Default.CheckCircle),
             Triple("Holidays", "Manage academy holidays", Icons.Default.DateRange),
-            Triple("Staff Attendance", "View & mark staff attendance", Icons.Default.Check)
+            Triple("Staff Attendance", "View & mark staff attendance", Icons.Default.Check),
+            Triple("Academy Updates", "Post & manage academy updates", Icons.Default.Notifications)
         )
     }
 
@@ -1569,7 +1580,7 @@ private fun EditCoachSheetContent(
 
         Text("Gender", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = GlassPalette.DarkMuted)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            listOf("Male", "Female").forEach { g ->
+            listOf("Male", "Female", "Other").forEach { g ->
                 val selected = gender == g
                 Box(
                     modifier = Modifier
@@ -1891,7 +1902,12 @@ private fun AddCoachSheetContent(
         password: String,
         title: String,
         gender: String,
-        sports: String
+        sports: String,
+        specialization: String,
+        salary: Double,
+        dateOfBirth: String,
+        joiningDate: String,
+        rfidUid: String
     ) -> Unit
 ) {
     var name by remember { mutableStateOf("") }
@@ -1900,6 +1916,13 @@ private fun AddCoachSheetContent(
     var phone by remember { mutableStateOf("") }
     var gender by remember { mutableStateOf("Male") }
     var selectedSports by remember { mutableStateOf(setOf(Sport.CRICKET.displayName)) }
+    var specialization by remember { mutableStateOf("") }
+    var salaryInput by remember { mutableStateOf("") }
+    var dobInput by remember { mutableStateOf("") }
+    var joiningDateInput by remember { mutableStateOf("") }
+    var showDobPicker by remember { mutableStateOf(false) }
+    var showJoiningPicker by remember { mutableStateOf(false) }
+    var rfidInput by remember { mutableStateOf("") }
     var selectedLocation by remember { mutableStateOf("All locations") }
     var password by remember { mutableStateOf("") }
 
@@ -1975,7 +1998,7 @@ private fun AddCoachSheetContent(
 
         Text("Gender", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = GlassPalette.DarkMuted)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            listOf("Male", "Female").forEach { g ->
+            listOf("Male", "Female", "Other").forEach { g ->
                 val selected = gender == g
                 Box(
                     modifier = Modifier
@@ -2037,6 +2060,94 @@ private fun AddCoachSheetContent(
         }
 
         OutlinedTextField(
+            value = specialization,
+            onValueChange = { specialization = it },
+            label = { Text("Specialization (optional)") },
+            placeholder = { Text("e.g. Fast bowling, Footwork, Conditioning") },
+            singleLine = true,
+            shape = RoundedCornerShape(14.dp),
+            colors = glassTextFieldColors(),
+            modifier = Modifier.fillMaxWidth()
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(modifier = Modifier.weight(1f)) {
+                OutlinedTextField(
+                    value = dobInput,
+                    onValueChange = { dobInput = it.take(10) },
+                    label = { Text("Date of Birth") },
+                    placeholder = { Text("YYYY-MM-DD") },
+                    readOnly = true,
+                    trailingIcon = {
+                        IconButton(onClick = { showDobPicker = true }) {
+                            Icon(Icons.Default.DateRange, contentDescription = "Pick Date of Birth", tint = GlassPalette.ElectricBlue)
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = glassTextFieldColors(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Box(modifier = Modifier.matchParentSize().clickable { showDobPicker = true })
+            }
+            Box(modifier = Modifier.weight(1f)) {
+                OutlinedTextField(
+                    value = joiningDateInput,
+                    onValueChange = { joiningDateInput = it.take(10) },
+                    label = { Text("Joining Date") },
+                    placeholder = { Text("YYYY-MM-DD") },
+                    readOnly = true,
+                    trailingIcon = {
+                        IconButton(onClick = { showJoiningPicker = true }) {
+                            Icon(Icons.Default.DateRange, contentDescription = "Pick Joining Date", tint = GlassPalette.ElectricBlue)
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = glassTextFieldColors(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Box(modifier = Modifier.matchParentSize().clickable { showJoiningPicker = true })
+            }
+        }
+        if (showDobPicker) {
+            GlassDatePickerDialog(
+                onDismiss = { showDobPicker = false },
+                pattern = "yyyy-MM-dd",
+                onDateSelected = { dobInput = it }
+            )
+        }
+        if (showJoiningPicker) {
+            GlassDatePickerDialog(
+                onDismiss = { showJoiningPicker = false },
+                pattern = "yyyy-MM-dd",
+                onDateSelected = { joiningDateInput = it }
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = salaryInput,
+                onValueChange = { salaryInput = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                label = { Text("Salary (₹/mo)") },
+                placeholder = { Text("e.g. 25000") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                colors = glassTextFieldColors(),
+                modifier = Modifier.weight(1f)
+            )
+            OutlinedTextField(
+                value = rfidInput,
+                onValueChange = { rfidInput = it.take(32) },
+                label = { Text("RFID Card UID") },
+                placeholder = { Text("Optional") },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                colors = glassTextFieldColors(),
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        OutlinedTextField(
             value = password,
             onValueChange = { password = it },
             label = { Text("Password *") },
@@ -2059,7 +2170,12 @@ private fun AddCoachSheetContent(
                     password,
                     title,
                     gender,
-                    selectedSports.joinToString(", ")
+                    selectedSports.joinToString(", "),
+                    specialization,
+                    salaryInput.toDoubleOrNull() ?: 0.0,
+                    dobInput,
+                    joiningDateInput,
+                    rfidInput
                 )
             },
             enabled = name.isNotBlank() && phone.length >= 10,

@@ -61,6 +61,54 @@ import com.academymanager.shared.util.text
 
 private val CrimsonError = Color(0xFFDC2626)
 
+data class SubscriptionTierOption(
+    val rangeLabel: String,
+    val planName: String,
+    val planCode: String,
+    val maxStudents: Int,
+    val priceMonthly: Int,
+    val durationDays: Int
+)
+
+object SubscriptionPlanStore {
+    val defaultTiers: List<SubscriptionTierOption> = listOf(
+        SubscriptionTierOption("Up to 300", "Trial Plan · Free (30d)", "TRIAL", 300, 0, 30),
+        SubscriptionTierOption("301–2,500", "Growth Plan · ₹79/mo", "GROWTH", 2500, 79, 365),
+        SubscriptionTierOption("2,501–10,000", "Enterprise Plan · ₹199/mo", "ENTERPRISE", 10000, 199, 365)
+    )
+
+    private val _tiers = kotlinx.coroutines.flow.MutableStateFlow(defaultTiers)
+    val tiers: kotlinx.coroutines.flow.StateFlow<List<SubscriptionTierOption>> = _tiers
+
+    fun updateFromBackend(plans: List<Map<*, *>>) {
+        val sorted = plans.mapNotNull { plan ->
+            val maxStudents = plan.count("maxStudents")
+            if (maxStudents <= 0) return@mapNotNull null
+            val name = plan.text("name").ifBlank { plan.text("code") }
+            val code = plan.text("code")
+            val price = (plan.amount("priceMonthly").takeIf { it > 0.0 }
+                ?: plan.amount("price").takeIf { it > 0.0 }
+                ?: plan.amount("monthlyPrice")).toInt()
+            val days = plan.count("durationDays")
+            Triple(Triple(maxStudents, name, code), price, days)
+        }.sortedBy { it.first.first }
+        if (sorted.isEmpty()) return
+
+        var prev = 0
+        _tiers.value = sorted.map { (meta, price, days) ->
+            val (maxS, name, code) = meta
+            val range = if (prev == 0) "Up to $maxS" else "${prev + 1}–$maxS"
+            prev = maxS
+            val badge = if (price <= 0) {
+                if (days > 0) "$name · Free (${days}d)" else "$name · Free"
+            } else {
+                "$name · ₹$price/mo"
+            }
+            SubscriptionTierOption(range, badge, code, maxS, price, days)
+        }
+    }
+}
+
 private data class SubscriptionAddOn(
     val id: String,
     val name: String,
@@ -76,6 +124,7 @@ fun SubscriptionScreen(onBack: () -> Unit) {
     var summary by remember { mutableStateOf<Map<String, Any?>?>(null) }
     var currentSub by remember { mutableStateOf<Map<String, Any?>?>(null) }
     var plans by remember { mutableStateOf<List<Map<*, *>>>(emptyList()) }
+    var billingCycle by remember { mutableStateOf("MONTHLY") }
     var processingCheckoutId by remember { mutableStateOf<String?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
     val enabledIds = remember { mutableStateMapOf<String, Boolean>() }
@@ -182,7 +231,8 @@ fun SubscriptionScreen(onBack: () -> Unit) {
     androidx.compose.runtime.LaunchedEffect(Unit) {
         loadSummary()
         operationsRepository.getPath("/api/v1/subscriptions/plans").onSuccess { res ->
-            plans = res.rows("items")
+            plans = res.rows("items").ifEmpty { res.rows("data") }.ifEmpty { res.rows("content") }
+            if (plans.isNotEmpty()) SubscriptionPlanStore.updateFromBackend(plans)
         }
         operationsRepository.getPath("/api/v1/subscriptions/addons").onFailure {
             snackbarHostState.showSnackbar(it.message ?: "Couldn't load add-ons")
@@ -325,28 +375,67 @@ fun SubscriptionScreen(onBack: () -> Unit) {
                     }
 
                     if (plans.isNotEmpty()) {
-                        Text("Available Plans", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = GlassPalette.ObsidianBlack)
-                        plans.forEach { plan ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Available Plans", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = GlassPalette.ObsidianBlack)
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(GlassPalette.PureWhite.copy(alpha = 0.85f))
+                                    .border(1.dp, GlassPalette.Hairline, RoundedCornerShape(50))
+                                    .padding(2.dp)
+                            ) {
+                                listOf("MONTHLY" to "Monthly", "YEARLY" to "Yearly").forEach { (code, label) ->
+                                    val selected = billingCycle == code
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(50))
+                                            .background(if (selected) GlassPalette.ElectricBlue else Color.Transparent)
+                                            .clickable { billingCycle = code }
+                                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (selected) Color.White else GlassPalette.DarkMuted
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        plans.sortedBy { it.count("maxStudents") }.forEach { plan ->
                             val planId = plan.text("id")
-                            val planName = plan.text("name").ifBlank { plan.text("code") }
+                            val planCode = plan.text("code")
+                            val planName = plan.text("name").ifBlank { planCode }
                             val description = plan.text("description")
+                            val durationDays = plan.count("durationDays")
                             val monthlyPrice = (plan.amount("priceMonthly").takeIf { it > 0.0 }
                                 ?: plan.amount("price").takeIf { it > 0.0 }
                                 ?: plan.amount("monthlyPrice")).toInt()
                             val yearlyPrice = plan.amount("priceYearly").toInt()
+                            val selectedPrice = if (billingCycle == "YEARLY" && yearlyPrice > 0) yearlyPrice else monthlyPrice
                             val maxStudents = plan.count("maxStudents")
                             val maxUsers = plan.count("maxUsers")
                             val maxBranches = plan.count("maxBranches")
+                            val features = plan.rows("features")
                             val limitsSummary = buildList {
                                 if (maxStudents > 0) add("$maxStudents students")
                                 if (maxUsers > 0) add("$maxUsers users")
                                 if (maxBranches > 0) add("$maxBranches locations")
                             }.joinToString(" · ")
-                            val priceSummary = buildString {
-                                append("₹$monthlyPrice/mo")
-                                if (yearlyPrice > 0) append(" · ₹$yearlyPrice/yr")
+                            val priceSummary = when {
+                                monthlyPrice <= 0 && yearlyPrice <= 0 -> if (durationDays > 0) "Free · $durationDays days" else "Free"
+                                billingCycle == "YEARLY" && yearlyPrice > 0 -> "₹$yearlyPrice/yr (₹$monthlyPrice/mo)"
+                                yearlyPrice > 0 -> "₹$monthlyPrice/mo · ₹$yearlyPrice/yr"
+                                else -> "₹$monthlyPrice/mo"
                             }
-                            val isCurrent = currentSub?.text("planId") == planId && planId.isNotBlank()
+                            val isCurrent = (currentSub?.text("planId") == planId && planId.isNotBlank()) ||
+                                (currentSub?.text("planCode").equals(planCode, ignoreCase = true) && planCode.isNotBlank())
+                            val isFreePlan = selectedPrice <= 0
                             val isBusy = processingCheckoutId == planId
                             GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp, alpha = 0.88f) {
                                 Row(
@@ -368,22 +457,30 @@ fun SubscriptionScreen(onBack: () -> Unit) {
                                         if (limitsSummary.isNotBlank()) {
                                             Text("Max: $limitsSummary", fontSize = 11.sp, fontWeight = FontWeight.Medium, color = GlassPalette.ObsidianBlack)
                                         }
+                                        if (features.isNotEmpty()) {
+                                            val featureLine = features.take(4).joinToString(" · ") { pf ->
+                                                val key = prettyCode(pf.text("featureKey"))
+                                                val limit = pf.count("limitValue")
+                                                if (limit > 0) "$key: $limit" else key
+                                            }
+                                            Text(featureLine, fontSize = 10.sp, color = GlassPalette.DarkMuted)
+                                        }
                                     }
                                     Spacer(modifier = Modifier.width(10.dp))
                                     Box(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(12.dp))
-                                            .background(if (isCurrent) GlassPalette.IceBlue else GlassPalette.ElectricBlue)
-                                            .clickable(enabled = processingCheckoutId == null && planId.isNotBlank()) {
+                                            .background(if (isCurrent || isFreePlan) GlassPalette.IceBlue else GlassPalette.ElectricBlue)
+                                            .clickable(enabled = processingCheckoutId == null && planId.isNotBlank() && !isFreePlan) {
                                                 startSubscriptionCheckout(
                                                     targetId = planId,
                                                     payload = mapOf(
                                                         "itemType" to "PLAN",
                                                         "planId" to planId,
-                                                        "billingCycle" to "MONTHLY"
+                                                        "billingCycle" to billingCycle
                                                     ),
-                                                    fallbackAmountInr = monthlyPrice,
-                                                    fallbackDescription = planName,
+                                                    fallbackAmountInr = selectedPrice,
+                                                    fallbackDescription = "$planName (${if (billingCycle == "YEARLY") "Yearly" else "Monthly"})",
                                                     successMessage = "Plan updated to $planName"
                                                 )
                                             }
@@ -392,12 +489,14 @@ fun SubscriptionScreen(onBack: () -> Unit) {
                                         Text(
                                             text = when {
                                                 isBusy -> "Processing..."
+                                                isCurrent && isFreePlan -> "Current"
+                                                isFreePlan -> "Trial"
                                                 isCurrent -> "Renew"
                                                 else -> "Upgrade"
                                             },
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 12.sp,
-                                            color = if (isCurrent) GlassPalette.ElectricBlue else Color.White
+                                            color = if (isCurrent || isFreePlan) GlassPalette.ElectricBlue else Color.White
                                         )
                                     }
                                 }

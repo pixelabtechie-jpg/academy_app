@@ -102,3 +102,29 @@ actual fun AcademyAvatarImage(
         )
     }
 }
+
+@Composable
+actual fun rememberPlatformMediaPicker(
+    onPicked: (List<PickedMediaFile>) -> Unit,
+    onError: (String) -> Unit
+): PlatformMediaPicker = remember {
+    object : PlatformMediaPicker {
+        override fun pickImageOrVideo() {
+            onError("Media picker is not configured on iOS yet")
+        }
+    }
+}
+
+@Composable
+actual fun rememberPlatformFileExporter(): PlatformFileExporter = remember {
+    object : PlatformFileExporter {
+        override fun exportAndShare(
+            fileName: String,
+            mimeType: String,
+            content: String,
+            onResult: (ok: Boolean, message: String) -> Unit
+        ) {
+            onResult(false, "File export is currently supported on Android")
+        }
+    }
+}
